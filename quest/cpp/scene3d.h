@@ -1,0 +1,181 @@
+// The 3D cul-de-sac for the tabletop and first-person views.
+//
+// quest_scene.js publishes two kinds of text messages through the WebView bridge:
+//   world  (when a new block is generated): the tile map, house roofs, crypts and manholes;
+//   frame  (every game frame): the game camera, the player the first-person view rides on, and every
+//          sprite in play (standees), flat ground sprites (decals) and coloured dots (shots, gore).
+// Scene3D turns the world into one static mesh (textured ground, house boxes with the game's roof art,
+// hedges, fences, crossed-quad trees and graves) and draws each frame's sprites as upright cutouts that
+// turn to face the viewer. Everything is in game pixels (x right, y down the map; height up), so one
+// model matrix places the same scene on a table or around the player.
+#pragma once
+#include <GLES3/gl3.h>
+
+#include <cstdint>
+#include <functional>
+#include <map>
+#include <string>
+#include <vector>
+
+#include "xr_math.h"
+
+namespace scene
+{
+struct Image
+{
+  int width = 0, height = 0;
+  std::vector<uint8_t> rgba;  // straight alpha, top row first
+};
+// Loads a picture from the APK's game/assets (path like "chars/juno.png"). Runs on the GL thread.
+using ImageLoader = std::function<bool(const std::string& path, Image& out)>;
+
+struct Standee
+{
+  int tex = -1;
+  float x = 0, y = 0, h = 0;  // feet at (x, y), height in game px
+  bool left = false;          // faces -x (the art faces +x)
+  bool self = false;          // the first-person viewer's own sprite
+  float step = 0;             // walk-cycle phase (radians): bob, squash and sway as in the flat game
+  bool flash = false;         // just hit: drawn white
+};
+// A shot in flight. kind: 0 hose, 1 soda rocket, 2 razor frisbee, 3 leaf blower, 4 HOA citation.
+struct Shot
+{
+  int kind = 0;
+  float x = 0, y = 0, vx = 0, vy = 0;
+  bool mine = false;  // fired by the player first person rides on
+};
+// Something that happened since the last frame (quest_scene.js wraps the game's own functions).
+struct Event
+{
+  enum Kind { kMuzzle, kBoom, kKill, kHit } kind = kHit;
+  float x = 0, y = 0;
+  float a = 0, b = 0, c = 0;  // muzzle: angle; hit: push direction x, y and damage
+  int sub = 0;                // muzzle: weapon kind (as Shot); kill: 0 shambler 1 gnome 2 tube 3 inspector 4 mower
+  bool mine = false;          // muzzle: fired by the player first person rides on
+};
+struct Decal
+{
+  int tex = -1;
+  float x = 0, y = 0, w = 0, h = 0, angle = 0;  // centre, size, turn (radians, game screen convention)
+};
+struct Dot
+{
+  uint8_t r = 255, g = 255, b = 255;
+  float x = 0, y = 0, z = 0, size = 4;  // z = height above the ground
+};
+struct Frame
+{
+  bool valid = false;
+  float cam_x = 0, cam_y = 0, view_w = 960, view_h = 600;  // the flat game's visible window, game px
+  int state = 0;
+  bool has_player = false;
+  float player_x = 0, player_y = 0;
+  int weapon = 0;              // the viewer's weapon (Shot kinds)
+  bool firing = false;
+  bool has_mower = false;      // the boss: position, heading and phase (0 stalk, 1 wind-up, 2 charge)
+  float mower_x = 0, mower_y = 0, mower_angle = 0;
+  int mower_phase = 0;
+  std::vector<Standee> standees;
+  std::vector<Decal> decals;
+  std::vector<Dot> dots;
+  std::vector<Shot> shots;
+  std::vector<Event> events;
+  bool has_radar = false, has_hud = false;  // where the game drew the hand panels' pictures (K / B lines):
+  float radar[4] = {}, hud[4] = {};         // x, y, w, h as fractions of the canvas
+};
+
+// A point light in game px (y = height); radius in px; colour linear.
+struct Light
+{
+  float x = 0, y = 0, z = 0, radius = 100;
+  float r = 1, g = 1, b = 1;
+};
+constexpr int kMaxLights = 12;
+// Heights (game px) of the world features effects and lights hang off.
+constexpr float kChimneyTopPx = 74, kLampHeadPx = 62, kTorchPx = 30;
+// The moon is up and to the north-west of the map: shadows fall this far (px per px of height) toward +x, +y.
+constexpr float kShadowX = 0.34f, kShadowY = 0.24f;
+int ShotKind(const std::string& name);
+
+struct DrawParams
+{
+  xm::Mat model = xm::Identity();      // game px -> stage metres
+  float clip[4] = {-1e9f, -1e9f, 1e9f, 1e9f};  // x0, y0, x1, y1 in game px; outside is not drawn
+  XrVector3f eye{0, 100, 0};           // the viewer's head in game px space (cutouts turn to face it)
+  float fog = 0;                       // per metre
+  bool hide_self = false;              // first person: do not draw the viewer's own sprite
+  bool board_base = false;             // tabletop: draw the board's slab under the clip rectangle
+  const Light* lights = nullptr;       // at most kMaxLights, nearest first
+  int light_count = 0;
+  float time = 0;                      // seconds, for water and flicker
+};
+
+class Scene3D
+{
+public:
+  bool Init(ImageLoader loader);
+  void SetWorld(const std::string& text);    // world message
+  Frame ParseFrame(const std::string& text);  // frame message (textures are loaded here, GL thread)
+  bool HasWorld() const { return m_world_ready; }
+  int MapWidthPx() const { return m_map_w * 32; }
+  int MapHeightPx() const { return m_map_h * 32; }
+  // World features the effects and lights hang off (game px).
+  const std::vector<std::pair<float, float>>& Lamps() const { return m_lamps; }
+  const std::vector<std::pair<float, float>>& Crypts() const { return m_crypts; }
+  std::vector<std::pair<float, float>> Chimneys() const;
+  uint64_t WorldVersion() const { return m_world_version; }
+  void Draw(const xm::Mat& view_proj, const Frame& frame, const DrawParams& p);
+  // Grab handles: the logo picture standing at each point (stage metres), `height` metres tall, facing the head.
+  void DrawMarkers(const xm::Mat& view_proj, const XrVector3f* at, int count, XrVector3f head, float height);
+
+  struct Vertex  // public so the file's helpers can build them
+  {
+    float x, y, z, u, v;
+    uint8_t r, g, b, a;
+    uint8_t emit = 0, flash = 0, water = 0, soft = 0;  // glow, hit-white, animated water, blended (no cut-out)
+  };
+
+private:
+  struct Texture
+  {
+    GLuint id = 0;
+    int width = 1, height = 1;
+  };
+  struct Range
+  {
+    int tex;
+    GLint first;
+    GLsizei count;
+  };
+  using Batches = std::map<int, std::vector<Vertex>>;
+
+  int TextureFor(const std::string& path);
+  GLuint Upload(const Image& img, bool repeat);
+  void BuildWorld();
+  void Quad(Batches& b, int tex, const Vertex& a, const Vertex& c, const Vertex& d, const Vertex& e);
+  void Box(Batches& b, int top_tex, int side_tex, float x0, float y0, float x1, float y1, float h, uint32_t top_rgba,
+           uint32_t side_rgba, float uv_period, float base = 0, uint8_t emit = 0);
+  void Shadow(Batches& soft, int tex, float x0, float y0, float x1, float y1, float alpha);
+  void Cross(Batches& b, int tex, float x, float y, float h);
+  void DrawBatches(GLuint vbo, const std::vector<Range>& ranges);
+  void Upload(GLuint vbo, const Batches& b, std::vector<Range>& ranges);
+  void BuildStandees(const Frame& frame, const DrawParams& p, Batches& opaque, Batches& soft);
+
+  ImageLoader m_loader;
+  std::map<std::string, int> m_by_path;
+  std::vector<Texture> m_textures;
+  int m_white = -1, m_dot = -1, m_soft = -1, m_soft_rect = -1;
+  GLuint m_program = 0, m_vao = 0, m_static_vbo = 0, m_static_soft_vbo = 0, m_dynamic_vbo = 0;
+  GLint m_u_mvp = -1, m_u_clip = -1, m_u_fog = -1, m_u_tex = -1, m_u_time = -1, m_u_lights = -1,
+        m_u_light_colors = -1, m_u_light_count = -1;
+  std::vector<Range> m_static, m_static_soft;
+  uint64_t m_world_version = 0;
+  bool m_world_ready = false, m_world_dirty = false;
+  int m_map_w = 0, m_map_h = 0;
+  std::string m_tiles;
+  struct Roof { float x, y, w, h; int hue; };
+  std::vector<Roof> m_roofs;
+  std::vector<std::pair<float, float>> m_crypts, m_manholes, m_lamps;
+};
+}  // namespace scene

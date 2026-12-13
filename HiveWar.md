@@ -60,6 +60,18 @@ Verdicts are saved in `art_review/catalog.json` and the history in `art_review/f
 removed art is marked missing). Shipped images the code never names are listed under "Unused".
 Tests: `python -m pytest tools/test_art_review.py tools/test_build_art_catalog.py`.
 
+### Quest (native app, in progress)
+
+`bash quest/build_quest.sh` builds **HiveWarVR.apk** (`com.eric.hivewar.vr`) into `Desktop/My Games/_APKs`
+(`INSTALL=1` also installs). Same shell as Cul-de-Sac Siege (the Quest reference): the game ships in the APK and
+runs on the headset in a WebView, shown on a big portrait screen; controls go through QuestPad (hold both sticks:
+remap + cheats). `quest.js` is the page side and does nothing outside the app.
+Controls: the right controller is your finger (point at the screen, trigger or A taps, hold and move to drag);
+not pointing, the trigger taps the middle outside a run (start / continue); left stick steers; B back; Y pause.
+Status 2026-12-13: flat view works on the headset (start, steer, pause, cheats). Tabletop and first person are
+next (they need HiVE WAR's own 3D corridor in `quest/cpp/scene3d.cpp` + `quest_scene.js`); until then
+`k3DViewsReady` in `quest/cpp/hive_xr.cpp` keeps the view flat.
+
 ## 2. Roster (0.3.5)
 
 `pickKind()` walks **every** `EDIT.kinds` row gated by `minLvl`. Through 0.3.4 it hard-looped `k < 6`, so kinds 6–13 (Swarm names, old 4-frame strips) **never spawned**.

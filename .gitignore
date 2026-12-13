@@ -10,3 +10,4 @@ _game_extract.js
 art_src/_desktop_import/
 .pytest_cache/
 __pycache__/
+quest/build/

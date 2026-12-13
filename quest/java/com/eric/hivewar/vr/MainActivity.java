@@ -1,0 +1,170 @@
+package com.eric.hivewar.vr;
+
+import android.app.Activity;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.util.Log;
+import android.view.Choreographer;
+import android.view.Surface;
+import android.webkit.ConsoleMessage;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebChromeClient;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.widget.FrameLayout;
+
+/**
+ * HiVE WAR VR. The game page ships inside the APK (assets/game) and runs in a WebView on the headset;
+ * nothing is streamed. Native code (libhivewar_vr.so) owns the OpenXR session: it hands us the Surface of the
+ * VR "screen" and we draw the WebView into it every vsync. Controls come back to the page through
+ * {@code QuestNative.pad()}, which quest.js polls each frame. For the tabletop and first-person views the page
+ * also sends the scene ({@code QuestNative.world()} / {@code scene()}, see quest_scene.js), and native code
+ * loads the game's pictures through {@link #loadImage}.
+ */
+public class MainActivity extends Activity implements Choreographer.FrameCallback {
+    private static final String TAG = "HiveWarVR";
+    // Must match kScreenPixelsW / kScreenPixelsH in hive_xr.cpp.
+    private static final int SCREEN_W = 1080, SCREEN_H = 1920;
+
+    static { System.loadLibrary("hivewar_vr"); }
+
+    private native void nativeStart(String filesDir);
+    private native void nativeSetResumed(boolean resumed);
+    private native void nativeStop();
+    private static native String nativePad();
+    private static native void nativeWorld(String text);
+    private static native void nativeScene(String text);
+
+    private static volatile android.content.res.AssetManager assets;
+
+    private final Handler ui = new Handler(Looper.getMainLooper());
+    private WebView web;
+    private volatile Surface screen;
+    private boolean drawing;
+    private int drawn;
+    private long drawnAt;
+
+    /** The page's window.QuestNative. Called on a WebView thread. */
+    public static final class Bridge {
+        @JavascriptInterface
+        public String pad() { return nativePad(); }
+        @JavascriptInterface
+        public void world(String text) { if (text != null) nativeWorld(text); }
+        @JavascriptInterface
+        public void scene(String text) { if (text != null) nativeScene(text); }
+    }
+
+    /** Called by native code (XR thread): a game picture as {width, height, ARGB pixels...}, or null. */
+    @SuppressWarnings("unused")
+    public static int[] loadImage(String path) {
+        return SceneImages.load(assets, path);
+    }
+
+    @Override
+    protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        QuestLog.start(this);
+        assets = getAssets();
+        java.io.File files = getExternalFilesDir(null);
+        // Dev switch: an empty files/debug_webview (adb shell touch) opens the page to chrome://inspect.
+        if (new java.io.File(files, "debug_webview").exists()) WebView.setWebContentsDebuggingEnabled(true);
+        web = new WebView(this);
+        WebSettings s = web.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setAllowFileAccess(true);
+        s.setMediaPlaybackRequiresUserGesture(false);
+        web.setBackgroundColor(Color.BLACK);
+        web.addJavascriptInterface(new Bridge(), "QuestNative");
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public boolean onConsoleMessage(ConsoleMessage m) {
+                Log.i(TAG, "[page] " + m.messageLevel() + " " + m.message() + " @" + m.sourceId() + ":" + m.lineNumber());
+                return true;
+            }
+        });
+        FrameLayout root = new FrameLayout(this);
+        root.addView(web, new FrameLayout.LayoutParams(SCREEN_W, SCREEN_H));
+        setContentView(root);
+        web.loadUrl("file:///android_asset/game/index.html");
+        new java.io.File(files, "logs").mkdirs();
+        nativeStart(files.getAbsolutePath());
+    }
+
+    /** Called by native code (XR thread) once the screen swapchain exists. */
+    @SuppressWarnings("unused")
+    public void onScreenSurface(Surface surface) {
+        screen = surface;
+        ui.post(this::startDrawing);
+        Log.i(TAG, "screen surface ready");
+    }
+
+    /** Called by native code when the XR session has ended for good. */
+    @SuppressWarnings("unused")
+    public void onXrFinished() {
+        ui.post(this::finish);
+    }
+
+    private void startDrawing() {
+        if (drawing) return;
+        drawing = true;
+        Choreographer.getInstance().postFrameCallback(this);
+    }
+
+    @Override
+    public void doFrame(long frameTimeNanos) {
+        if (!drawing) return;
+        Surface target = screen;
+        if (target != null && target.isValid()) {
+            try {
+                Canvas c = target.lockHardwareCanvas();
+                try {
+                    c.drawColor(Color.BLACK);
+                    // The compositor reads Android-surface swapchains bottom-up: flip so the page is upright.
+                    c.scale(1f, -1f, SCREEN_W / 2f, SCREEN_H / 2f);
+                    web.draw(c);
+                } finally {
+                    target.unlockCanvasAndPost(c);
+                }
+                drawn++;
+                if (frameTimeNanos - drawnAt > 10_000_000_000L) {
+                    Log.i(TAG, "[draw] " + drawn + " frames, web " + web.getWidth() + "x" + web.getHeight()
+                        + " shown=" + web.isShown() + " hw=" + c.isHardwareAccelerated());
+                    drawn = 0;
+                    drawnAt = frameTimeNanos;
+                }
+            } catch (RuntimeException e) {
+                Log.w(TAG, "screen draw failed: " + e);
+            }
+        }
+        Choreographer.getInstance().postFrameCallback(this);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        web.onResume();
+        web.resumeTimers();
+        nativeSetResumed(true);
+        if (screen != null) startDrawing();
+    }
+
+    @Override
+    protected void onPause() {
+        nativeSetResumed(false);
+        drawing = false;
+        web.onPause();
+        super.onPause();
+    }
+
+    @Override
+    protected void onDestroy() {
+        drawing = false;
+        nativeStop();
+        web.destroy();
+        super.onDestroy();
+    }
+}
