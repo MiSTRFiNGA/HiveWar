@@ -50,6 +50,16 @@ Bump `GAME_VERSION` **and** `sw.js CACHE_VERSION` together.
 
 ---
 
+### Asset review page
+
+Double-click `Asset Review.bat` (or `pythonw tools/art_review.py`) for **http://127.0.0.1:3466**, laid out like
+the Zelda II and Cul-de-Sac Siege pages: one row per game asset with the art the game uses now and Approve /
+Disapprove (Disapprove asks why). Concepts and 3D models for the Quest build get the same buttons when they arrive.
+Verdicts are saved in `art_review/catalog.json` and the history in `art_review/feedback.jsonl`, both in this repo.
+`python tools/build_art_catalog.py` rescans the game for its images (keeps every verdict; new art is added,
+removed art is marked missing). Shipped images the code never names are listed under "Unused".
+Tests: `python -m pytest tools/test_art_review.py tools/test_build_art_catalog.py`.
+
 ## 2. Roster (0.3.5)
 
 `pickKind()` walks **every** `EDIT.kinds` row gated by `minLvl`. Through 0.3.4 it hard-looped `k < 6`, so kinds 6–13 (Swarm names, old 4-frame strips) **never spawned**.

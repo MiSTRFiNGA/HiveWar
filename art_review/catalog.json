@@ -1,0 +1,663 @@
+{
+ "_comment": "Built by tools/build_art_catalog.py; verdicts written by tools/art_review.py.",
+ "entries": {
+  "assets/biomorph_a": {
+   "name": "Biomorph A",
+   "category": "Enemies",
+   "current": "assets/biomorph_a.png",
+   "others": [],
+   "used": true
+  },
+  "assets/biomorph_b": {
+   "name": "Biomorph B",
+   "category": "Enemies",
+   "current": "assets/biomorph_b.png",
+   "others": [],
+   "used": true
+  },
+  "assets/burrower": {
+   "name": "Burrower",
+   "category": "Enemies",
+   "current": "assets/burrower.png",
+   "others": [],
+   "used": true
+  },
+  "assets/cyber_a": {
+   "name": "Cyber A",
+   "category": "Enemies",
+   "current": "assets/cyber_a.png",
+   "others": [],
+   "used": true
+  },
+  "assets/cyber_b": {
+   "name": "Cyber B",
+   "category": "Enemies",
+   "current": "assets/cyber_b.png",
+   "others": [],
+   "used": true
+  },
+  "assets/cyber_idle": {
+   "name": "Cyber Idle",
+   "category": "Unused (shipped, not referenced)",
+   "current": "assets/cyber_idle.png",
+   "others": [],
+   "used": false
+  },
+  "assets/eldritch": {
+   "name": "Eldritch",
+   "category": "Enemies",
+   "current": "assets/eldritch.png",
+   "others": [],
+   "used": true
+  },
+  "assets/eldritch_ooze": {
+   "name": "Eldritch Ooze",
+   "category": "Enemies",
+   "current": "assets/eldritch_ooze.png",
+   "others": [],
+   "used": true
+  },
+  "assets/env/L10_bg": {
+   "name": "L10 Bg",
+   "category": "Levels",
+   "current": "assets/env/L10_bg.png",
+   "others": [],
+   "used": true
+  },
+  "assets/env/L10_path": {
+   "name": "L10 Path",
+   "category": "Levels",
+   "current": "assets/env/L10_path.png",
+   "others": [],
+   "used": true
+  },
+  "assets/env/L10_side": {
+   "name": "L10 Side",
+   "category": "Levels",
+   "current": "assets/env/L10_side.png",
+   "others": [],
+   "used": true
+  },
+  "assets/env/L1_bg": {
+   "name": "L1 Bg",
+   "category": "Levels",
+   "current": "assets/env/L1_bg.png",
+   "others": [],
+   "used": true
+  },
+  "assets/env/L1_path": {
+   "name": "L1 Path",
+   "category": "Levels",
+   "current": "assets/env/L1_path.png",
+   "others": [],
+   "used": true
+  },
+  "assets/env/L1_side": {
+   "name": "L1 Side",
+   "category": "Levels",
+   "current": "assets/env/L1_side.png",
+   "others": [],
+   "used": true
+  },
+  "assets/env/L2_bg": {
+   "name": "L2 Bg",
+   "category": "Levels",
+   "current": "assets/env/L2_bg.png",
+   "others": [],
+   "used": true
+  },
+  "assets/env/L2_path": {
+   "name": "L2 Path",
+   "category": "Levels",
+   "current": "assets/env/L2_path.png",
+   "others": [],
+   "used": true
+  },
+  "assets/env/L2_side": {
+   "name": "L2 Side",
+   "category": "Levels",
+   "current": "assets/env/L2_side.png",
+   "others": [],
+   "used": true
+  },
+  "assets/env/L3_bg": {
+   "name": "L3 Bg",
+   "category": "Levels",
+   "current": "assets/env/L3_bg.png",
+   "others": [],
+   "used": true
+  },
+  "assets/env/L3_path": {
+   "name": "L3 Path",
+   "category": "Levels",
+   "current": "assets/env/L3_path.png",
+   "others": [],
+   "used": true
+  },
+  "assets/env/L3_side": {
+   "name": "L3 Side",
+   "category": "Levels",
+   "current": "assets/env/L3_side.png",
+   "others": [],
+   "used": true
+  },
+  "assets/env/L4_bg": {
+   "name": "L4 Bg",
+   "category": "Levels",
+   "current": "assets/env/L4_bg.png",
+   "others": [],
+   "used": true
+  },
+  "assets/env/L4_path": {
+   "name": "L4 Path",
+   "category": "Levels",
+   "current": "assets/env/L4_path.png",
+   "others": [],
+   "used": true
+  },
+  "assets/env/L4_side": {
+   "name": "L4 Side",
+   "category": "Levels",
+   "current": "assets/env/L4_side.png",
+   "others": [],
+   "used": true
+  },
+  "assets/env/L5_bg": {
+   "name": "L5 Bg",
+   "category": "Levels",
+   "current": "assets/env/L5_bg.png",
+   "others": [],
+   "used": true
+  },
+  "assets/env/L5_path": {
+   "name": "L5 Path",
+   "category": "Levels",
+   "current": "assets/env/L5_path.png",
+   "others": [],
+   "used": true
+  },
+  "assets/env/L5_side": {
+   "name": "L5 Side",
+   "category": "Levels",
+   "current": "assets/env/L5_side.png",
+   "others": [],
+   "used": true
+  },
+  "assets/env/L6_bg": {
+   "name": "L6 Bg",
+   "category": "Levels",
+   "current": "assets/env/L6_bg.png",
+   "others": [],
+   "used": true
+  },
+  "assets/env/L6_path": {
+   "name": "L6 Path",
+   "category": "Levels",
+   "current": "assets/env/L6_path.png",
+   "others": [],
+   "used": true
+  },
+  "assets/env/L6_side": {
+   "name": "L6 Side",
+   "category": "Levels",
+   "current": "assets/env/L6_side.png",
+   "others": [],
+   "used": true
+  },
+  "assets/env/L7_bg": {
+   "name": "L7 Bg",
+   "category": "Levels",
+   "current": "assets/env/L7_bg.png",
+   "others": [],
+   "used": true
+  },
+  "assets/env/L7_path": {
+   "name": "L7 Path",
+   "category": "Levels",
+   "current": "assets/env/L7_path.png",
+   "others": [],
+   "used": true
+  },
+  "assets/env/L7_side": {
+   "name": "L7 Side",
+   "category": "Levels",
+   "current": "assets/env/L7_side.png",
+   "others": [],
+   "used": true
+  },
+  "assets/env/L8_bg": {
+   "name": "L8 Bg",
+   "category": "Levels",
+   "current": "assets/env/L8_bg.png",
+   "others": [],
+   "used": true
+  },
+  "assets/env/L8_path": {
+   "name": "L8 Path",
+   "category": "Levels",
+   "current": "assets/env/L8_path.png",
+   "others": [],
+   "used": true
+  },
+  "assets/env/L8_side": {
+   "name": "L8 Side",
+   "category": "Levels",
+   "current": "assets/env/L8_side.png",
+   "others": [],
+   "used": true
+  },
+  "assets/env/L9_bg": {
+   "name": "L9 Bg",
+   "category": "Levels",
+   "current": "assets/env/L9_bg.png",
+   "others": [],
+   "used": true
+  },
+  "assets/env/L9_path": {
+   "name": "L9 Path",
+   "category": "Levels",
+   "current": "assets/env/L9_path.png",
+   "others": [],
+   "used": true
+  },
+  "assets/env/L9_side": {
+   "name": "L9 Side",
+   "category": "Levels",
+   "current": "assets/env/L9_side.png",
+   "others": [],
+   "used": true
+  },
+  "assets/env/shared/Tile_Hive01": {
+   "name": "Tile Hive01",
+   "category": "Levels",
+   "current": "assets/env/shared/Tile_Hive01.png",
+   "others": [],
+   "used": true
+  },
+  "assets/env/shared/Tile_cyber01": {
+   "name": "Tile Cyber01",
+   "category": "Levels",
+   "current": "assets/env/shared/Tile_cyber01.png",
+   "others": [],
+   "used": true
+  },
+  "assets/env/shared/Wall_City01": {
+   "name": "Wall City01",
+   "category": "Levels",
+   "current": "assets/env/shared/Wall_City01.png",
+   "others": [],
+   "used": true
+  },
+  "assets/env/shared/Wall_Hive01": {
+   "name": "Wall Hive01",
+   "category": "Levels",
+   "current": "assets/env/shared/Wall_Hive01.png",
+   "others": [],
+   "used": true
+  },
+  "assets/hive_armored_dead_walk": {
+   "name": "Hive Armored Dead Walk",
+   "category": "Unused (shipped, not referenced)",
+   "current": "assets/hive_armored_dead_walk.png",
+   "others": [],
+   "used": false
+  },
+  "assets/hive_brute_walk": {
+   "name": "Hive Brute Walk",
+   "category": "Unused (shipped, not referenced)",
+   "current": "assets/hive_brute_walk.png",
+   "others": [],
+   "used": false
+  },
+  "assets/hive_crawler_walk": {
+   "name": "Hive Crawler Walk",
+   "category": "Unused (shipped, not referenced)",
+   "current": "assets/hive_crawler_walk.png",
+   "others": [],
+   "used": false
+  },
+  "assets/hive_mutant_enforcer_walk": {
+   "name": "Hive Mutant Enforcer Walk",
+   "category": "Unused (shipped, not referenced)",
+   "current": "assets/hive_mutant_enforcer_walk.png",
+   "others": [],
+   "used": false
+  },
+  "assets/hive_necro_node_walk": {
+   "name": "Hive Necro Node Walk",
+   "category": "Unused (shipped, not referenced)",
+   "current": "assets/hive_necro_node_walk.png",
+   "others": [],
+   "used": false
+  },
+  "assets/hive_player_walk": {
+   "name": "Hive Player Walk",
+   "category": "Unused (shipped, not referenced)",
+   "current": "assets/hive_player_walk.png",
+   "others": [],
+   "used": false
+  },
+  "assets/hive_runner_walk": {
+   "name": "Hive Runner Walk",
+   "category": "Unused (shipped, not referenced)",
+   "current": "assets/hive_runner_walk.png",
+   "others": [],
+   "used": false
+  },
+  "assets/hive_shambler_walk": {
+   "name": "Hive Shambler Walk",
+   "category": "Unused (shipped, not referenced)",
+   "current": "assets/hive_shambler_walk.png",
+   "others": [],
+   "used": false
+  },
+  "assets/hive_zombie_colossus_walk": {
+   "name": "Hive Zombie Colossus Walk",
+   "category": "Unused (shipped, not referenced)",
+   "current": "assets/hive_zombie_colossus_walk.png",
+   "others": [],
+   "used": false
+  },
+  "assets/icons/apple-touch-icon": {
+   "name": "Apple Touch Icon",
+   "category": "Title and icons",
+   "current": "assets/icons/apple-touch-icon.png",
+   "others": [],
+   "used": true
+  },
+  "assets/icons/icon-192": {
+   "name": "Icon 192",
+   "category": "Unused (shipped, not referenced)",
+   "current": "assets/icons/icon-192.png",
+   "others": [],
+   "used": false
+  },
+  "assets/icons/icon-512": {
+   "name": "Icon 512",
+   "category": "Unused (shipped, not referenced)",
+   "current": "assets/icons/icon-512.png",
+   "others": [],
+   "used": false
+  },
+  "assets/icons/icon-512-maskable": {
+   "name": "Icon 512 Maskable",
+   "category": "Unused (shipped, not referenced)",
+   "current": "assets/icons/icon-512-maskable.png",
+   "others": [],
+   "used": false
+  },
+  "assets/parallax_city": {
+   "name": "Parallax City",
+   "category": "Unused (shipped, not referenced)",
+   "current": "assets/parallax_city.png",
+   "others": [],
+   "used": false
+  },
+  "assets/perk_icons": {
+   "name": "Perk Icons",
+   "category": "Weapons and perks",
+   "current": "assets/perk_icons.png",
+   "others": [],
+   "used": true
+  },
+  "assets/praet_attack": {
+   "name": "Praet Attack",
+   "category": "Bosses",
+   "current": "assets/praet_attack.png",
+   "others": [],
+   "used": true
+  },
+  "assets/praet_death": {
+   "name": "Praet Death",
+   "category": "Bosses",
+   "current": "assets/praet_death.png",
+   "others": [],
+   "used": true
+  },
+  "assets/praet_idle": {
+   "name": "Praet Idle",
+   "category": "Bosses",
+   "current": "assets/praet_idle.png",
+   "others": [],
+   "used": true
+  },
+  "assets/praetorian": {
+   "name": "Praetorian",
+   "category": "Bosses",
+   "current": "assets/praetorian.png",
+   "others": [],
+   "used": true
+  },
+  "assets/praetorian_hero": {
+   "name": "Praetorian Hero",
+   "category": "Unused (shipped, not referenced)",
+   "current": "assets/praetorian_hero.png",
+   "others": [],
+   "used": false
+  },
+  "assets/psychoid": {
+   "name": "Psychoid",
+   "category": "Enemies",
+   "current": "assets/psychoid.png",
+   "others": [],
+   "used": true
+  },
+  "assets/psychoid_swim": {
+   "name": "Psychoid Swim",
+   "category": "Unused (shipped, not referenced)",
+   "current": "assets/psychoid_swim.png",
+   "others": [],
+   "used": false
+  },
+  "assets/queen_hero": {
+   "name": "Queen Hero",
+   "category": "Bosses",
+   "current": "assets/queen_hero.png",
+   "others": [],
+   "used": true
+  },
+  "assets/soldier_fire": {
+   "name": "Soldier Fire",
+   "category": "Player and squad",
+   "current": "assets/soldier_fire.png",
+   "others": [],
+   "used": true
+  },
+  "assets/soldier_front": {
+   "name": "Soldier Front",
+   "category": "Player and squad",
+   "current": "assets/soldier_front.png",
+   "others": [],
+   "used": true
+  },
+  "assets/subterra_scan": {
+   "name": "Subterra Scan",
+   "category": "Enemies",
+   "current": "assets/subterra_scan.png",
+   "others": [],
+   "used": true
+  },
+  "assets/swarm/armored_dead_walk": {
+   "name": "Armored Dead Walk",
+   "category": "Enemies",
+   "current": "assets/swarm/armored_dead_walk_s.png",
+   "others": [
+    "assets/swarm/armored_dead_walk_se.png",
+    "assets/swarm/armored_dead_walk_sw.png"
+   ],
+   "used": true
+  },
+  "assets/swarm/biomorph_walk": {
+   "name": "Biomorph Walk",
+   "category": "Enemies",
+   "current": "assets/swarm/biomorph_walk_s.png",
+   "others": [
+    "assets/swarm/biomorph_walk_se.png",
+    "assets/swarm/biomorph_walk_sw.png"
+   ],
+   "used": true
+  },
+  "assets/swarm/brute_walk": {
+   "name": "Brute Walk",
+   "category": "Enemies",
+   "current": "assets/swarm/brute_walk_s.png",
+   "others": [
+    "assets/swarm/brute_walk_se.png",
+    "assets/swarm/brute_walk_sw.png"
+   ],
+   "used": true
+  },
+  "assets/swarm/crawler_walk": {
+   "name": "Crawler Walk",
+   "category": "Enemies",
+   "current": "assets/swarm/crawler_walk_s.png",
+   "others": [
+    "assets/swarm/crawler_walk_se.png",
+    "assets/swarm/crawler_walk_sw.png"
+   ],
+   "used": true
+  },
+  "assets/swarm/cyber_mutant_walk": {
+   "name": "Cyber Mutant Walk",
+   "category": "Enemies",
+   "current": "assets/swarm/cyber_mutant_walk_s.png",
+   "others": [
+    "assets/swarm/cyber_mutant_walk_se.png",
+    "assets/swarm/cyber_mutant_walk_sw.png"
+   ],
+   "used": true
+  },
+  "assets/swarm/mutant_enforcer_walk": {
+   "name": "Mutant Enforcer Walk",
+   "category": "Enemies",
+   "current": "assets/swarm/mutant_enforcer_walk_s.png",
+   "others": [
+    "assets/swarm/mutant_enforcer_walk_se.png",
+    "assets/swarm/mutant_enforcer_walk_sw.png"
+   ],
+   "used": true
+  },
+  "assets/swarm/necro_node_walk": {
+   "name": "Necro Node Walk",
+   "category": "Bosses",
+   "current": "assets/swarm/necro_node_walk_s.png",
+   "others": [
+    "assets/swarm/necro_node_walk_se.png",
+    "assets/swarm/necro_node_walk_sw.png"
+   ],
+   "used": true
+  },
+  "assets/swarm/node_spawn_walk": {
+   "name": "Node Spawn Walk",
+   "category": "Bosses",
+   "current": "assets/swarm/node_spawn_walk_s.png",
+   "others": [
+    "assets/swarm/node_spawn_walk_se.png",
+    "assets/swarm/node_spawn_walk_sw.png"
+   ],
+   "used": true
+  },
+  "assets/swarm/psychoid_walk": {
+   "name": "Psychoid Walk",
+   "category": "Enemies",
+   "current": "assets/swarm/psychoid_walk_s.png",
+   "others": [
+    "assets/swarm/psychoid_walk_se.png",
+    "assets/swarm/psychoid_walk_sw.png"
+   ],
+   "used": true
+  },
+  "assets/swarm/rotter_walk": {
+   "name": "Rotter Walk",
+   "category": "Enemies",
+   "current": "assets/swarm/rotter_walk_s.png",
+   "others": [
+    "assets/swarm/rotter_walk_se.png",
+    "assets/swarm/rotter_walk_sw.png"
+   ],
+   "used": true
+  },
+  "assets/swarm/runner_walk": {
+   "name": "Runner Walk",
+   "category": "Enemies",
+   "current": "assets/swarm/runner_walk_s.png",
+   "others": [
+    "assets/swarm/runner_walk_se.png",
+    "assets/swarm/runner_walk_sw.png"
+   ],
+   "used": true
+  },
+  "assets/swarm/shambler_walk": {
+   "name": "Shambler Walk",
+   "category": "Enemies",
+   "current": "assets/swarm/shambler_walk_s.png",
+   "others": [
+    "assets/swarm/shambler_walk_se.png",
+    "assets/swarm/shambler_walk_sw.png"
+   ],
+   "used": true
+  },
+  "assets/swarm/slime_walk": {
+   "name": "Slime Walk",
+   "category": "Enemies",
+   "current": "assets/swarm/slime_walk_s.png",
+   "others": [
+    "assets/swarm/slime_walk_se.png",
+    "assets/swarm/slime_walk_sw.png"
+   ],
+   "used": true
+  },
+  "assets/swarm/zombie_colossus_walk": {
+   "name": "Zombie Colossus Walk",
+   "category": "Bosses",
+   "current": "assets/swarm/zombie_colossus_walk_s.png",
+   "others": [
+    "assets/swarm/zombie_colossus_walk_se.png",
+    "assets/swarm/zombie_colossus_walk_sw.png"
+   ],
+   "used": true
+  },
+  "assets/tank_front": {
+   "name": "Tank Front",
+   "category": "Player and squad",
+   "current": "assets/tank_front.png",
+   "others": [],
+   "used": true
+  },
+  "assets/tile_highway": {
+   "name": "Tile Highway",
+   "category": "Unused (shipped, not referenced)",
+   "current": "assets/tile_highway.png",
+   "others": [],
+   "used": false
+  },
+  "assets/weapon_icons": {
+   "name": "Weapon Icons",
+   "category": "Weapons and perks",
+   "current": "assets/weapon_icons.png",
+   "others": [],
+   "used": true
+  },
+  "assets/winged": {
+   "name": "Winged",
+   "category": "Enemies",
+   "current": "assets/winged.png",
+   "others": [],
+   "used": true
+  },
+  "assets/xeno_walk": {
+   "name": "Xeno Walk",
+   "category": "Unused (shipped, not referenced)",
+   "current": "assets/xeno_walk.png",
+   "others": [],
+   "used": false
+  },
+  "assets/xenoptera_fly": {
+   "name": "Xenoptera Fly",
+   "category": "Enemies",
+   "current": "assets/xenoptera_fly.png",
+   "others": [],
+   "used": true
+  }
+ }
+}
