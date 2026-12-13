@@ -37,6 +37,7 @@
 #include "questpad/questpad_xr.h"
 #include "effects.h"
 #include "scene3d.h"
+#include "snapshot_host.h"
 #include "views.h"
 #include "xr_math.h"
 
@@ -274,6 +275,8 @@ private:
   void UpdateLaunch();
   const XrCompositionLayerBaseHeader* ScreenQuad(XrCompositionLayerQuad& layer, Crop crop,
                                                  const views::QuadPlacement& at) const;
+  questpad::Touch UpdateSnapshot(const questpad::Touch& t, XrTime time, double now, float dt);
+  void OpenSnapshot(const std::vector<snapshot::ShownQuad>& shown);
   bool Tick();
   XrPath Path(const char* p)
   {
@@ -301,6 +304,14 @@ private:
   Eye eyes_[2];
   questpad::Mapper pad_;
   questpad::MenuLayer menu_;
+  // Snapshot markup (snapshot_host.h, from Zelda 1 via Cul-de-Sac): quick click of both sticks -> photo to draw on.
+  snapshot::Chord chord_;
+  snapshot::Panel snap_;
+  bool snap_pending_ = false, snap_hold_ = false;
+  double snap_cmd_at_ = 0;
+  std::vector<uint8_t> snap_eye_;
+  int snap_w_ = 0, snap_h_ = 0;
+  xm::Mat snap_vp_{};
   views::Views views_;
   scene::Scene3D scene_;
   fx::Effects effects_;
@@ -407,6 +418,8 @@ void Host::InitXr(JNIEnv* env)
              {"CheatAmmo", "Cheat: Squad of at least 60", false},
              {"CheatOneHit", "Cheat: One-hit enemies", false},
              {"CheatKit", "Cheat: Unlimited credits (kept)", false}});
+  if (!snap_.Init(session_, local_))
+    LOGE("snapshot panel unavailable");
   if (!menu_.Init(session_, local_))
     throw std::runtime_error("QuestPad menu layer failed");
   InitScreen(env);
@@ -775,7 +788,7 @@ void Host::Publish(bool focused)
                 "\"menu\":%d,\"focused\":%d,\"view\":%d,\"fx\":%.3f,\"fy\":%.3f,\"px\":%.4f,\"py\":%.4f,\"cheats\":{\"lives\":%d,\"god\":%d,\"ammo\":%d,\"onehit\":%d,"
                 "\"kit\":%d}}",
                 move_x_, move_y_, aim_x_, aim_y_, pad_.Pressed(kFire), pad_.Pressed(kSwap), pad_.Pressed(kItem),
-                pad_.Pressed(kPause), pad_.MenuOpen(), focused, int(views_.mode()), face_x, face_y, point_valid_ ? point_u_ : -1.f,
+                pad_.Pressed(kPause), pad_.MenuOpen() || snap_.IsOpen(), focused, int(views_.mode()), face_x, face_y, point_valid_ ? point_u_ : -1.f,
                 point_valid_ ? point_v_ : -1.f, pad_.Setting(kCheatLives),
                 pad_.Setting(kCheatGod), pad_.Setting(kCheatAmmo), pad_.Setting(kCheatOneHit), pad_.Setting(kCheatKit));
   std::lock_guard<std::mutex> lock(g.lock);
@@ -861,6 +874,14 @@ void Host::RenderEyes(const XrView* views, XrCompositionLayerProjectionView* out
     }
     if (show_handles)
       scene_.DrawMarkers(vp, handles.data(), 4, head_.position, kHandleHeightM);
+    if (i == 0 && snap_pending_)
+    {
+      // The snapshot photo: the left eye exactly as drawn (the screen layers are pasted in by OpenSnapshot).
+      snap_eye_ = snapshot::ReadFramebuffer(e.width, e.height);
+      snap_w_ = e.width;
+      snap_h_ = e.height;
+      snap_vp_ = vp;
+    }
     const GLenum discard = GL_DEPTH_ATTACHMENT;
     glInvalidateFramebuffer(GL_FRAMEBUFFER, 1, &discard);
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
@@ -901,6 +922,87 @@ const XrCompositionLayerBaseHeader* Host::ScreenQuad(XrCompositionLayerQuad& lay
   layer.pose = at.pose;
   layer.size = {at.width, at.width * float(crop.h) / float(crop.w)};
   return reinterpret_cast<const XrCompositionLayerBaseHeader*>(&layer);
+}
+
+// Snapshot markup input. Returns what the game and QuestPad get this frame: nothing while the panel is open, and
+// nothing after it closes until the trigger and buttons that closed it are released (Save must not fire a shot).
+questpad::Touch Host::UpdateSnapshot(const questpad::Touch& t, XrTime time, double now, float dt)
+{
+  // Dev/test over adb: echo open|stroke|save|delete > files/markup_cmd (checked twice a second).
+  std::string cmd;
+  if (now >= snap_cmd_at_)
+  {
+    snap_cmd_at_ = now + 0.5;
+    const std::string path = g.files + "/markup_cmd";
+    if (FILE* f = std::fopen(path.c_str(), "r"))
+    {
+      char word[16] = {};
+      if (std::fscanf(f, "%15s", word) == 1)
+        cmd = word;
+      std::fclose(f);
+      std::remove(path.c_str());
+      LOGI("snapshot command: %s", cmd.c_str());
+    }
+  }
+  if (cmd == "open" && !snap_.IsOpen())
+    snap_pending_ = true;
+  if (!snap_.IsOpen())
+  {
+    if (chord_.Update(t.l_click, t.r_click, pad_.MenuOpen(), now) && !snap_pending_)
+    {
+      snap_pending_ = true;
+      LOGI("snapshot: both sticks clicked");
+    }
+  }
+  else
+  {
+    XrPosef aim;
+    const bool tracked = LocatePose(aim_[1], time, aim);
+    markup::Action a = snap_.Update(tracked ? &aim : nullptr, t, dt);
+    if (a == markup::Action::None && !cmd.empty())
+      a = snap_.Command(cmd);
+    if (a == markup::Action::Saved)
+      LOGI("markup saved: %s + %s (%d strokes); game resumed", snap_.Current()->SavedMarked().c_str(),
+           snap_.Current()->SavedRaw().c_str(), snap_.Current()->StrokeCount());
+    else if (a == markup::Action::Deleted)
+      LOGI("markup deleted; game resumed");
+    if (a != markup::Action::None)
+    {
+      snap_.Close();
+      snap_hold_ = true;
+    }
+    return {};
+  }
+  if (snap_hold_)
+  {
+    if (t.r_trigger > 0.1f || t.l_trigger > 0.1f || t.a || t.b || t.x || t.y || t.l_click || t.r_click)
+      return {};
+    snap_hold_ = false;
+  }
+  return t;
+}
+
+// The photo: in the flat view, the game screen itself; in the 3D views, the left eye with the radar, HUD box or
+// screen pasted where the compositor showed them. Then the panel opens 1.2 m ahead and the game pauses.
+void Host::OpenSnapshot(const std::vector<snapshot::ShownQuad>& shown)
+{
+  snap_pending_ = false;
+  snapshot::Screen screen = snapshot::CaptureScreen(env_, g.activity);
+  int w = snap_w_, h = snap_h_;
+  std::vector<uint8_t> photo = std::move(snap_eye_);
+  snap_eye_.clear();
+  if (views_.mode() == views::Mode::Flat && screen.w > 0)
+  {
+    w = screen.w, h = screen.h;
+    photo = std::move(screen.rgba);
+  }
+  else
+    snapshot::PasteQuads(photo, w, h, snap_vp_, screen, shown);
+  const float head[3] = {head_.position.x, head_.position.y, head_.position.z};
+  snap_.Open(std::make_unique<markup::Markup>(w, h, std::move(photo), g.files + "/logs/markup", "HiVE WAR"),
+             markup::PanelPose::Ahead(head, head_yaw_));
+  LOGI("markup open %dx%d (%s, screen %s); game paused", w, h, views::Name(views_.mode()),
+       screen.w > 0 ? "captured" : "missing");
 }
 
 bool Host::Tick()
@@ -955,7 +1057,7 @@ bool Host::Tick()
   if (LocatePose(head_space_, time, head_))
     head_yaw_ = xm::Yaw(head_.orientation);
   TakeScene();
-  const questpad::Touch touch = focused ? ReadTouch() : questpad::Touch{};
+  const questpad::Touch touch = UpdateSnapshot(focused ? ReadTouch() : questpad::Touch{}, time, now, dt);
   pad_.Update(touch, now);
   UpdateView(touch, time, now, dt, focused);
   Publish(focused);
@@ -995,16 +1097,24 @@ bool Host::Tick()
     // In the 3D views the hand carries the radar and HUD box while a round is on; the whole screen comes back
     // between rounds. The flat view always shows the whole screen.
     const bool on_hand = views_.mode() != views::Mode::Flat && frame_.valid && frame_.state == kStatePlay;
+    std::vector<snapshot::ShownQuad> shown;  // the same screen layers, for the snapshot photo
+    auto show = [&](XrCompositionLayerQuad& layer, Crop crop, const views::QuadPlacement& at) {
+      layers.push_back(ScreenQuad(layer, crop, at));
+      shown.push_back({{crop.x, crop.y, crop.w, crop.h}, at.pose, at.width});
+    };
     if (on_hand)
     {
       const views::HandPanels p = views_.Panels();
-      layers.push_back(ScreenQuad(radar, CropFrom(frame_.has_radar, frame_.radar, kRadarCrop), p.radar));
-      layers.push_back(ScreenQuad(hud, CropFrom(frame_.has_hud, frame_.hud, kHudCrop), p.hud));
+      show(radar, CropFrom(frame_.has_radar, frame_.radar, kRadarCrop), p.radar);
+      show(hud, CropFrom(frame_.has_hud, frame_.hud, kHudCrop), p.hud);
     }
     else
-      layers.push_back(ScreenQuad(screen, {0, 0, kScreenPixelsW, kScreenPixelsH},
-                                  views_.Screen(head_.position, frame_.view_w, frame_.view_h)));
+      show(screen, {0, 0, kScreenPixelsW, kScreenPixelsH}, views_.Screen(head_.position, frame_.view_w, frame_.view_h));
+    if (snap_pending_ && !snap_eye_.empty())
+      OpenSnapshot(shown);
     if (auto* panel = menu_.Frame(pad_, time))
+      layers.push_back(panel);
+    if (auto* panel = snap_.Layer())
       layers.push_back(panel);
   }
   XrFrameEndInfo end{XR_TYPE_FRAME_END_INFO};

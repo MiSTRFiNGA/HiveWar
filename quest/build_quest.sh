@@ -23,8 +23,8 @@ rm -rf "$work" && mkdir -p "$work/classes" "$work/dex" "$work/stage/lib/arm64-v8
 echo "== native"
 "$NDKBIN/clang++.exe" --target=aarch64-linux-android29 -std=c++17 -O2 -fPIC -shared -Wall \
   -I"$QUEST/cpp" -I"$OPENXR/prefab/modules/headers/include" \
-  "$QUEST/cpp/hive_xr.cpp" "$QUEST/cpp/scene3d.cpp" "$QUEST/cpp/views.cpp" "$QUEST/cpp/effects.cpp" "$QUEST/cpp/questpad/questpad.cpp" "$QUEST/cpp/questpad/questpad_hivemind.cpp" "$QUEST/cpp/questpad/questpad_xr.cpp" \
-  "$LOADER" -landroid -llog -lEGL -lGLESv3 -static-libstdc++ \
+  "$QUEST/cpp/hive_xr.cpp" "$QUEST/cpp/scene3d.cpp" "$QUEST/cpp/views.cpp" "$QUEST/cpp/effects.cpp" "$QUEST/cpp/snapshot_markup.cpp" "$QUEST/cpp/snapshot_host.cpp" "$QUEST/cpp/questpad/questpad.cpp" "$QUEST/cpp/questpad/questpad_hivemind.cpp" "$QUEST/cpp/questpad/questpad_xr.cpp" \
+  "$LOADER" -landroid -llog -lz -lEGL -lGLESv3 -static-libstdc++ \
   -Wl,--no-undefined -Wl,-z,max-page-size=16384 -o "$work/stage/lib/arm64-v8a/libhivewar_vr.so"
 "$NDKBIN/llvm-strip.exe" "$work/stage/lib/arm64-v8a/libhivewar_vr.so"
 cp "$LOADER" "$work/stage/lib/arm64-v8a/"

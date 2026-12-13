@@ -1,6 +1,7 @@
 package com.eric.hivewar.vr;
 
 import android.app.Activity;
+import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.os.Bundle;
@@ -43,6 +44,7 @@ public class MainActivity extends Activity implements Choreographer.FrameCallbac
 
     private static volatile android.content.res.AssetManager assets;
 
+    private static volatile MainActivity self;  // for captureScreen (XR thread)
     private final Handler ui = new Handler(Looper.getMainLooper());
     private WebView web;
     private volatile Surface screen;
@@ -66,9 +68,45 @@ public class MainActivity extends Activity implements Choreographer.FrameCallbac
         return SceneImages.load(assets, path);
     }
 
+    /**
+     * Called by native code (XR thread) for a snapshot: the game screen as {width, height, ARGB pixels...}, or null.
+     * Copies the last frame posted to the screen surface (PixelCopy), so the hardware-drawn game canvas is in it;
+     * that frame is stored upside down for the compositor, so it is flipped back here. Waits up to 1 s.
+     */
+    @SuppressWarnings("unused")
+    public static int[] captureScreen() {
+        final MainActivity a = self;
+        final Surface source = a == null ? null : a.screen;
+        if (source == null || !source.isValid()) return null;
+        final Bitmap bm = Bitmap.createBitmap(SCREEN_W, SCREEN_H, Bitmap.Config.ARGB_8888);
+        final int[] result = {-1};
+        final java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
+        try {
+            android.view.PixelCopy.request(source, bm, r -> { result[0] = r; done.countDown(); }, a.ui);
+            done.await(1, java.util.concurrent.TimeUnit.SECONDS);
+        } catch (IllegalArgumentException e) {
+            Log.w(TAG, "snapshot screen copy failed: " + e);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+        if (result[0] != android.view.PixelCopy.SUCCESS) {
+            Log.w(TAG, "snapshot screen copy result " + result[0]);
+            bm.recycle();
+            return null;
+        }
+        int[] px = new int[2 + SCREEN_W * SCREEN_H];
+        px[0] = SCREEN_W;
+        px[1] = SCREEN_H;
+        for (int y = 0; y < SCREEN_H; ++y)  // flip back upright
+            bm.getPixels(px, 2 + y * SCREEN_W, SCREEN_W, 0, SCREEN_H - 1 - y, SCREEN_W, 1);
+        bm.recycle();
+        return px;
+    }
+
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        self = this;
         QuestLog.start(this);
         assets = getAssets();
         java.io.File files = getExternalFilesDir(null);

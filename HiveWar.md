@@ -70,6 +70,7 @@ runs on the headset in a WebView; controls go through QuestPad (hold both sticks
 Controls: the right controller is your finger (point at the screen, trigger or A taps); not pointing, the trigger
 taps the middle outside a run (start / continue); left stick steers; B back; Y pause; **right stick click cycles
 the view: flat screen -> tabletop -> first person**.
+**Snapshot markup** (Zelda 1 standard, `D:/Dev/QuestPorts/docs/SNAPSHOT_MARKUP_STANDARD.md`; `quest/cpp/snapshot_markup.*` + `snapshot_host.*` copied from Cul-de-Sac): quick click of both sticks = photo, game pauses; right ray + trigger draws, trigger on a swatch picks the colour, left stick zooms/pans, right stick = brush size, B = undo, SAVE / DELETE resume. Files: `files/logs/markup/<title> NNNN marked.png` + `raw.png`; `python D:/Dev/QuestPorts/tools/pull_quest_logs.py <package>` pulls them. Test over adb: `echo open|save|delete > files/markup_cmd`.
 
 Views: menus, shop and debrief always show the flat screen. In a run, the tabletop puts the corridor on a board
 (low walls, the near 1600 px of lane) and first person stands you in the squad's front row looking up the lane at
