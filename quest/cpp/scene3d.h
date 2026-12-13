@@ -121,6 +121,7 @@ struct DrawParams
   float fog = 0;                       // per metre
   bool hide_self = false;              // first person: do not draw the viewer's own sprite
   bool board_base = false;             // tabletop: draw the board's slab under the clip rectangle
+  float wall_scale = 1;                // tabletop: lower corridor walls so you can see in from the side
   const Light* lights = nullptr;       // at most kMaxLights, nearest first
   int light_count = 0;
   float time = 0;                      // seconds, for water and flicker
@@ -175,7 +176,7 @@ private:
   void DrawBatches(GLuint vbo, const std::vector<Range>& ranges);
   void Upload(GLuint vbo, const Batches& b, std::vector<Range>& ranges);
   void BuildStandees(const Frame& frame, const DrawParams& p, Batches& opaque, Batches& soft);
-  void BuildCorridor(float scroll, Batches& b);
+  void BuildCorridor(float scroll, const DrawParams& p, Batches& b);
   void BuildGate(const Gate& g, Batches& opaque, Batches& soft);
   float FarY() const;
 

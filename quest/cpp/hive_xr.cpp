@@ -796,6 +796,7 @@ void Host::RenderEyes(const XrView* views, XrCompositionLayerProjectionView* out
     params.clip[2] = cam_.x + frame_.view_w;
     params.clip[3] = cam_.y + frame_.view_h;
     params.board_base = true;
+    params.wall_scale = 0.3f;  // ~0.16 m walls on the half-metre board: low enough to see the fight over
     focus_x = cam_.x + frame_.view_w / 2;
     focus_y = cam_.y + frame_.view_h / 2;
     draw_scene = true;

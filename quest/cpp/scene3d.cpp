@@ -398,7 +398,7 @@ void Scene3D::BuildWorld()
 
 // Floor and walls for this frame's scroll. Along the lane the flat game's tile coordinate is
 // vAt = density / (0.19 + z) + scroll, which is (near_y - y) / tile_len + density / 1.19 + scroll here: linear.
-void Scene3D::BuildCorridor(float scroll, Batches& b)
+void Scene3D::BuildCorridor(float scroll, const DrawParams& p, Batches& b)
 {
   const Corridor& c = m_corridor;
   const int floor = c.path.empty() ? m_white : TextureFor(c.path);
@@ -419,9 +419,16 @@ void Scene3D::BuildCorridor(float scroll, Batches& b)
       const float x = side ? c.x1 : c.x0;
       const float ua = -tile(ya) / c.wall_units, ub = -tile(yb) / c.wall_units;
       const uint32_t shade = side ? 0xFFD8D8D8 : 0xFFC8C8C8;
-      Quad(b, side ? right : left, V(x, 0, ya, ua, 1, shade), V(x, 0, yb, ub, 1, shade), V(x, c.wall_h, yb, ub, 0, shade),
-           V(x, c.wall_h, ya, ua, 0, shade));
+      const float wh = c.wall_h * p.wall_scale, vt = 1 - p.wall_scale;  // a lowered wall shows the panel's lower part
+      Quad(b, side ? right : left, V(x, 0, ya, ua, 1, shade), V(x, 0, yb, ub, 1, shade), V(x, wh, yb, ub, vt, shade),
+           V(x, wh, ya, ua, vt, shade));
     }
+  }
+  if (p.board_base && left >= 0)  // the board cuts the corridor short: close the far end with a wall panel
+  {
+    const float y = p.clip[1] + 0.5f, wh = c.wall_h * p.wall_scale, uw = (c.x1 - c.x0) / (c.tile_len * c.wall_units);
+    Quad(b, left, V(c.x0, 0, y, 0, 1, 0xFFA8A8A8), V(c.x1, 0, y, uw, 1, 0xFFA8A8A8), V(c.x1, wh, y, uw, 1 - p.wall_scale, 0xFFA8A8A8),
+         V(c.x0, wh, y, 0, 1 - p.wall_scale, 0xFFA8A8A8));
   }
 }
 
@@ -720,7 +727,7 @@ void Scene3D::Draw(const xm::Mat& view_proj, const Frame& frame, const DrawParam
   DrawBatches(m_static_vbo, m_static);
   {
     Batches corridor;
-    BuildCorridor(frame.scroll, corridor);
+    BuildCorridor(frame.scroll, p, corridor);
     Upload(m_dynamic_vbo, corridor, ranges);
     DrawBatches(m_dynamic_vbo, ranges);
   }
