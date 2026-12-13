@@ -60,17 +60,25 @@ Verdicts are saved in `art_review/catalog.json` and the history in `art_review/f
 removed art is marked missing). Shipped images the code never names are listed under "Unused".
 Tests: `python -m pytest tools/test_art_review.py tools/test_build_art_catalog.py`.
 
-### Quest (native app, in progress)
+### Quest (native app)
 
 `bash quest/build_quest.sh` builds **HiveWarVR.apk** (`com.eric.hivewar.vr`) into `Desktop/My Games/_APKs`
 (`INSTALL=1` also installs). Same shell as Cul-de-Sac Siege (the Quest reference): the game ships in the APK and
-runs on the headset in a WebView, shown on a big portrait screen; controls go through QuestPad (hold both sticks:
-remap + cheats). `quest.js` is the page side and does nothing outside the app.
-Controls: the right controller is your finger (point at the screen, trigger or A taps, hold and move to drag);
-not pointing, the trigger taps the middle outside a run (start / continue); left stick steers; B back; Y pause.
-Status 2026-12-13: flat view works on the headset (start, steer, pause, cheats). Tabletop and first person are
-next (they need HiVE WAR's own 3D corridor in `quest/cpp/scene3d.cpp` + `quest_scene.js`); until then
-`k3DViewsReady` in `quest/cpp/hive_xr.cpp` keeps the view flat.
+runs on the headset in a WebView; controls go through QuestPad (hold both sticks: remap + cheats).
+`quest.js` (input bridge) and `quest_scene.js` (3D scene feed) are the page side and do nothing outside the app
+(on desktop, `index.html?quest` turns them on for tests: `QuestPlay.sim({...})`, `QuestScene.lastFrame`).
+Controls: the right controller is your finger (point at the screen, trigger or A taps); not pointing, the trigger
+taps the middle outside a run (start / continue); left stick steers; B back; Y pause; **right stick click cycles
+the view: flat screen -> tabletop -> first person**.
+
+Views: menus, shop and debrief always show the flat screen. In a run, the tabletop puts the corridor on a board
+(low walls, the near 1600 px of lane) and first person stands you in the squad's front row looking up the lane at
+the hive. `quest_scene.js` turns the flat game's fake-perspective road back into a straight lane: the floor tiles
+follow `density / (0.19 + z)`, a 1/distance law, so lane y = 960 - 70 * (13/(0.19+z) - 13/1.19) and from the
+squad's spot the 3D picture lines up with the flat one. Floor, walls and backdrop are the level's `assets/env/L*`
+art (FORGE uploads stored in the browser are not in the APK; the 3D views use the shipped files). Gates are glowing
+walls with their value in a pixel font; enemies, squad and bosses are their sprite-sheet frames.
+Status 2026-12-13: all three views verified on the headset (72 fps).
 
 ## 2. Roster (0.3.5)
 
