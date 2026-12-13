@@ -138,6 +138,7 @@
     steer(dt);
     applyCheats();
     gameFrame(ts);
+    if (window.QuestScene) window.QuestScene.publish(ctl.view);   // the 3D views' picture of this frame
     drawTitleHint();
     drawCursor();
   };

@@ -1,8 +1,8 @@
 // View modes for HiVE WAR VR, following the Quest port standard (TMNT, Zelda NES VR):
 //   Flat         the game page on a big world-locked screen;
-//   Tabletop     the 3D cul-de-sac on a board on a table in front of you (the game camera's window of the map);
-//   FirstPerson  the 3D cul-de-sac around you at full size, riding on player 1.
-// In both 3D views the game's own radar and your HUD box ride on your left hand; the whole game screen comes
+//   Tabletop     the 3D corridor on a board on a table in front of you;
+//   FirstPerson  the 3D corridor around you at full size, standing with the squad.
+// In both 3D views crops of the game's HUD ride on your left hand; the whole game screen comes
 // back low in front only between rounds (title, cleared, game over, paused).
 // Right thumbstick click cycles the modes. The handles at the corners of the flat screen or the board move it
 // (grip one) or turn and scale it (grip two).

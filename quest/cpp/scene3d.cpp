@@ -15,37 +15,15 @@ namespace scene
 {
 namespace
 {
-constexpr float kTile = 32;
-// Heights in game px (a person is ~30 px tall in the flat game).
-constexpr float kHouseH = 58, kHedgeH = 22, kFenceH = 20, kTreeH = 72, kGraveH = 26, kCryptH = 54;
 constexpr float kBaseDepth = 26;  // tabletop slab under the board
-constexpr float kShadowAlpha = 0.55f, kBlobAlpha = 0.5f;
-constexpr float kLampCornerPx = 54;  // crossing centre -> the corner sidewalk (the street is 3 tiles wide)
-// Tile ids, as in index.html's T table.
-enum Tile { kGrass, kStreet, kWalk, kHouse, kFence, kHedge, kTree, kPool, kGrave, kDrive };
-
-struct GroundTex
-{
-  const char* path;
-  float scale;  // world px per texture px (index.html TEX_SCALE / TEX_SCALES)
-};
-GroundTex GroundFor(int t)
-{
-  switch (t)
-  {
-  case kStreet: return {"tex/asphalt.jpg", 0.3f};
-  case kWalk: return {"tex/sidewalk.jpg", 0.35f};
-  case kDrive: return {"tex/driveway.jpg", 0.4f};
-  case kPool: return {"tex/pool.jpg", 0.5f};
-  case kGrave: return {"tex/cemetery.jpg", 0.5f};
-  default: return {"tex/grass.jpg", 0.5f};
-  }
-}
-const char* kRoofs[4] = {"roof/red.jpg", "roof/slate.jpg", "roof/green.jpg", "roof/brown.jpg"};
-const uint32_t kWalls[6] = {0xFFE9E1CF, 0xFFD8E2EC, 0xFFD4DEC4, 0xFFE6D3BC, 0xFFDCD3EA, 0xFFCFE6DD};  // 0xAABBGGRR
-const uint32_t kRoofTint[6] = {0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFE8C8D8, 0xFFD8E8C8};
+constexpr float kBlobAlpha = 0.5f;
+constexpr int kFloorSlices = 48;           // strips along the lane (the texture is linear; strips keep lighting smooth)
+constexpr float kLampSpacingPx = 260;      // neon lamps along both lane edges
+constexpr float kNeonWidthPx = 5;
+constexpr uint32_t kNeonLeft = 0xFFCC33FF, kNeonRight = 0xFFFFEE22;  // the flat game's #f3c and #2ef (0xAABBGGRR)
+constexpr float kBackdropWidthLanes = 3.2f; // the level backdrop at the hive end, in lane widths
 const char* kShotNames[5] = {"hose", "soda", "disc", "blower", "citation"};
-const char* kKillNames[5] = {"shambler", "gnome", "tube", "inspector", "mower"};
+const char* kKillNames[5] = {"goo", "acid", "psy", "cyber", "boss"};
 
 const char* kVertex = R"(#version 300 es
 uniform mat4 uMVP;
@@ -106,7 +84,7 @@ void main() {
   vec3 col = c.rgb * light + c.rgb * vFx.x * 1.6;
   if (vFx.z > 0.5) col += vec3(0.04, 0.16, 0.22);  // the pool's underwater lights
   col = mix(col, vec3(1.0), vFx.y * 0.85);
-  float f = 1.0 - exp(-max(vDepth, 0.0) * uFog.w);
+  float f = vFx.x > 0.99 ? 0.0 : 1.0 - exp(-max(vDepth, 0.0) * uFog.w);  // full glow (backdrop, neon) ignores fog
   outColor = vec4(mix(col, pow(uFog.rgb, vec3(2.2)), f), vFx.w > 0.5 ? c.a : 1.0);
 })";
 
@@ -254,7 +232,7 @@ int Scene3D::TextureFor(const std::string& path)
   int id = m_white;
   if (m_loader && m_loader(path, img) && img.width > 0)
   {
-    const bool repeat = path.rfind("tex/", 0) == 0 || path.rfind("roof/", 0) == 0;
+    const bool repeat = path.rfind("env/", 0) == 0;  // the level's floor and wall art tile
     m_textures.push_back({Upload(img, repeat), img.width, img.height});
     id = int(m_textures.size()) - 1;
   }
@@ -264,49 +242,55 @@ int Scene3D::TextureFor(const std::string& path)
   return id;
 }
 
+// World message, one line each:
+//   Z x0 x1 nearY tileLen behind wallH tilesAcross wallUnits density
+//   I path sideL sideR backdrop     (art paths under game/assets, '-' = none)
 void Scene3D::SetWorld(const std::string& text)
 {
   std::istringstream in(text);
   std::string line;
-  m_roofs.clear();
-  m_crypts.clear();
-  m_manholes.clear();
-  m_lamps.clear();
-  m_tiles.clear();
+  Corridor c;
+  bool shaped = false;
   while (std::getline(in, line))
   {
-    if (line.empty())
+    if (line.size() < 2)
       continue;
-    std::istringstream ls(line.substr(1));
-    float x = 0, y = 0;
-    switch (line[0])
+    std::istringstream ls(line.substr(2));
+    if (line[0] == 'Z')
+      shaped = bool(ls >> c.x0 >> c.x1 >> c.near_y >> c.tile_len >> c.behind >> c.wall_h >> c.tiles_across >> c.wall_units >>
+                    c.density);
+    else if (line[0] == 'I')
     {
-    case 'M': ls >> m_map_w >> m_map_h >> m_tiles; break;
-    case 'R': { Roof r{}; ls >> r.x >> r.y >> r.w >> r.h >> r.hue; m_roofs.push_back(r); break; }
-    case 'C': if (ls >> x >> y) m_crypts.emplace_back(x, y); break;
-    case 'H': if (ls >> x >> y) m_manholes.emplace_back(x, y); break;
-    case 'L':  // the game lights each crossing's centre; the post stands on the corner sidewalk
-      if (ls >> x >> y)
-        m_lamps.emplace_back(x + kLampCornerPx, y + kLampCornerPx);
-      break;
-    default: break;
+      std::string v[4];
+      ls >> v[0] >> v[1] >> v[2] >> v[3];
+      auto keep = [](const std::string& x) { return x == "-" ? std::string() : x; };
+      c.path = keep(v[0]); c.side_l = keep(v[1]); c.side_r = keep(v[2]); c.backdrop = keep(v[3]);
     }
   }
-  if (m_map_w <= 0 || m_map_h <= 0 || int(m_tiles.size()) != m_map_w * m_map_h)
+  if (!shaped || c.x1 <= c.x0 || c.tile_len <= 0 || c.density <= 0 || c.wall_units <= 0 || c.tiles_across <= 0)
   {
-    LOGE("scene: bad world message (%dx%d, %zu tiles)", m_map_w, m_map_h, m_tiles.size());
+    LOGE("scene: bad world message");
     return;
+  }
+  m_corridor = c;
+  m_lamps.clear();
+  const float far_y = FarY();
+  for (float y = c.near_y + c.behind; y > far_y; y -= kLampSpacingPx)
+  {
+    m_lamps.emplace_back(c.x0 + 8, y);
+    m_lamps.emplace_back(c.x1 - 8, y);
   }
   m_world_dirty = true;
   ++m_world_version;
 }
 
-std::vector<std::pair<float, float>> Scene3D::Chimneys() const
+std::vector<std::pair<float, float>> Scene3D::Chimneys() const { return {}; }
+
+// The horizon (depth 0): density / 0.19 tiles out, less the density / 1.19 at the squad's feet.
+float Scene3D::FarY() const
 {
-  std::vector<std::pair<float, float>> out;
-  for (const Roof& r : m_roofs)
-    out.emplace_back(r.x + r.w * 0.72f, r.y + r.h * 0.3f);
-  return out;
+  const Corridor& c = m_corridor;
+  return c.near_y - c.tile_len * (c.density / 0.19f - c.density / 1.19f);
 }
 
 void Scene3D::Quad(Batches& b, int tex, const Vertex& a, const Vertex& c, const Vertex& d, const Vertex& e)
@@ -372,103 +356,73 @@ void Scene3D::Upload(GLuint vbo, const Batches& b, std::vector<Range>& ranges)
                vbo == m_dynamic_vbo ? GL_STREAM_DRAW : GL_STATIC_DRAW);
 }
 
+// The static part of the corridor: neon strips along both edges, lamp posts, and the level backdrop standing at
+// the hive end (fully glowing, so fog never hides it, as the flat game always shows it above the road).
 void Scene3D::BuildWorld()
 {
   m_world_dirty = false;
   Batches b, soft;
-  const int hedge = TextureFor("tex/hedge.jpg"), fence = TextureFor("props/fence.png");
-  const int tree = TextureFor("props/tree.png"), grave = TextureFor("props/grave.png");
-  const float hedge_period = m_textures[hedge].width * 0.5f;
-  for (int ty = 0; ty < m_map_h; ++ty)
-    for (int tx = 0; tx < m_map_w; ++tx)
-    {
-      const int t = m_tiles[ty * m_map_w + tx] - '0';
-      const float x0 = tx * kTile, y0 = ty * kTile, x1 = x0 + kTile, y1 = y0 + kTile;
-      const GroundTex g = GroundFor(t);
-      const int tex = TextureFor(g.path);
-      const float period = m_textures[tex].width * g.scale;
-      Vertex q[4] = {V(x0, 0, y0, x0 / period, y0 / period), V(x1, 0, y0, x1 / period, y0 / period),
-                     V(x1, 0, y1, x1 / period, y1 / period), V(x0, 0, y1, x0 / period, y1 / period)};
-      if (t == kPool)
-        for (Vertex& v : q)
-          v.water = 255;
-      Quad(b, tex, q[0], q[1], q[2], q[3]);
-      if (t == kStreet && tx % 4 == 0 && ty % 13 == 1)  // lane dashes, as the flat game paints them
-        Quad(b, m_white, V(x0 + 4, 0.3f, y0 + 14, 0, 0, 0xFF6AD3E8), V(x0 + 26, 0.3f, y0 + 14, 1, 0, 0xFF6AD3E8),
-             V(x0 + 26, 0.3f, y0 + 17, 1, 1, 0xFF6AD3E8), V(x0 + 4, 0.3f, y0 + 17, 0, 1, 0xFF6AD3E8));
-      if (t == kHedge)
-      {
-        Box(b, hedge, hedge, x0 + 1, y0 + 1, x1 - 1, y1 - 1, kHedgeH, 0xFFFFFFFF, 0xFFB0C8B0, hedge_period);
-        Shadow(soft, m_soft_rect, x0, y0, x1 + kHedgeH * kShadowX + 4, y1 + kHedgeH * kShadowY + 4, kShadowAlpha * 0.8f);
-      }
-      else if (t == kFence)
-        Quad(b, fence, V(x0, 0, y0 + 16, 0, 1), V(x1, 0, y0 + 16, 1, 1), V(x1, kFenceH, y0 + 16, 1, 0),
-             V(x0, kFenceH, y0 + 16, 0, 0));
-      else if (t == kTree)
-      {
-        Cross(b, tree, x0 + 16, y0 + 18, kTreeH);
-        const float sx = x0 + 16 + kTreeH * kShadowX * 0.6f, sy = y0 + 18 + kTreeH * kShadowY * 0.6f;
-        Shadow(soft, m_soft, sx - 24, sy - 16, sx + 24, sy + 16, kShadowAlpha);
-      }
-      else if (t == kGrave)
-        Cross(b, grave, x0 + 16, y0 + 24, kGraveH);
-    }
-  for (const Roof& r : m_roofs)
-  {
-    const int top = TextureFor(kRoofs[r.hue % 4]), hue = std::clamp(r.hue, 0, 5);
-    const float x0 = r.x, y0 = r.y, x1 = r.x + r.w, y1 = r.y + r.h;
-    Box(b, top, m_white, x0, y0, x1, y1, kHouseH, kRoofTint[hue], kWalls[hue], 0);
-    Shadow(soft, m_soft_rect, x0 - 6, y0 - 6, x1 + kHouseH * kShadowX + 8, y1 + kHouseH * kShadowY + 8, kShadowAlpha);
-    // Brick chimney (the effects puff smoke from its top).
-    const float cx = r.x + r.w * 0.72f, cy = r.y + r.h * 0.3f;
-    Box(b, m_white, m_white, cx - 5, cy - 5, cx + 5, cy + 5, kChimneyTopPx, 0xFF2A2A30, 0xFF3A4A8A, 0, kHouseH - 2);
-    // Front (south) face: a door and the lit windows the flat game shows along the roof's lower edge.
-    const float z = y1 + 0.4f;
-    const float dx = (x0 + x1) / 2;
-    const uint32_t door = 0xFF2E3F5A;
-    Quad(b, m_white, V(dx - 7, 0, z, 0, 1, door), V(dx + 7, 0, z, 1, 1, door), V(dx + 7, 24, z, 1, 0, door),
-         V(dx - 7, 24, z, 0, 0, door));
-    const int wn = int(r.w / 40);
-    for (int i = 0; i < wn; ++i)
-    {
-      const float wx = x0 + 14 + i * 40;
-      if (std::fabs(wx + 5 - dx) < 14)
-        continue;
-      const bool lit = (i + r.hue) % 2;
-      const uint32_t c = lit ? 0xFF6BD3FF : 0xFF3A2A22;
-      Vertex q[4] = {V(wx, 30, z, 0, 1, c), V(wx + 12, 30, z, 1, 1, c), V(wx + 12, 42, z, 1, 0, c), V(wx, 42, z, 0, 0, c)};
-      if (lit)
-        for (Vertex& v : q)
-          v.emit = 255;
-      Quad(b, m_white, q[0], q[1], q[2], q[3]);
-    }
-  }
-  const int crypt = TextureFor("props/crypt.png");
-  for (auto [x, y] : m_crypts)
-  {
-    Cross(b, crypt, x + 22, y + 40, kCryptH);
-    Shadow(soft, m_soft, x + 2, y + 30, x + 42 + kCryptH * kShadowX, y + 50 + kCryptH * kShadowY, kShadowAlpha);
-    for (int side = -1; side <= 1; side += 2)  // torch posts; the flames are effects
-    {
-      const float tx = x + 22 + side * 18, ty = y + 48;
-      Box(b, m_white, m_white, tx - 1.5f, ty - 1.5f, tx + 1.5f, ty + 1.5f, kTorchPx - 2, 0xFF202028, 0xFF2A3440, 0);
-    }
-  }
-  const int manhole = TextureFor("props/manhole.png");
-  for (auto [x, y] : m_manholes)
-    Quad(b, manhole, V(x - 13, 0.5f, y - 13, 0, 0), V(x + 13, 0.5f, y - 13, 1, 0), V(x + 13, 0.5f, y + 13, 1, 1),
-         V(x - 13, 0.5f, y + 13, 0, 1));
+  const Corridor& c = m_corridor;
+  const float y_back = FarY(), y_front = c.near_y + c.behind;
+  auto neon = [&](float x, uint32_t col) {
+    Vertex q[4] = {V(x - kNeonWidthPx / 2, 0.6f, y_back, 0, 0, col), V(x + kNeonWidthPx / 2, 0.6f, y_back, 1, 0, col),
+                   V(x + kNeonWidthPx / 2, 0.6f, y_front, 1, 1, col), V(x - kNeonWidthPx / 2, 0.6f, y_front, 0, 1, col)};
+    for (Vertex& v : q)
+      v.emit = 255;
+    Quad(b, m_white, q[0], q[1], q[2], q[3]);
+  };
+  neon(c.x0, kNeonLeft);
+  neon(c.x1, kNeonRight);
   for (auto [x, y] : m_lamps)
   {
+    const uint32_t col = x < LaneMidX() ? kNeonLeft : kNeonRight;
     Box(b, m_white, m_white, x - 1.6f, y - 1.6f, x + 1.6f, y + 1.6f, kLampHeadPx - 3, 0xFF30303A, 0xFF3A3A48, 0);
-    Box(b, m_white, m_white, x - 5, y - 5, x + 5, y + 5, kLampHeadPx + 2, 0xFF9CE6FF, 0xFF9CE6FF, 0, kLampHeadPx - 3,
-        255);
+    Box(b, m_white, m_white, x - 4, y - 4, x + 4, y + 4, kLampHeadPx + 2, col, col, 0, kLampHeadPx - 3, 255);
   }
-
+  if (!c.backdrop.empty())
+  {
+    const int tex = TextureFor(c.backdrop);
+    const Texture& t = m_textures[tex];
+    const float w = (c.x1 - c.x0) * kBackdropWidthLanes, h = w * t.height / std::max(1, t.width);
+    const float mid = LaneMidX(), y = FarY() - 4;
+    Vertex q[4] = {V(mid - w / 2, 0, y, 0, 1), V(mid + w / 2, 0, y, 1, 1), V(mid + w / 2, h, y, 1, 0), V(mid - w / 2, h, y, 0, 0)};
+    for (Vertex& v : q)
+      v.emit = 255;
+    Quad(b, tex, q[0], q[1], q[2], q[3]);
+  }
   Upload(m_static_vbo, b, m_static);
   Upload(m_static_soft_vbo, soft, m_static_soft);
   m_world_ready = true;
-  LOGI("scene: world %dx%d tiles, %zu houses, %zu lamps", m_map_w, m_map_h, m_roofs.size(), m_lamps.size());
+  LOGI("scene: corridor x %.0f..%.0f, y %.0f..%.0f, path %s", c.x0, c.x1, FarY(), c.near_y, c.path.c_str());
+}
+
+// Floor and walls for this frame's scroll. Along the lane the flat game's tile coordinate is
+// vAt = density / (0.19 + z) + scroll, which is (near_y - y) / tile_len + density / 1.19 + scroll here: linear.
+void Scene3D::BuildCorridor(float scroll, Batches& b)
+{
+  const Corridor& c = m_corridor;
+  const int floor = c.path.empty() ? m_white : TextureFor(c.path);
+  const int left = c.side_l.empty() ? -1 : TextureFor(c.side_l);
+  const int right = c.side_r.empty() ? left : TextureFor(c.side_r);
+  const float base = c.density / 1.19f + scroll;
+  auto tile = [&](float y) { return (c.near_y - y) / c.tile_len + base; };
+  const uint32_t floor_col = c.path.empty() ? 0xFF3A1821 : 0xFFFFFFFF;
+  const float y_far = FarY(), y_near = c.near_y + c.behind;
+  for (int i = 0; i < kFloorSlices; ++i)
+  {
+    const float ya = y_far + (y_near - y_far) * i / kFloorSlices, yb = y_far + (y_near - y_far) * (i + 1) / kFloorSlices;
+    const float va = -tile(ya), vb = -tile(yb);
+    Quad(b, floor, V(c.x0, 0, ya, 0, va, floor_col), V(c.x1, 0, ya, c.tiles_across, va, floor_col),
+         V(c.x1, 0, yb, c.tiles_across, vb, floor_col), V(c.x0, 0, yb, 0, vb, floor_col));
+    for (int side = 0; side < 2 && left >= 0; ++side)
+    {
+      const float x = side ? c.x1 : c.x0;
+      const float ua = -tile(ya) / c.wall_units, ub = -tile(yb) / c.wall_units;
+      const uint32_t shade = side ? 0xFFD8D8D8 : 0xFFC8C8C8;
+      Quad(b, side ? right : left, V(x, 0, ya, ua, 1, shade), V(x, 0, yb, ub, 1, shade), V(x, c.wall_h, yb, ub, 0, shade),
+           V(x, c.wall_h, ya, ua, 0, shade));
+    }
+  }
 }
 
 Frame Scene3D::ParseFrame(const std::string& text)
@@ -505,7 +459,20 @@ Frame Scene3D::ParseFrame(const std::string& text)
       if (ls >> path >> s.x >> s.y >> s.h >> left >> self)
       {
         if (ls >> s.step >> flash)
+        {
           s.flash = flash;
+          float u0 = 0, u1 = 1, v0 = 0, v1 = 1;
+          if (ls >> u0 >> u1 && u1 > u0)
+          {
+            s.u0 = u0;
+            s.u1 = u1;
+            if (ls >> v0 >> v1 && v1 > v0)
+            {
+              s.v0 = v0;
+              s.v1 = v1;
+            }
+          }
+        }
         s.tex = TextureFor(path);
         s.left = left;
         s.self = self;
@@ -523,10 +490,14 @@ Frame Scene3D::ParseFrame(const std::string& text)
       }
       break;
     }
+    case 'F': ls >> f.scroll; break;
     case 'W':
-      if (ls >> f.mower_x >> f.mower_y >> f.mower_angle >> f.mower_phase)
-        f.has_mower = true;
+    {
+      Gate g;
+      if (ls >> g.x0 >> g.x1 >> g.y >> g.h >> g.look >> g.label && g.x1 > g.x0)
+        f.gates.push_back(g);
       break;
+    }
     case 'S':
     {
       Shot s;
@@ -623,20 +594,81 @@ void Scene3D::BuildStandees(const Frame& frame, const DrawParams& p, Batches& op
     const float rx = nz, rz = -nx;  // the viewer's right, across the cutout
     const Texture& t = m_textures[s.tex];
     const float wave = std::sin(s.step), lift = std::fabs(wave) * 1.6f;
-    const float hw = s.h * t.width / std::max(1, t.height) / 2 * (1 + std::fabs(wave) * 0.04f);
+    const float aspect = t.width * (s.u1 - s.u0) / std::max(1e-3f, t.height * (s.v1 - s.v0));
+    const float hw = s.h * aspect / 2 * (1 + std::fabs(wave) * 0.04f);
     const float h = s.h * (1 - std::fabs(wave) * 0.05f);
     const float tilt = wave * 0.05f, ct = std::cos(tilt), st = std::sin(tilt);
     const bool mirror = (s.left ? -1.f : 1.f) * rx < 0;
-    const float u0 = mirror ? 1.f : 0.f, u1 = 1.f - u0;
+    const float u0 = mirror ? s.u1 : s.u0, u1 = mirror ? s.u0 : s.u1;
     auto corner = [&](float across, float up, float u, float v) {
       const float a = across * ct - up * st, b = across * st + up * ct;
       Vertex out = V(s.x + rx * a, b + lift, s.y + rz * a, u, v);
       out.flash = s.flash ? 255 : 0;
       return out;
     };
-    Quad(opaque, s.tex, corner(-hw, 0, u0, 1), corner(hw, 0, u1, 1), corner(hw, h, u1, 0), corner(-hw, h, u0, 0));
+    Quad(opaque, s.tex, corner(-hw, 0, u0, s.v1), corner(hw, 0, u1, s.v1), corner(hw, h, u1, s.v0), corner(-hw, h, u0, s.v0));
     const float sw = s.h * 0.34f, sh = s.h * 0.15f;
     Shadow(soft, m_soft, s.x - sw, s.y - sh, s.x + sw, s.y + sh, kBlobAlpha);
+  }
+}
+
+namespace
+{
+// A 5x7 pixel font for gate labels: each row is 5 bits, the high bit on the left.
+struct Glyph { char c; uint8_t rows[7]; };
+const Glyph kGlyphs[] = {
+    {'0', {14, 17, 19, 21, 25, 17, 14}}, {'1', {4, 12, 4, 4, 4, 4, 14}},   {'2', {14, 17, 1, 2, 4, 8, 31}},
+    {'3', {30, 1, 1, 14, 1, 1, 30}},     {'4', {2, 6, 10, 18, 31, 2, 2}},  {'5', {31, 16, 30, 1, 1, 17, 14}},
+    {'6', {6, 8, 16, 30, 17, 17, 14}},   {'7', {31, 1, 2, 4, 8, 8, 8}},    {'8', {14, 17, 17, 14, 17, 17, 14}},
+    {'9', {14, 17, 17, 15, 1, 2, 12}},   {'+', {0, 4, 4, 31, 4, 4, 0}},    {'-', {0, 0, 0, 31, 0, 0, 0}},
+    {'x', {0, 0, 17, 10, 4, 10, 17}},    {'W', {17, 17, 17, 21, 21, 21, 10}}, {'P', {30, 17, 17, 30, 16, 16, 16}},
+    {'N', {17, 25, 21, 19, 17, 17, 17}},
+};
+const uint8_t* GlyphRows(char c)
+{
+  for (const Glyph& g : kGlyphs)
+    if (g.c == c)
+      return g.rows;
+  return nullptr;
+}
+}  // namespace
+
+// The face is a translucent sheet of the gate's colour, framed by glowing rails, with the label in glowing blocks
+// on the side facing the squad (+y).
+void Scene3D::BuildGate(const Gate& g, Batches& opaque, Batches& soft)
+{
+  const uint32_t col = g.look == 0 ? 0xFFFFDC28 : g.look == 1 ? 0xFF3C3CFF : 0xFF828278;  // 0xAABBGGRR
+  const uint32_t face = (col & 0x00FFFFFFu) | 0x70000000u;
+  auto vert = [&](float x, float y, float z, uint32_t c, bool blended) {
+    Vertex v = V(x, y, z, 0.5f, 0.5f, c);
+    v.emit = 200;
+    v.soft = blended ? 255 : 0;
+    return v;
+  };
+  Quad(soft, m_white, vert(g.x0, 0, g.y, face, true), vert(g.x1, 0, g.y, face, true), vert(g.x1, g.h, g.y, face & 0x30FFFFFFu, true),
+       vert(g.x0, g.h, g.y, face & 0x30FFFFFFu, true));
+  constexpr float kRail = 3;
+  Box(opaque, m_white, m_white, g.x0, g.y - kRail, g.x1, g.y + kRail, g.h + kRail, col, col, 0, g.h - kRail, 255);  // top rail
+  Box(opaque, m_white, m_white, g.x0, g.y - kRail, g.x0 + kRail * 2, g.y + kRail, g.h, col, col, 0, 0, 255);
+  Box(opaque, m_white, m_white, g.x1 - kRail * 2, g.y - kRail, g.x1, g.y + kRail, g.h, col, col, 0, 0, 255);
+  // The label: blocks one cell = h / 16, centred on the face, standing just in front of it.
+  const float cell = g.h / 16, gap = cell, glyph_w = 5 * cell + gap;
+  const int n = int(g.label.size());
+  float x = (g.x0 + g.x1) / 2 - (n * glyph_w - gap) / 2;
+  const float top = g.h * 0.72f, z = g.y + kRail + 1;
+  const uint32_t ink = 0xFFFFFFFF;
+  for (char ch : g.label)
+  {
+    if (const uint8_t* rows = GlyphRows(ch))
+      for (int r = 0; r < 7; ++r)
+        for (int k = 0; k < 5; ++k)
+          if (rows[r] & (16 >> k))
+          {
+            const float x0 = x + k * cell, y1 = top - r * cell;
+            Quad(opaque, m_white, vert(x0, y1 - cell, z, ink, false), vert(x0 + cell, y1 - cell, z, ink, false),
+                 vert(x0 + cell, y1, z, ink, false), vert(x0, y1, z, ink, false));
+          }
+    x += glyph_w;
   }
 }
 
@@ -686,9 +718,17 @@ void Scene3D::Draw(const xm::Mat& view_proj, const Frame& frame, const DrawParam
   }
   glUniform4f(m_u_clip, p.clip[0], p.clip[1], p.clip[2], p.clip[3]);
   DrawBatches(m_static_vbo, m_static);
+  {
+    Batches corridor;
+    BuildCorridor(frame.scroll, corridor);
+    Upload(m_dynamic_vbo, corridor, ranges);
+    DrawBatches(m_dynamic_vbo, ranges);
+  }
 
   Batches dyn, soft;
   BuildStandees(frame, p, dyn, soft);
+  for (const Gate& g : frame.gates)
+    BuildGate(g, dyn, soft);
   for (const Decal& d : frame.decals)
   {
     const float c = std::cos(d.angle), s = std::sin(d.angle), hw = d.w / 2, hh = d.h / 2;

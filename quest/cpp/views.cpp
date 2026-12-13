@@ -14,13 +14,13 @@ namespace views
 namespace
 {
 constexpr float kScreenWidthM = 1.4f;      // flat screen at scale 1 (portrait game)
-constexpr float kBoardWidthM = 0.9f;       // the table board shows the game camera's window this wide at scale 1
+constexpr float kBoardWidthM = 0.5f;       // the table board shows the game window (lane plus walls) this wide at scale 1
 // The radar sits above the left controller, tipped up toward you: grip space, metres / radians.
 constexpr float kPanelLiftM = 0.05f, kPanelForwardM = -0.06f, kPanelTilt = 0.35f;
 constexpr float kRadarWidthM = 0.11f, kHudPanelWidthM = 0.13f, kPanelGapM = 0.008f;
 constexpr float kBoardHandleOutM = 0.05f;
 constexpr float kTurnEase = 9.0f;          // 1/s: how fast turning reaches the stick's rate (no jolt)
-constexpr float kFpMetresPerPx = 0.056f;   // first person: a 30 px neighbour is ~1.7 m
+constexpr float kFpMetresPerPx = 0.031f;   // first person: a 58 px trooper is ~1.8 m
 constexpr float kTurnRate = 2.0f;          // rad/s at full stick (smooth turning, never snap)
 constexpr float kHudDistM = 0.95f, kHudDropM = 0.55f, kHudWidthM = 0.78f, kHudPitch = -0.5f;
 constexpr float kHandleReachM = 0.18f;

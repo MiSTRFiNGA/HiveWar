@@ -1,4 +1,4 @@
-// Cul-de-Sac Siege, native Quest host (OpenXR, GLES).
+// HiVE WAR, native Quest host (OpenXR, GLES). Built from the Cul-de-Sac Siege host (the Quest reference).
 // The Java activity runs the game page from the APK's assets in a WebView. This library:
 //   * runs the OpenXR session on its own thread,
 //   * makes an Android-surface swapchain and hands its Surface to Java, which draws the WebView into it every
@@ -119,8 +119,8 @@ constexpr int kStatePlay = 1;
 constexpr float kGadgetTipM = 0.205f;  // the weapon's tip along the aim ray (effects.cpp DrawGadget)  // the page's STATE.PLAY
 constexpr double kClickMaxSeconds = 0.6;  // a right-stick click shorter than this (alone) cycles the view
 // Tabletop and first person need this game's own 3D world (quest_scene.js + scene3d); until then the view stays flat.
-constexpr bool k3DViewsReady = false;
-constexpr float kStartX = 37.5f * 32, kStartY = 27.5f * 32;  // the map's middle intersection (index.html START_TILE)
+constexpr bool k3DViewsReady = true;
+constexpr float kStartX = 270, kStartY = 915;  // the squad's spot in the lane before the first frame (quest_scene.js)
 // Movement feel in the 3D views. The flat game moves 170 px/s, about 9.5 m/s at first-person scale, so walking
 // tops out lower there unless the left stick is clicked in (sprint). The page ignores sticks under 0.2.
 constexpr float kStickDeadzone = 0.15f, kMinMove = 0.21f, kFpWalk = 0.62f, kMoveCurve = 1.5f;
@@ -740,12 +740,15 @@ void Host::Follow(float dt)
   player_y_ = viewer_.ready ? viewer_.y : player_y_;
 }
 
-// Street lamps, a soft glow around the viewer, and the effects' fire and flashes: the nearest few.
+// Neon lamps along the lane, a soft glow around the viewer, and the effects' fire and flashes: the nearest few.
 int Host::GatherLights(float fx, float fy, scene::Light* out) const
 {
   std::vector<scene::Light> all;
   for (auto [x, y] : scene_.Lamps())
-    all.push_back({x, scene::kLampHeadPx, y, kLampRadiusPx, 1.0f, 0.78f, 0.45f});
+  {
+    const bool left = x < scene_.LaneMidX();  // the flat game's neon: magenta left, cyan right
+    all.push_back({x, scene::kLampHeadPx, y, kLampRadiusPx, left ? 1.0f : 0.15f, left ? 0.25f : 0.85f, left ? 0.8f : 1.0f});
+  }
   if (frame_.has_player)
     all.push_back({player_x_, 34, player_y_, kViewerGlowPx, 0.32f, 0.36f, 0.5f});
   effects_.CollectLights(all);
@@ -800,7 +803,7 @@ void Host::RenderEyes(const XrView* views, XrCompositionLayerProjectionView* out
   else if (mode == views::Mode::FirstPerson)
   {
     params.model = views_.FirstPersonModel(player_x_, player_y_);
-    params.fog = 0.035f;
+    params.fog = 0.018f;  // the corridor is ~125 m long; the hive backdrop glows through
     params.hide_self = true;
     draw_scene = true;
   }
@@ -853,7 +856,7 @@ void Host::RenderEyes(const XrView* views, XrCompositionLayerProjectionView* out
       scene_.Draw(vp, frame_, params);
       effects_.Draw(xm::Mul(vp, params.model), params.clip, params.fog);
       if (mode == views::Mode::FirstPerson && right_aim_valid_)
-        effects_.DrawGadget(vp, right_aim_, frame_.weapon, frame_.firing && pad_.Pressed(kFire));
+        effects_.DrawGadget(vp, right_aim_, frame_.weapon, frame_.firing);  // the squad fires on its own
     }
     if (show_handles)
       scene_.DrawMarkers(vp, handles.data(), 4, head_.position, kHandleHeightM);

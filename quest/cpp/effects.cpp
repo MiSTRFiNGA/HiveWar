@@ -306,28 +306,28 @@ void Effects::Kill(const scene::Event& e)
   const float x = e.x, z = e.y + 6;
   switch (e.sub)
   {
-  case 0:  // shambler: green goo and a sour puff
-    Burst(kChunk, 16, x, 14, z, 90, 160, 0.9f, 4, 2, C(0x6FA84A, 1), C(0x4A7A30, 0.8f), 0.4f, 420);
-    Burst(kSmoke, 5, x, 12, z, 20, 18, 1.4f, 10, 26, C(0x6A7A50, 0.45f), C(0x4A5A3A, 0), 1, 0);
+  case 0:  // xeno / biomorph / zombie: green goo and a sour puff
+    Burst(kChunk, 16, x, 14, z, 90, 160, 0.9f, 4, 2, C(0x6FD84A, 1), C(0x3A8A30, 0.8f), 0.4f, 420);
+    Burst(kSmoke, 5, x, 12, z, 20, 18, 1.4f, 10, 26, C(0x5A7A40, 0.45f), C(0x3A5A2A, 0), 1, 0);
     break;
-  case 1:  // gnome: ceramic shards and dust
-    Burst(kChunk, 14, x, 10, z, 120, 180, 0.8f, 3, 2, C(0xE24B3B, 1), C(0xF4EDE0, 1), 0.3f, 480);
-    Burst(kSmoke, 4, x, 8, z, 26, 14, 1.0f, 8, 20, C(0xB8A890, 0.4f), C(0x9A8A70, 0), 1, 0);
+  case 1:  // acid spitters (slime, eldritch): yellow-green acid and hissing vapour
+    Burst(kChunk, 14, x, 12, z, 110, 150, 0.8f, 3, 2, C(0xC8F03A, 1), C(0x7AA81A, 0.9f), 0.3f, 460);
+    Burst(kSmoke, 6, x, 10, z, 24, 30, 1.2f, 8, 24, C(0xB8E070, 0.4f), C(0x7A9A40, 0), 1, 0);
     break;
-  case 2:  // pool float: pops into confetti and a gust
-    for (int i = 0; i < 22; ++i)
+  case 2:  // psychoid: a purple psychic burst
+    for (int i = 0; i < 18; ++i)
     {
-      const uint32_t c = C(i % 3 == 0 ? 0xFF4FD8 : i % 3 == 1 ? 0x6FD3FF : 0xFFE066, 1);
-      const float a = Range(0, xm::kTau), s = Range(30, 110);
-      Emit(kChunk, x, 30, z, std::cos(a) * s, Range(60, 160), std::sin(a) * s, Range(1.2f, 2.0f), 3, 3, c, c, 1.8f, 160);
+      const float a = Range(0, xm::kTau), sp = Range(60, 150);
+      Emit(kGlow, x, 24, z, std::cos(a) * sp, Range(20, 90), std::sin(a) * sp, Range(0.4f, 0.8f), 6, 2, C(0xC878FF, 0.9f),
+           C(0x7A3CFF, 0), 1.6f, 0);
     }
-    Burst(kSmoke, 6, x, 26, z, 60, 10, 0.8f, 10, 30, C(0xFFFFFF, 0.25f), C(0xFFFFFF, 0), 2, 0);
+    Burst(kSmoke, 5, x, 20, z, 40, 14, 1.0f, 12, 30, C(0x9A60D0, 0.35f), C(0x5A3080, 0), 1.5f, 0);
     break;
-  case 3:  // HOA inspector: a flurry of paperwork
-    Burst(kChunk, 12, x, 26, z, 70, 120, 1.8f, 4, 4, C(0xFFFBE8, 1), C(0xE8E2D0, 0.9f), 2.0f, 120);
-    Burst(kSmoke, 4, x, 14, z, 24, 16, 1.2f, 10, 24, C(0x605868, 0.4f), C(0x403848, 0), 1, 0);
+  case 3:  // cyber mutants: sparks and black smoke
+    Burst(kSpark, 18, x, 22, z, 180, 160, 0.5f, 2.5f, 1, C(0xFFF6C9, 1), C(0x6FD3FF, 0), 0.5f, 400);
+    Burst(kSmoke, 6, x, 18, z, 22, 26, 1.6f, 10, 30, C(0x303038, 0.55f), C(0x202028, 0), 1, 0);
     break;
-  default:  // the mower: a real explosion and a wreck that keeps burning
+  default:  // a boss: a real explosion that keeps burning
     Explosion(x, z, 1.5f);
     m_burners.push_back({x, z, 6.f});
     break;

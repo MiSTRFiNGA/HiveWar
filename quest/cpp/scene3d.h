@@ -1,13 +1,16 @@
-// The 3D cul-de-sac for the tabletop and first-person views.
+// The 3D HiVE WAR corridor for the tabletop and first-person views.
 //
 // quest_scene.js publishes two kinds of text messages through the WebView bridge:
-//   world  (when a new block is generated): the tile map, house roofs, crypts and manholes;
-//   frame  (every game frame): the game camera, the player the first-person view rides on, and every
-//          sprite in play (standees), flat ground sprites (decals) and coloured dots (shots, gore).
-// Scene3D turns the world into one static mesh (textured ground, house boxes with the game's roof art,
-// hedges, fences, crossed-quad trees and graves) and draws each frame's sprites as upright cutouts that
-// turn to face the viewer. Everything is in game pixels (x right, y down the map; height up), so one
-// model matrix places the same scene on a table or around the player.
+//   world  (each level): the corridor's shape and the level's art (path floor, side walls, backdrop);
+//   frame  (every game frame): the board window, the player the first-person view rides on, the floor
+//          scroll, and every sprite in play (standees, optionally one frame of a sheet), flat ground
+//          sprites (decals: the tanks) and coloured dots (bullets, pickups).
+// The flat game fakes depth on a perspective road whose floor tiles follow v = density / (0.19 + z) (z = 0 at
+// the horizon, 1 at the squad's feet), a 1/distance law, i.e. a real camera. quest_scene.js undoes that
+// projection, so positions here are a real straight lane: x across, y along it (the squad near the large-y
+// end, the hive at small y), and from the squad's spot the 3D corridor lines up with the flat picture. The
+// floor and wall texture is then linear along the lane and only its offset (the game's scroll) changes. Everything is in game pixels (x right, y down the lane; height up), so one model
+// matrix places the same scene on a table or around the player.
 #pragma once
 #include <GLES3/gl3.h>
 
@@ -37,6 +40,16 @@ struct Standee
   bool self = false;          // the first-person viewer's own sprite
   float step = 0;             // walk-cycle phase (radians): bob, squash and sway as in the flat game
   bool flash = false;         // just hit: drawn white
+  float u0 = 0, u1 = 1;       // the visible part of the picture (one frame of a sheet, trimmed): texture u
+  float v0 = 0, v1 = 1;       // ... and texture v; h is the height of that part
+};
+
+// A HiVE WAR gate: a glowing barrier across part of the lane with its value (+5, x2, -3, WPN+1) on the face.
+struct Gate
+{
+  float x0 = 0, x1 = 0, y = 0, h = 0;
+  int look = 0;  // 0 good (cyan), 1 bad (red), 2 spent (grey)
+  std::string label;
 };
 // A shot in flight. kind: 0 hose, 1 soda rocket, 2 razor frisbee, 3 leaf blower, 4 HOA citation.
 struct Shot
@@ -51,7 +64,7 @@ struct Event
   enum Kind { kMuzzle, kBoom, kKill, kHit } kind = kHit;
   float x = 0, y = 0;
   float a = 0, b = 0, c = 0;  // muzzle: angle; hit: push direction x, y and damage
-  int sub = 0;                // muzzle: weapon kind (as Shot); kill: 0 shambler 1 gnome 2 tube 3 inspector 4 mower
+  int sub = 0;                // muzzle: weapon kind (as Shot); kill: 0 goo 1 acid 2 psychic 3 cyber 4 boss
   bool mine = false;          // muzzle: fired by the player first person rides on
 };
 struct Decal
@@ -71,6 +84,7 @@ struct Frame
   int state = 0;
   bool has_player = false;
   float player_x = 0, player_y = 0;
+  float scroll = 0;            // the floor's scroll in tiles (the flat game's vAt offset)
   int weapon = 0;              // the viewer's weapon (Shot kinds)
   bool firing = false;
   bool has_mower = false;      // the boss: position, heading and phase (0 stalk, 1 wind-up, 2 charge)
@@ -78,6 +92,7 @@ struct Frame
   int mower_phase = 0;
   std::vector<Standee> standees;
   std::vector<Decal> decals;
+  std::vector<Gate> gates;
   std::vector<Dot> dots;
   std::vector<Shot> shots;
   std::vector<Event> events;
@@ -118,8 +133,7 @@ public:
   void SetWorld(const std::string& text);    // world message
   Frame ParseFrame(const std::string& text);  // frame message (textures are loaded here, GL thread)
   bool HasWorld() const { return m_world_ready; }
-  int MapWidthPx() const { return m_map_w * 32; }
-  int MapHeightPx() const { return m_map_h * 32; }
+  float LaneMidX() const { return (m_corridor.x0 + m_corridor.x1) / 2; }
   // World features the effects and lights hang off (game px).
   const std::vector<std::pair<float, float>>& Lamps() const { return m_lamps; }
   const std::vector<std::pair<float, float>>& Crypts() const { return m_crypts; }
@@ -161,6 +175,9 @@ private:
   void DrawBatches(GLuint vbo, const std::vector<Range>& ranges);
   void Upload(GLuint vbo, const Batches& b, std::vector<Range>& ranges);
   void BuildStandees(const Frame& frame, const DrawParams& p, Batches& opaque, Batches& soft);
+  void BuildCorridor(float scroll, Batches& b);
+  void BuildGate(const Gate& g, Batches& opaque, Batches& soft);
+  float FarY() const;
 
   ImageLoader m_loader;
   std::map<std::string, int> m_by_path;
@@ -172,10 +189,16 @@ private:
   std::vector<Range> m_static, m_static_soft;
   uint64_t m_world_version = 0;
   bool m_world_ready = false, m_world_dirty = false;
-  int m_map_w = 0, m_map_h = 0;
-  std::string m_tiles;
-  struct Roof { float x, y, w, h; int hue; };
-  std::vector<Roof> m_roofs;
-  std::vector<std::pair<float, float>> m_crypts, m_manholes, m_lamps;
+  struct Corridor
+  {
+    float x0 = 0, x1 = 540;          // the lane's edges
+    float near_y = 930;              // depth 1: the squad's feet
+    float tile_len = 70;             // one floor tile along the lane, px
+    float behind = 400;              // floor past the squad's feet, px
+    float wall_h = 300;              // side wall height
+    float tiles_across = 4, wall_units = 14, density = 13;  // as drawPerspectiveRoad: 4 tiles across, S = 13
+    std::string path, side_l, side_r, backdrop;
+  } m_corridor;
+  std::vector<std::pair<float, float>> m_crypts, m_lamps;  // crypts stay empty (effects.cpp reads them)
 };
 }  // namespace scene
