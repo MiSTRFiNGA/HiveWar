@@ -12,8 +12,11 @@ import android.view.Surface;
 import android.webkit.ConsoleMessage;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebChromeClient;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
+import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 
 /**
@@ -89,7 +92,13 @@ public class MainActivity extends Activity implements Choreographer.FrameCallbac
         FrameLayout root = new FrameLayout(this);
         root.addView(web, new FrameLayout.LayoutParams(SCREEN_W, SCREEN_H));
         setContentView(root);
-        web.loadUrl("file:///android_asset/game/index.html");
+        web.setWebViewClient(new WebViewClient() {
+            @Override
+            public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                return GameAssets.serve(assets, request.getUrl());
+            }
+        });
+        web.loadUrl(GameAssets.START_URL);
         new java.io.File(files, "logs").mkdirs();
         nativeStart(files.getAbsolutePath());
     }

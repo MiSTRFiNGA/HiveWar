@@ -63,10 +63,10 @@ final class SceneImages {
         p.setTextAlign(Paint.Align.CENTER);
         p.setTextSize(44);
         p.setColor(Color.rgb(156, 255, 87));
-        c.drawText("HiVE WAR", 128, 60, p);
+        c.drawText("HiVE", 128, 60, p);
         p.setTextSize(40);
         p.setColor(Color.rgb(255, 59, 92));
-        c.drawText("SIEGE", 128, 104, p);
+        c.drawText("WAR", 128, 104, p);
         return bmp;
     }
 }
