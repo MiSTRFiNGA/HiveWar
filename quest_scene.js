@@ -168,17 +168,21 @@
     }
   }
 
+  function bossSpot(B) {                           // where the boss stands in the lane, and how tall
+    const ph = 300 * ENT(BOSS_KINDS[B.kind].id).scale, feetY = B.y + ph * 0.45;
+    return { ph, x: insideLane(laneX(B.x, feetY), BOSS_EDGE), y: Math.max(FAR_Y + 20, laneY(feetY)) };
+  }
+
   function bossLines(out) {
     const B = G.boss;
     if (!B) return;
-    const scale = ENT(B.queen ? 'boss.alienQueen' : 'boss.praetorian').scale;
-    const ph = 300 * scale, feetY = B.y + ph * 0.45;
-    const x = insideLane(laneX(B.x, feetY), BOSS_EDGE), y = Math.max(FAR_Y + 20, laneY(feetY));
+    const { ph, x, y } = bossSpot(B);
     if (!B.dead && B.maxhp > 0) {
       out.push(`H ff3040 ${r1(x)} ${r1(y)} ${r1(ph + 46)} 260 ${Math.max(0, B.hp / B.maxhp).toFixed(3)}`);
       out.push(`T ffffff ${r1(x)} ${r1(y)} ${r1(ph + 84)} 40 ${Math.max(0, Math.ceil(B.hp)).toLocaleString('en-US')}`);
+      out.push(`T ffb0f0 ${r1(x)} ${r1(y)} ${r1(ph + 132)} 48 ${bossName(B)}`);
     }
-    if (!B.queen && window.PRAET && PRAET.idle.img.ok) {
+    if (B.kind === 'praetorian' && window.PRAET && PRAET.idle.img.ok) {
       let a = PRAET.idle, f;
       if (B.dead && PRAET.death.img.ok) { a = PRAET.death; f = Math.min(a.frames - 1, Math.floor((1 - Math.max(0, G.bossKillT) / 1.6) * a.frames)); }
       else if (B.attack && PRAET.attack.img.ok) { a = PRAET.attack; f = Math.floor(B.attackClock * a.fps) % a.frames; }
@@ -190,6 +194,37 @@
     const frames = stripFrames(img);
     if (frames > 1 && sheetLine(out, img, Math.floor(B.t * BOSS_FPS) % frames, x, y, ph, false, 0, false, RING.boss)) return;
     out.push(`A ${path} ${r1(x)} ${r1(y)} ${r1(ph)} 0 0 0 0`);
+  }
+
+  // The boss's attack: glowing ground or cuts at the squad's row while it warns, then the strike itself.
+  const SPOT_DOTS = 14, STREAM_DOTS = 12, CUT_DOTS = 9, CUT_H = 130, CUT_AHEAD = 110;   // ahead of the squad, so first person sees it
+  function attackLines(out) {
+    const B = G.boss;
+    if (!B || B.dead || !B.attack) return;
+    const a = BOSS_ATTACKS[B.attack], col = hex(a.col), rowY = playerY(), y = laneY(rowY), p = bossStrike(B);
+    const striking = B.attackClock >= a.tele;
+    const dot = (x, dy, z, size) => out.push(`D ${col} ${r1(insideLane(x, 8))} ${r1(y + dy)} ${r1(z)} ${r1(size)}`);
+    if (a.half) {
+      const cx0 = insideLane(laneX(B.attackX, rowY), SQUAD_EDGE), r = laneX(CFG.W / 2 + a.half, rowY) - MID;
+      for (let i = 0; i < SPOT_DOTS; i++) {
+        const t = i / SPOT_DOTS * 2 * Math.PI + B.attackClock * 2;
+        dot(cx0 + Math.cos(t) * r, Math.sin(t) * r * 0.8, 10, striking ? 34 : 22);
+      }
+      if (!striking) return;
+      const boss = bossSpot(B), fromX = boss.x, fromDy = boss.y + 4 - y, mouthZ = boss.ph * 0.6;
+      for (let i = 0; i < STREAM_DOTS; i++) {              // a stream from the mouth down to the spot
+        const t = i / (STREAM_DOTS - 1) * Math.min(1, p * 2.5);
+        dot(fromX + (cx0 - fromX) * t, fromDy * (1 - t), mouthZ * (1 - t * t) + 20 * t, 28 - 10 * t);
+      }
+      return;
+    }
+    bossCuts(B).forEach((sx, side) => {
+      const x = laneX(sx, rowY), lean = B.attack === 'blades' ? (side ? 1 : -1) : B.attackSide < 0 ? 1 : -1;
+      for (let i = 0; i < CUT_DOTS; i++) {                 // an upright crescent, its belly leading
+        const t = i / (CUT_DOTS - 1) * 2 - 1;
+        dot(x + lean * 40 * t * t, -CUT_AHEAD, 12 + CUT_H * (t + 1) / 2, (striking ? 34 : 18) * (1.1 - 0.6 * t * t));
+      }
+    });
   }
 
   function gateLines(out) {
@@ -262,7 +297,7 @@
     out.push(`T 8ff6ff ${r1(x)} ${r1(y)} 92 40 ${G.squad}`);
     const gun = WEAPONS[G.weapon] ? WEAPONS[G.weapon].name : '';
     out.push(`T d9a6ff ${MID} ${FAR_Y + 6} 330 90 LEVEL ${G.level}`);
-    if (gun) out.push(`T ffffff ${MID} ${FAR_Y + 6} 262 60 ${gun}`);
+    if (gun && !G.boss) out.push(`T ffffff ${MID} ${FAR_Y + 6} 262 60 ${gun}`);
   }
 
   // Whether a 3D view has the stage. The flat screen comes back for menus, the player's own pause and FORGE; not
@@ -281,6 +316,7 @@
     gateLines(out);
     enemyLines(out);
     bossLines(out);
+    attackLines(out);
     squadLines(out);
     tankLines(out);
     dotLines(out);

@@ -4,7 +4,7 @@
 // computer or phone. It needs FORGE on the page, so a build without FORGE has no test tools either.
 //   HiveTest.give(weapons, powerUps)  bit masks from the QuestPad "Give" rows, every frame (quest.js)
 //   HiveTest.open(true|false)         the spawn screen
-//   HiveTest.drop.weapon(i) .squad(n) .orbs(kind, n) .tank() .roller(armoured) .enemy(kind, n) .boss(queen, look)
+//   HiveTest.drop.weapon(i) .squad(n) .orbs(kind, n) .tank() .roller(armoured) .enemy(kind, n) .boss(kind)
 // The squad carries one gun, so when several weapons are on, the one switched on last is in hand. Switching
 // everything off gives back what you had.
 // ============================================================================
@@ -98,11 +98,11 @@
     tank() { tankDropped = true; G.vehicleT = TANK_SECONDS; G.vehicleFire = 0; },
     roller(armoured) { spawnRoller(armoured); },
     enemy(kind, n = 1) { for (let i = 0; i < n; i++) enemy(kind); },
-    boss(queen, look) {                               // look: another picture for her, such as IMGS.queenMaw
-      const level = G.level;                          // the game picks the boss by level; borrow the right one
-      G.level = queen ? CFG.levels : Math.min(level, CFG.levels - 1);
-      try { spawnBoss(); } finally { G.level = level; }
-      if (G.boss) Object.assign(G.boss, { dropped: true, look });
+    boss(kind) {                                      // a name from BOSS_KINDS
+      const level = G.level;                          // the last level has no guardian health of its own; borrow level 9's
+      G.level = kind === 'queen' ? CFG.levels : Math.min(level, CFG.levels - 1);
+      try { spawnBoss(kind); } finally { G.level = level; }
+      if (G.boss) G.boss.dropped = true;
     },
     clear() { enemies.each(e => enemies.release(e)); rollers.length = 0; gates.length = 0; G.boss = null; if (G.state === 'boss') G.state = 'play'; },
   };
@@ -163,8 +163,8 @@
       item('Roller', btn('Drop', () => drop.roller(false))), item('Armoured roller', btn('Drop', () => drop.roller(true))),
     ],
     Enemies: () => CODEX.map((c, i) => item(c.name, ...[1, 5, 20].map(n => btn(String(n), () => drop.enemy(i, n))))),
-    Bosses: () => [item('Praetorian', btn('Drop', () => drop.boss(false))), item('Brood Queen', btn('Drop', () => drop.boss(true))),
-      item('The Maw', btn('Drop', () => drop.boss(true, IMGS.queenMaw))), item('The Reaper', btn('Drop', () => drop.boss(true, IMGS.queenReaper)))],
+    Bosses: () => [['praetorian', 'Praetorian'], ['maw', 'The Maw'], ['reaper', 'The Reaper'], ['queen', 'Brood Queen']]
+      .map(([kind, name]) => item(name, btn('Drop', () => drop.boss(kind)))),
   };
   function place() {
     const r = cv.getBoundingClientRect(), w = Math.min(innerWidth - 12, Math.max(340, r.width - 12));

@@ -50,22 +50,25 @@ def test_tools(page: Page) -> dict[str, bool]:
       WEAPONS.forEach((w, i) => d.weapon(i)); out.weapons = gates.length === WEAPONS.length; d.clear();
       out.enemies = CODEX.every((c, i) => { d.clear(); d.enemy(i, 5); let n = 0; enemies.each(e => { if (e.kind === i && Number.isFinite(e.x + e.y + e.hp + e.r)) n++; }); return n === 5; });
       d.clear(); d.orbs(1, 3); let orbs = 0; pickups.each(() => orbs++); d.roller(true); out.items = orbs >= 3 && rollers.length === 1;
-      const level = G.level; d.boss(true); out.queen = !!G.boss && G.boss.queen && G.level === level;
-      d.boss(false); out.guardian = !!G.boss && !G.boss.queen; d.clear(); FORGE_DBG.pause = false;
+      const level = G.level; d.boss('queen'); out.queen = !!G.boss && G.boss.queen && G.level === level;
+      d.boss('praetorian'); out.guardian = !!G.boss && !G.boss.queen; d.clear(); FORGE_DBG.pause = false;
       d.weapon(4); const g = gates[gates.length - 1]; gatePass(g); out.gun = G.weapon === 4;
       const rank = G.meta.vehicleDrop; d.tank(); update(0.05); update(0.05); out.tank = G.vehicleT > 0 && G.meta.vehicleDrop === rank;
-      G.meta.endless = false; d.boss(true); bossKill(); out['queen without unlocking endless'] = G.boss.dead && !G.meta.endless; d.clear();
-      G.state = 'shop'; G.meta.dmg = 3; G.credits = 777; d.enemy(0, 5); d.boss(true);
+      G.meta.endless = false; d.boss('queen'); bossKill(); out['queen without unlocking endless'] = G.boss.dead && !G.meta.endless; d.clear();
+      G.state = 'shop'; G.meta.dmg = 3; G.credits = 777; d.enemy(0, 5); d.boss('queen');
       out['nothing outside a level, upgrades kept'] = G.state === 'shop' && G.meta.dmg === 3 && G.credits === 777;
       G.state = 'play'; G.weapon = 9; G.perks = { Magnet: 2 }; HiveTest.give(1 << 4, 1 << 4); startRun('campaign'); HiveTest.give(0, 0);
       out['no leftovers in the next run'] = G.weapon === 0 && !G.perks.Magnet;
       const old = migrateForgeValues({ codexPages: [{ link: 'boss:queen', title: 'Alien Queen', body: 'x' }, { link: 'enemy:0', title: 'Mine' }],
         entities: [{ id: 'boss.alienQueen', label: 'Alien Queen', scale: 1.5 }] });
       const row = old.entities.find(e => e.id === 'boss.alienQueen');
-      out['an old save shows the Brood Queen and keeps the rest'] = old.codexPages[0].title === 'Brood Queen' && old.codexPages[0].body === 'x'
-        && old.codexPages[1].title === 'Mine' && row.label === 'Brood Queen' && row.scale === 1.5;
-      d.boss(true, IMGS.queenMaw); out['the Maw can be dropped'] = bossPicture(G.boss) === IMGS.queenMaw; d.clear();
-      d.boss(true); out['the Brood Queen wears the Widow'] = bossPicture(G.boss) === IMGS.queen && IMGS.queen.src.includes('queen_widow'); d.clear();
+      out['an old save shows the Brood Queen and keeps the rest'] = old.codexPages[2].title === 'Brood Queen' && old.codexPages[2].body === 'x'
+        && old.codexPages[3].title === 'Mine' && row.label === 'Brood Queen' && row.scale === 1.5;
+      d.boss('maw'); out['the Maw can be dropped'] = bossPicture(G.boss) === IMGS.queenMaw && G.boss.maxhp === EDIT.bossHp[G.level - 1]; d.clear();
+      const added = old.codexPages.map(p => p.link);
+      out['an old save gains the Maw and the Reaper, once'] = added.join() === 'boss:maw,boss:reaper,boss:queen,enemy:0' && migrateForgeValues(old).codexPages.length === 4
+        && old.entities.find(e => e.id === 'boss.maw').bossLevel === 4 && old.entities.find(e => e.id === 'boss.reaper').bossLevel === 7;
+      d.boss('queen'); out['the Brood Queen wears the Widow'] = bossPicture(G.boss) === IMGS.queen && IMGS.queen.src.includes('queen_widow'); d.clear();
       const still = IMGS.praet, strip = document.createElement('canvas'); strip.width = 400; strip.height = 100;
       out['a moving boss picture is four frames, a still is one'] = stripFrames(strip) === 4 && stripFrames(still) === 1;
       HiveTest.open(true);
@@ -79,6 +82,38 @@ def test_tools(page: Page) -> dict[str, bool]:
         "Give: the last gun switched on wins; a power-up switched off is gone": last == {"w": 11, "p": None},
         "Give off: the old gun comes back": off == 1,
     } | {f"spawn tool: {name}": bool(ok) for name, ok in drops.items()}
+
+
+def level_bosses(page: Page) -> dict[str, bool]:
+    """Every level's own boss, its health, its attack, and that beating it finishes the level."""
+    seen = page.evaluate("""() => { const out = { who: [], hp: true, done: [], drawn: [], hits: [] };
+      FORGE_DBG.invincible = false; FORGE_DBG.pause = true; G.mode = 'campaign';
+      for (let level = 1; level <= CFG.levels; level++) {
+        G.level = level; levelStart(); spawnBoss(); const B = G.boss; out.who.push(B.kind);
+        if (level < CFG.levels) out.hp = out.hp && B.maxhp === EDIT.bossHp[level - 1];
+        QuestScene.publish(3, false); out.drawn.push(__frame.includes(bossName(B)));
+        if (level === 4 || level === 7) {
+          const strike = px => { G.squad = 50; G.graceT = 0; G.px = 270; B.attack = null; B.attackWait = 0.001; let lines = 0;
+            bossAttackUpdate(B, 0.01); G.px = px;
+            for (let i = 0; i < 90; i++) { bossAttackUpdate(B, 1 / 60); if (B.attack) { QuestScene.publish(3, false); lines += __frame.includes('D ' + BOSS_ATTACKS[B.attack].col.slice(1)) ? 1 : 0; } }
+            return [50 - G.squad, lines > 40]; };
+          out.hits.push(strike(270), strike(60));
+        }
+        G.squad = 50; G.paused = false; FORGE_DBG.pause = false; B.hp = 0; bossKill();
+        for (let i = 0; i < 400 && G.state === 'boss'; i++) update(0.05);
+        out.done.push(G.state); FORGE_DBG.pause = true; G.boss = null; }
+      FORGE_DBG.pause = false; G.level = 3; levelStart(); G.state = 'play'; FORGE_DBG.invincible = true; return out; }""")
+    print("    bosses:", seen["who"], seen["done"], seen["hits"])
+    maw_hit, maw_dodge, reaper_mid, reaper_side = seen["hits"]
+    return {
+        "each level spawns its own boss": seen["who"] == ["praetorian"] * 3 + ["maw"] + ["praetorian"] * 2 + ["reaper"] + ["praetorian"] * 2 + ["queen"],
+        "bosses keep their level's health": seen["hp"],
+        "beating any boss finishes the level": all(s in ("debrief", "win") for s in seen["done"]),
+        "the boss's name stands over it in 3D": all(seen["drawn"]),
+        "the Maw's spit hits a squad that stays and misses one that moves": maw_hit[0] > 0 and maw_dodge[0] == 0,
+        "the Reaper's blades reach the middle and the sides": reaper_mid[0] > 0 and reaper_side[0] > 0,
+        "both attacks are drawn in 3D": all(h[1] for h in seen["hits"]),
+    }
 
 
 def hit_flash(page: Page) -> dict[str, bool]:
@@ -124,7 +159,7 @@ def run(page: Page, shot: str | None) -> dict[str, bool]:
         "FORGE cheat off closes it and 3D returns": not closed["open"] and closed["draws"] == 0,
         "SPAWN TOOL row opens it on the flat screen": spawn["shown"] and spawn["draws"] > 0,
         "the pointer shows over the tool and its tap drops enemies": seen and tapped >= 5,
-    } | test_tools(page) | hit_flash(page) | {
+    } | test_tools(page) | hit_flash(page) | level_bosses(page) | {
         "no rating prompt without a store address": page.evaluate("() => { G.meta.ratingAsked = G.meta.ratingDeclined = false; maybeQueueRating(); return !G.ratingPending; }"),
     }
 

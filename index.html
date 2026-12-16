@@ -301,7 +301,7 @@ const CODEX = [
 // so Eric can tweak + test without touching code. Persisted per-browser.
 // ============================================================
 const EDIT_KEY = 'hiveswarm_forge_v1';
-const FORGE_ENTITY_VERSION = 5;
+const FORGE_ENTITY_VERSION = 6;
 const ENEMY_ENTITY_IDS = ['enemy.xenoid','enemy.eldritchSponge','enemy.cyberMutant','enemy.xenoptera','enemy.subterra','enemy.psychoid','enemy.shambler','enemy.runner','enemy.crawler','enemy.brute','enemy.armoredDead','enemy.necroNode','enemy.mutantEnforcer','enemy.zombieColossus','enemy.slime','enemy.nodeSpawn','enemy.rotter'];
 // Custom enemies added in the FORGE live in EDIT.entities; this re-derives the index bridge from
 // them on load, otherwise a custom enemy would lose its kinds[] mapping on the next refresh.
@@ -330,6 +330,8 @@ function entityDefaults(){ return [
   {id:'enemy.nodeSpawn', class:'enemy', label:'Node Spawn', scale:1},
   {id:'enemy.rotter', class:'enemy', label:'Rotter', scale:1},
   {id:'boss.praetorian', class:'boss', label:'Praetorian', scale:1},
+  {id:'boss.maw', class:'boss', label:'The Maw', scale:1, bossLevel:4},
+  {id:'boss.reaper', class:'boss', label:'The Reaper', scale:1, bossLevel:7},
   {id:'boss.alienQueen', class:'boss', label:'Brood Queen', scale:1},
   {id:'hazard.rollerBreakable', class:'hazard', label:'Roller (Breakable)', scale:1},
   {id:'hazard.rollerArmored', class:'hazard', label:'Roller (Armored)', scale:1},
@@ -471,6 +473,12 @@ function migrateForgeValues(saved) {
   entities.forEach(row => { if (row.id === 'boss.alienQueen' && row.label === 'Alien Queen') row.label = 'Brood Queen'; });
   if (Array.isArray(next.codexPages))
     next.codexPages = next.codexPages.map(p => p && p.link === 'boss:queen' && p.title === 'Alien Queen' ? Object.assign({}, p, { title:'Brood Queen' }) : p);
+  // v6: the Maw and the Reaper joined the bosses; a saved bestiary gets their pages once, beside the Brood Queen.
+  if (Array.isArray(next.codexPages) && (next.forgeEntityVersion || 0) < 6) {
+    const at = next.codexPages.findIndex(p => p && p.link === 'boss:queen'), cut = at < 0 ? next.codexPages.length : at;
+    const fresh = queenPages().filter(q => !next.codexPages.some(p => p && p.link === q.link));
+    next.codexPages = next.codexPages.slice(0, cut).concat(fresh, next.codexPages.slice(cut));
+  }
   // Preserve FORGE-authored entities (custom enemies/bosses) that the defaults don't know about.
   if (Array.isArray(saved.entities))
     saved.entities.forEach(row => { if (row && row.id && !entityById(entities, row.id)) entities.push(row); });
@@ -479,6 +487,13 @@ function migrateForgeValues(saved) {
   delete next.scale; // global class scale is fully migrated to individual entity rows
   return next;
 }
+// Fixed ids: page pictures are stored by id, so these must not shift the numbered pages.
+function queenPages() { return [
+  { id:'cxMaw', cat:'boss', title:'The Maw', subtitle:'Level Boss', link:'boss:maw',
+    body:'Her second mouth is in her chest. When the ground glows under the squad, move: that is where she spits.' },
+  { id:'cxReaper', cat:'boss', title:'The Reaper', subtitle:'Level Boss', link:'boss:reaper',
+    body:'A tower of blades. She swings in from both walls at once and the cuts meet in the middle.' },
+]; }
 function mergeEdit(base, saved) {                // deep-ish merge so new fields appear after updates
   for (const k in saved) {
     if (Array.isArray(base[k]) && Array.isArray(saved[k]))
@@ -1407,21 +1422,34 @@ function clearHorde() {
   hordeAcc = 0;
   enemies.each(e => { if (e.horde) { if (e.y > 0) gore(e.x, e.y, e.kind); enemies.release(e); } });
 }
-function spawnBoss() {
+// Who guards a level: the Brood Queen the last one, the Maw and the Reaper the level on their FORGE row, and the
+// Praetorian every other one. size = height on the flat screen.
+const BOSS_KINDS = {
+  praetorian: { id:'boss.praetorian', link:'boss:guardian', name:'HIVE GUARDIAN', size:300, bar:'#a5f', glow:'#a4f' },
+  maw:        { id:'boss.maw',        link:'boss:maw',      name:'THE MAW',       size:380, bar:'#3dc', glow:'#4fd' },
+  reaper:     { id:'boss.reaper',     link:'boss:reaper',   name:'THE REAPER',    size:380, bar:'#6af', glow:'#6bf' },
+  queen:      { id:'boss.alienQueen', link:'boss:queen',    name:'BROOD QUEEN',   size:420, bar:'#f3c', glow:'#4f6' },
+};
+function bossKindFor(level) {
+  if (level === CFG.levels) return 'queen';
+  return ['maw', 'reaper'].find(k => Number(ENT(BOSS_KINDS[k].id).bossLevel) === level) || 'praetorian';
+}
+function bossName(B) { return B.kind === 'praetorian' ? BOSS_KINDS.praetorian.name + ' L' + G.level : BOSS_KINDS[B.kind].name; }
+function spawnBoss(kind = bossKindFor(G.level)) {
   G.state = 'boss'; clearHorde();
-  const queen = G.level === CFG.levels, Q = BAL.queen;
+  const queen = kind === 'queen', Q = BAL.queen;
   // G5: FORGE custom bosses use link "boss:<entityId>" (see addForgeBoss). The shipped
   // guardian/queen pages keep their short keys. Without this branch a custom boss page
   // can never unlock because nothing reported its link.
   const customBoss = (EDIT.entities || []).find(e => e && e.class === 'boss' && e.id &&
     String(e.id).indexOf('boss.custom') === 0 && Number(e.bossLevel) === G.level);
   if (customBoss) codexSee('boss:' + customBoss.id, 0);
-  else codexSee(queen ? 'boss:queen' : 'boss:guardian', 0);
-  AUDIO.sample(queen ? 'queenroar' : 'boss');
+  else codexSee(BOSS_KINDS[kind].link, 0);
+  AUDIO.sample(kind === 'praetorian' ? 'boss' : 'queenroar');
   if (EDIT.bossMusic[G.level - 1]) AUDIO.music(EDIT.bossMusic[G.level - 1]);   // boss track takes over if one is set
   G.boss = { x: CFG.W/2, y: -140,
              hp: G.mode==='endless'?32000*Math.pow(1.13,G.loop):(queen ? EDIT.queen.p1 + EDIT.queen.p2 + EDIT.queen.p3 : EDIT.bossHp[G.level - 1]),
-             maxhp: 0, phase: 0, t: 0, queen, eggT: 0, landed: false, fall: 0, burnT: 0, burnDps: 0, dmgBucket: NaN };
+             maxhp: 0, phase: 0, t: 0, kind, queen, eggT: 0, landed: false, fall: 0, burnT: 0, burnDps: 0, dmgBucket: NaN };
   G.boss.maxhp = G.boss.hp;
 }
 // ---- KNOCKBACK (owner request 2026-08-02) ----
@@ -1867,7 +1895,7 @@ function update(dt) {
     if (enemyThreat && !threat) tx = enemyThreat.x < CFG.W / 2 ? CFG.W - 58 : 58;
     // Boss attacks are explicitly telegraphed lanes; move clear before their active window.
     if (telemetryBot && G.boss && G.boss.attack) {
-      if (G.boss.attack === 'acid') tx = G.boss.attackX < CFG.W / 2 ? CFG.W - 58 : 58;
+      if (BOSS_ATTACKS[G.boss.attack].half) tx = G.boss.attackX < CFG.W / 2 ? CFG.W - 58 : 58;
       else if (G.boss.attack === 'sweep') {
         const p = Math.max(0, Math.min(1, (G.boss.attackClock - .75) / .65));
         const slashX = G.boss.attackSide < 0 ? CFG.W - p * CFG.W : p * CFG.W;
@@ -2114,14 +2142,14 @@ function bossUpdate(dt) {
   // ENTRANCE (owner request 2026-07-31): he DROPS onto the path rather than gliding down, then
   // slams to a stop — heavy screen shake + hit-stop + impact cue. Landing also freezes the corridor
   // scroll (see G.scrollT) so the arena stops moving for the fight.
-  const closeY = B.queen ? EDIT.bossY - 60 : EDIT.bossY;   // queen sprite is taller, stop a bit higher
+  const closeY = EDIT.bossY - (BOSS_KINDS[B.kind].size - 300) / 2;   // a taller boss stops a bit higher
   if (B.y < closeY) {
     B.fall = Math.min(BOSS_FALL_MAX, (B.fall || BOSS_FALL_V0) + BOSS_FALL_G * dt);   // accelerate: a fall, not a glide
     B.y = Math.min(closeY, B.y + B.fall * dt);
     if (B.y >= closeY && !B.landed) {                      // TOUCHDOWN
       B.landed = true;
       G.shake = 26; G.hitStop = 0.10; G.flashT = 0.12;
-      AUDIO.sample(B.queen ? 'queenroar' : 'boss');
+      AUDIO.sample(B.kind === 'praetorian' ? 'boss' : 'queenroar');
       AUDIO.sample('explosion2');
       boom(B.x, B.y + 40, 1.2);
     }
@@ -2154,20 +2182,39 @@ function bossUpdate(dt) {
     }
   }
 }
+// Boss attacks: a warning (tele seconds), then the strike (active seconds). A strike with `half` lands on a spot,
+// the others are cuts that travel across the squad's row.
+const BOSS_ATTACKS = {
+  acid:   { tele:.9,  active:.45, col:'#77ff33', half:48 },   // the Brood Queen
+  spit:   { tele:.75, active:.45, col:'#55ffdd', half:70 },   // the Maw's chest mouth, aimed at the squad
+  sweep:  { tele:.75, active:.65, col:'#dd55ff' },            // the Praetorian
+  rush:   { tele:.75, active:.45, col:'#ff5555' },
+  blades: { tele:.75, active:.45, col:'#99ddff' },            // the Reaper: a cut from each wall, meeting in the middle
+};
+function bossAttackFor(B) {
+  if (B.kind === 'maw') return 'spit';
+  if (B.kind === 'reaper') return 'blades';
+  return B.queen && B.phase >= 1 ? 'acid' : (G.level % 2 ? 'rush' : 'sweep');
+}
+function bossStrike(B) { const a = BOSS_ATTACKS[B.attack]; return Math.max(0, Math.min(1, (B.attackClock - a.tele) / a.active)); }
+function bossCuts(B) {                            // screen x of each travelling cut
+  const p = bossStrike(B);
+  if (B.attack === 'blades') return [p * CFG.W / 2, CFG.W - p * CFG.W / 2];
+  return [B.attackSide < 0 ? CFG.W - p * CFG.W : p * CFG.W];
+}
 function bossAttackUpdate(B, dt) {
   B.attackWait=(B.attackWait||2)-dt;
-  if(!B.attack&&B.attackWait<=0){B.attack=B.queen&&B.phase>=1?'acid':(G.level%2?'rush':'sweep');
-    B.attackClock=0;B.attackX=rr(CFG.laneMargin+40,CFG.W-CFG.laneMargin-40);B.attackSide=rng()<.5?-1:1;B.attackHit=false;B.attackWait=3.6;
+  if(!B.attack&&B.attackWait<=0){B.attack=bossAttackFor(B);
+    B.attackClock=0;B.attackX=B.attack==='spit'?G.px:rr(CFG.laneMargin+40,CFG.W-CFG.laneMargin-40);B.attackSide=rng()<.5?-1:1;B.attackHit=false;B.attackWait=3.6;
     AUDIO.sample((EDIT.bossAttackSfx&&EDIT.bossAttackSfx[G.level-1])||'lightning');}   // owner request 2026-07-30: distinct boss-attack telegraph cue
-  if(!B.attack)return;B.attackClock+=dt;const tele=B.attack==='acid'?.9:.75,active=B.attack==='sweep'?.65:.45;
-  if(B.attackClock>=tele&&B.attackClock<tele+active&&!B.attackHit){let hit=false;
-    if(B.attack==='acid')hit=Math.abs(G.px-B.attackX)<48;else{const p=(B.attackClock-tele)/active;
-      const x=B.attackSide<0?CFG.W-p*CFG.W:p*CFG.W;hit=Math.abs(G.px-x)<42;}
+  if(!B.attack)return;B.attackClock+=dt;const {tele,active,half}=BOSS_ATTACKS[B.attack];
+  if(B.attackClock>=tele&&B.attackClock<tele+active&&!B.attackHit){
+    const hit=half?Math.abs(G.px-B.attackX)<half:bossCuts(B).some(x=>Math.abs(G.px-x)<42);
     if(hit){B.attackHit=true;loseUnits(B.queen?10:Math.max(2,Math.round(1.5+G.level*0.5)),G.px,CFG.H-110,'boss');G.shake=7;}}
   if(B.attackClock>=tele+active)B.attack=null;
 }
 function bossKill() {
-  if(!G.boss||G.boss.dead)return;G.boss.dead=true;G.shake=10;G.bossKillT=G.boss.queen?0.6:1.6;G.flashT=.3;  // let the death animation play out
+  if(!G.boss||G.boss.dead)return;G.boss.dead=true;G.shake=10;G.bossKillT=G.boss.kind==='praetorian'?1.6:0.6;G.flashT=.3;  // let the death animation play out
   fx(G.boss.x,G.boss.y,'#ff0');fx(G.boss.x,G.boss.y,'#f4f');gore(G.boss.x,G.boss.y,0);sfx('boss');AUDIO.sample('explosion2');
   G.credits += Math.round((BAL.eco.boss(G.level) + BAL.eco.level(G.level) + (G.boss.queen ? BAL.eco.queen : 0))*balanceMul('killCreditMul'));
   G.runBosses++;if(G.mode==='campaign'&&G.boss.queen){G.meta.endless=true;save();}
@@ -2377,8 +2424,8 @@ const ANIM={};
   ANIM[16]=load3('rotter',4,7);
   const heroLoad=(src)=>{const im=new Image();im.onload=()=>im.ok=true;im.onerror=()=>im.ok=false;im.src=src+V;return im;};
   IMGS.queen=heroLoad('assets/queen_widow.png');       // the Brood Queen, level 10
-  IMGS.queenMaw=heroLoad('assets/queen_maw.png');      // two more queens, only in the spawn tool for now
-  IMGS.queenReaper=heroLoad('assets/queen_reaper.png');
+  IMGS.queenMaw=heroLoad('assets/queen_maw.png');      // level 4's boss
+  IMGS.queenReaper=heroLoad('assets/queen_reaper.png'); // level 7's boss
   IMGS.soldierAnim=heroLoad('assets/soldier_fire.png');// squad rear-view fire loop (4 frames)
   IMGS.perkIcons=heroLoad('assets/perk_icons.png');    // 5 square power-up icons (128px cells)
   IMGS.weaponIcons=heroLoad('assets/weapon_icons.png');// 14 gun icons (128px cells) — War 0-7 + Swarm ports 8-13
@@ -2411,7 +2458,8 @@ function codexDefaults() {
   let n = 0; const mk = (cat, title, subtitle, bodyTxt, link) =>
     pages.push({ id: 'cx' + (++n), cat, title, subtitle, body: bodyTxt, link: link || '' });
   CODEX.forEach((t, i) => mk('enemy', t.name, t.cls, t.tip, 'enemy:' + i));
-  mk('boss', 'Hive Guardian', 'Level Boss', 'A guardian closes out every level. Splash damage and sustained fire both land on it; burst damage is capped, so a fight cannot be skipped by dumping one huge volley.', 'boss:guardian');
+  mk('boss', 'Hive Guardian', 'Level Boss', 'A guardian closes out most levels. Splash damage and sustained fire both land on it; burst damage is capped, so a fight cannot be skipped by dumping one huge volley.', 'boss:guardian');
+  pages.push(...queenPages());
   mk('boss', 'Brood Queen', 'Final Boss', 'Three phases, each with its own health pool. Kill her to unlock endless mode.', 'boss:queen');
   WEAPONS.forEach((w, i) => mk('weapon', w.name, 'Weapon', '', 'weapon:' + i));
   mk('vehicle', 'Escort Tank', 'Vehicle', 'Flanks the squad and lobs shells that detonate at the front line.', 'vehicle:tank');
@@ -2798,7 +2846,7 @@ function drawHorizonBoss(){
   const progress = Math.min(1, G.levelT / levelDuration(G.level - 1));
   if (progress < 0.35) return;   // only once the boss is actually approaching
   cx.fillStyle = 'rgba(225,210,255,.75)'; cx.font = 'bold 12px Segoe UI'; cx.textAlign = 'center';
-  cx.fillText(G.level === CFG.levels ? 'BROOD QUEEN APPROACHING' : 'HIVE GUARDIAN SIGNAL', CFG.W / 2, HORIZON_Y - 10);
+  cx.fillText(BOSS_KINDS[bossKindFor(G.level)].name + (bossKindFor(G.level) === 'praetorian' ? ' SIGNAL' : ' APPROACHING'), CFG.W / 2, HORIZON_Y - 10);
 }
 function drawBossProgressBar(){
   // Top-of-screen distance-to-boss bar (task 5.1). Fills as levelT approaches waveSec.
@@ -3376,36 +3424,42 @@ function drawSquad() {
     cx.beginPath(); cx.arc(dx, dy + 10, 4, 0, 7); cx.fill(); cx.restore();
   }
 }
-function drawBossAttack(B){const tele=B.attack==='acid'?.9:.75,active=B.attack==='sweep'?.65:.45;
-  cx.save();cx.globalAlpha=B.attackClock<tele?.3:.78;if(B.attack==='acid'){cx.fillStyle='#7f3';cx.fillRect(B.attackX-42,0,84,CFG.H);}
-  else{const p=Math.max(0,Math.min(1,(B.attackClock-tele)/active)),x=B.attackSide<0?CFG.W-p*CFG.W:p*CFG.W;
-    cx.fillStyle=B.attack==='rush'?'#f55':'#d5f';cx.fillRect(x-32,CFG.H-190,64,120);}cx.restore();}
+function drawBossAttack(B){const a=BOSS_ATTACKS[B.attack],warn=B.attackClock<a.tele,y=CFG.H-130;
+  cx.save();cx.globalAlpha=warn?.3:.78;cx.fillStyle=cx.strokeStyle=cx.shadowColor=a.col;
+  if(B.attack==='acid')cx.fillRect(B.attackX-42,0,84,CFG.H);
+  else if(B.attack==='spit'){cx.shadowBlur=18;                      // a glowing pool; then the chest mouth fires into it
+    if(!warn){cx.beginPath();cx.moveTo(B.x-12,B.y-20);cx.lineTo(B.x+12,B.y-20);cx.lineTo(B.attackX+a.half*.7,y);cx.lineTo(B.attackX-a.half*.7,y);cx.fill();}
+    cx.beginPath();cx.ellipse(B.attackX,y,a.half,a.half*.45,0,0,7);cx.fill();}
+  else if(B.attack==='blades'){cx.lineWidth=16;cx.lineCap='round';cx.shadowBlur=18;
+    bossCuts(B).forEach((x,i)=>{const s=i?1:-1;cx.beginPath();cx.moveTo(x+s*34,y-95);cx.quadraticCurveTo(x-s*34,y-20,x+s*20,y+70);cx.stroke();});}
+  else cx.fillRect(bossCuts(B)[0]-32,CFG.H-190,64,120);
+  cx.restore();}
 function drawBossHud(B, topY){
   // HP bar floats just above the boss's head (was pinned top-of-screen, hidden behind the HUD)
   const bw = 240, bx = Math.max(20, Math.min(CFG.W - 20 - bw, B.x - bw / 2));
   const by = Math.max(150, (topY !== undefined ? topY : B.y - 150) - 30);
   cx.fillStyle = 'rgba(6,3,18,.75)'; cx.fillRect(bx - 3, by - 3, bw + 6, 16);
   cx.fillStyle = '#111'; cx.fillRect(bx, by, bw, 10);
-  cx.fillStyle = B.queen ? '#f3c' : '#a5f';
+  cx.fillStyle = BOSS_KINDS[B.kind].bar;
   cx.fillRect(bx, by, bw * Math.max(0, B.hp / B.maxhp), 10);
   cx.strokeStyle = '#fff'; cx.strokeRect(bx, by, bw, 10);
   cx.fillStyle = '#fff'; cx.font = 'bold 14px Segoe UI'; cx.textAlign = 'center';
-  cx.fillText(B.queen ? '👑 BROOD QUEEN' : 'HIVE GUARDIAN L' + G.level, bx + bw / 2, by - 8);
+  cx.fillText((B.queen ? '👑 ' : '') + bossName(B), bx + bw / 2, by - 8);
 }
-// A boss dropped by the spawn tool can wear another picture (B.look).
-function bossPicture(B) { return B.look || (B.queen ? IMGS.queen : IMGS.praet); }
+// The still or strip for each boss.
+function bossPicture(B) { return { praetorian:IMGS.praet, maw:IMGS.queenMaw, reaper:IMGS.queenReaper, queen:IMGS.queen }[B.kind]; }
 function drawBoss() {
   const B = G.boss;
-  const glow = (EDIT.bossGlow && EDIT.bossGlow[G.level - 1]) || (B.queen ? '#4f6' : '#a4f');   // per-level FORGE color, falls back to the old fixed constants
+  const glow = (EDIT.bossGlow && EDIT.bossGlow[G.level - 1]) || BOSS_KINDS[B.kind].glow;   // per-level FORGE color, falls back to the old fixed constants
   // Praetorian: full animation — death sequence / attack swing / idle loop
-  if (!B.queen && window.PRAET && PRAET.idle.img.ok) {
+  if (B.kind === 'praetorian' && window.PRAET && PRAET.idle.img.ok) {
     let a = PRAET.idle, f;
     if (B.dead && PRAET.death.img.ok) { a = PRAET.death;
       f = Math.min(a.frames - 1, Math.floor((1 - Math.max(0, G.bossKillT) / 1.6) * a.frames)); }
     else if (B.attack && PRAET.attack.img.ok) { a = PRAET.attack; f = Math.floor(B.attackClock * a.fps) % a.frames; }
     else { f = Math.floor(B.t * a.fps) % a.frames; }
     const cs = a.img.height, breathe = B.dead ? 1 : 1 + 0.03 * Math.sin(B.t * 2);
-    const ph = 300 * breathe * ENT(B.queen ? 'boss.alienQueen' : 'boss.praetorian').scale, pw = ph * (cs / cs);
+    const ph = 300 * breathe * ENT('boss.praetorian').scale, pw = ph * (cs / cs);
     cx.save(); cx.shadowColor = glow; cx.shadowBlur = 26;
     cx.drawImage(a.img, f * cs, 0, cs, cs, B.x - ph / 2, B.y - ph / 2, ph, ph); cx.restore();
     drawBossHud(B, B.y - ph / 2); return;
@@ -3416,7 +3470,7 @@ function drawBoss() {
   const bossImg = queenAtk || bossPicture(B);
   if (bossImg && bossImg.ok) {
     const breathe = 1 + 0.03 * Math.sin(B.t * 2);
-    const ph = (B.queen ? 420 : 300) * ENT(B.queen ? 'boss.alienQueen' : 'boss.praetorian').scale * breathe;   // scale-ref sizes
+    const ph = BOSS_KINDS[B.kind].size * ENT(BOSS_KINDS[B.kind].id).scale * breathe;   // scale-ref sizes
     const frames = stripFrames(bossImg), fw = bossImg.width / frames, pw = ph * (fw / bossImg.height);
     cx.save(); cx.shadowColor = glow; cx.shadowBlur = 30;
     cx.drawImage(bossImg, Math.floor(B.t * BOSS_FPS) % frames * fw, 0, fw, bossImg.height, B.x - pw / 2, B.y - ph / 2, pw, ph); cx.restore();
@@ -3744,6 +3798,8 @@ function drawCodex(){
       else{const pic=enemyImg(kind,0);
         if(pic&&pic.ok){const ph=180,pw=ph*(pic.width/pic.height);cx.drawImage(pic,CFG.W/2-pw/2,150,pw,ph);}
         else if(ART.enemies[kind])cx.drawImage(ART.enemies[kind],CFG.W/2-90,150,180,180);}}
+    else if(bossPage(c.link)){const pic=bossPicture({kind:bossPage(c.link)}),fw=pic.width/stripFrames(pic),pw=200*fw/pic.height;
+      cx.drawImage(pic,0,0,fw,pic.height,CFG.W/2-pw/2,150,pw,200);}
     else{cx.fillStyle='rgba(200,160,255,.13)';cx.fillRect(CFG.W/2-90,150,180,180);
       cx.fillStyle='#a89ad0';cx.font='60px Segoe UI';cx.fillText(CODEX_ICON_G[c.cat]||'•',CFG.W/2,250);}
   }
@@ -3762,6 +3818,8 @@ function drawCodex(){
   cx.textAlign='center';cx.fillStyle='#666';cx.font='13px Segoe UI';
   cx.fillText((idx+1)+' / '+pages.length+'   (catalogued '+pages.length+' of '+total+')',CFG.W/2,740);
 }
+// Which boss a bestiary page shows, once that boss's picture has loaded.
+function bossPage(link){ const kind=Object.keys(BOSS_KINDS).find(k=>BOSS_KINDS[k].link===link), pic=kind&&bossPicture({kind}); return pic&&pic.ok?kind:''; }
 const CODEX_ICON_G = { enemy:'👾', boss:'💀', weapon:'🔫', vehicle:'🛡', item:'📦', player:'🎖', lore:'📖' };
 // dataURL -> Image, cached, so page art is not decoded every frame
 const CODEX_ART = {};
@@ -3905,9 +3963,11 @@ const REG = [
   { key:'xenopteraA',cat:'ENEMIES',unit:'Xenoptera',       action:'Attack', h: null, cell:128, xkind:3 },
   { key:'xenopteraD',cat:'ENEMIES',unit:'Xenoptera',       action:'Die',    h: null, cell:128, xkind:3 },
   // BOSSES
-  { key:'queen',    cat:'BOSSES',  unit:'Brood Queen',     action:'Idle',   h: wrapImg(IMGS.queen, 1) },
+  { key:'queen',    cat:'BOSSES',  unit:'Brood Queen',     action:'Idle',   h: wrapImg(IMGS.queen, 8) },
   { key:'queenA',   cat:'BOSSES',  unit:'Brood Queen',     action:'Attack', h: null, cell:256, xboss:'queenA' },
   { key:'queenD',   cat:'BOSSES',  unit:'Brood Queen',     action:'Die',    h: null, cell:256 },   // not yet consumed anywhere — scope was attack only (see drawBoss)
+  { key:'mawIdle',  cat:'BOSSES',  unit:'The Maw',         action:'Idle',   h: wrapImg(IMGS.queenMaw, 8) },
+  { key:'reaperIdle',cat:'BOSSES', unit:'The Reaper',      action:'Idle',   h: wrapImg(IMGS.queenReaper, 8) },
   { key:'praetIdle',cat:'BOSSES',  unit:'Praetorian',      action:'Idle',   h: wrapAnim(PRAET.idle) },
   { key:'praetAtk', cat:'BOSSES',  unit:'Praetorian',      action:'Attack', h: wrapAnim(PRAET.attack) },
   { key:'praetDie', cat:'BOSSES',  unit:'Praetorian',      action:'Die',    h: wrapAnim(PRAET.death) },
@@ -4218,7 +4278,7 @@ function levelTimelineHTML() { const li = Math.max(0, Math.min(9, levelEditorSel
 const ENTITY_SPRITE_KEY = {
   'player.soldier':'soldier', 'enemy.xenoid':'xenoid', 'enemy.eldritchSponge':'eldritch',
   'enemy.cyberMutant':'cyber', 'enemy.xenoptera':'xenoptera', 'enemy.subterra':'subterra',
-  'enemy.psychoid':'psychoid', 'boss.praetorian':'praetIdle', 'boss.alienQueen':'queen',
+  'enemy.psychoid':'psychoid', 'boss.praetorian':'praetIdle', 'boss.alienQueen':'queen', 'boss.maw':'mawIdle', 'boss.reaper':'reaperIdle',
   'hazard.rollerBreakable':'rollerB', 'hazard.rollerArmored':'rollerA', 'vehicle.tank':'tank'
 };
 function entitySpriteIndex(id){ return REG.findIndex(r => r.key === ENTITY_SPRITE_KEY[id]); }
@@ -4245,7 +4305,7 @@ function addForgeBoss() {
 }
 function forgeBosses() { return (EDIT.entities || []).filter(e => e && e.class === 'boss'); }
 // Boss roster with a per-boss LEVEL selector. bossLevel is which campaign level that boss guards;
-// the shipped Praetorian/Queen keep their hardcoded slots unless a level is chosen for them.
+// the Brood Queen always has the last level and the Praetorian every level nobody else guards.
 function renderBossRoster() {
   const host = body.querySelector('#bossRoster'); if (!host) return;
   const roster = forgeBosses();
@@ -4255,7 +4315,7 @@ function renderBossRoster() {
       const opts = Array.from({length: CFG.levels}, (_, k) =>
         `<option value="${k + 1}" ${lv === k + 1 ? 'selected' : ''}>LEVEL ${k + 1}</option>`).join('');
       return `<div class="row" style="gap:8px"><b style="color:#f9f;min-width:150px">${forgeEsc(b.label)}</b>
-        <select data-boss-level="${b.id}">${opts}</select>
+        ${b.id === 'boss.alienQueen' ? `<span class="hint">LEVEL ${CFG.levels}</span>` : b.id === 'boss.praetorian' ? '<span class="hint">EVERY OTHER LEVEL</span>' : `<select data-boss-level="${b.id}">${opts}</select>`}
         ${b.id.indexOf('boss.custom') === 0 ? `<button type="button" class="warn" data-boss-del="${b.id}">Delete</button>` : ''}</div>`;
     }).join('') + '</div>';
   host.querySelectorAll('[data-boss-level]').forEach(sel => sel.onchange = () => {
@@ -4776,7 +4836,7 @@ function renderCodex(){
         <div class="row">SUBTITLE <input type="text" id="cxSub" style="width:240px" value="${esc(pg.subtitle)}"></div>
         <div class="row">UNLOCK KEY <input type="text" id="cxLink" style="width:180px" value="${esc(pg.link)}" placeholder="enemy:0">
           <span class="hint">what the player must MEET before this page appears in-game.
-          <b>enemy:0-5</b> · <b>weapon:0-${WEAPON_LAST}</b> · <b>boss:guardian</b> · <b>boss:queen</b> ·
+          <b>enemy:0-5</b> · <b>weapon:0-${WEAPON_LAST}</b> · <b>boss:guardian</b> · <b>boss:maw</b> · <b>boss:reaper</b> · <b>boss:queen</b> ·
           <b>vehicle:tank</b>. Leave EMPTY for a page that is always visible.
           ${pg.link ? (G.meta.codexSeen && G.meta.codexSeen[pg.link] !== undefined
             ? '<b style="color:#6f6">UNLOCKED</b> in save slot ' + currentSlot()
@@ -5128,7 +5188,7 @@ window.__dbg = () => ({ state: G.state, level: G.level, squad: G.squad, weapon: 
   perks: Object.assign({}, G.perks), laserActive: G.laserT > 0,
   bossAttack: G.boss ? G.boss.attack||null : null, vehicleActive:G.vehicleT>0,
   mode:G.mode,loop:G.loop,score:endlessScore(),endlessUnlocked:!!G.meta.endless,bestScore:G.meta.bestScore||0,sfx:!!G.meta.sfx,
-  boss: G.boss ? { hp: G.boss.hp, queen: G.boss.queen, phase: G.boss.phase } : null, playerDrawSize:G.lastSoldierDrawSize||0,
+  boss: G.boss ? { hp: G.boss.hp, kind: G.boss.kind, queen: G.boss.queen, phase: G.boss.phase } : null, playerDrawSize:G.lastSoldierDrawSize||0,
   testBot, telemetryBot, telemetrySpeed, telemetrySeed, simTime:G.t, firstShopCredits:G.firstShopCredits, lastDeathCause:G.lastDeathCause });
 // Owner/QA capture hooks (HW.16 tanks, contact sheets). Gated — not on portal builds.
 if (/^(localhost|127\.0\.0\.1|\[::1\]|)$/.test(location.hostname) || location.search.includes('forge') || location.search.includes('qa')) {

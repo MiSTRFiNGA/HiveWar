@@ -74,8 +74,10 @@ the re-cut soldier, the redrawn Cyber Mutant, Mutant Enforcer and Zombie Colossu
 mantis and beetle (`ANIM[0]` and `ANIM[0].alt`: half the crowd each). Renders in `art_src/original_creatures`, cut by
 `tools/cut_creatures.py`. Also ours now: the burrower and the winged one (`burrower`, `subterra_scan`, `winged`,
 `xenoptera_fly`) and the level 10 boss, renamed **Brood Queen** (`assets/queen_widow.png`, 8 moving frames). Inside the code
-and in saves she is still `boss.alienQueen` / `boss:queen`; `migrateForgeValues` renames old saved pages. Two more approved
-queens, the Maw and the Reaper, are only in the spawn tool (`IMGS.queenMaw`, `IMGS.queenReaper`) until Eric places them.
+and in saves she is still `boss.alienQueen` / `boss:queen`; `migrateForgeValues` renames old saved pages. The Maw guards
+level 4 and the Reaper level 7 (Eric, 2026-12-16); the Praetorian has the rest. `BOSS_KINDS` in index.html holds each boss,
+`BOSS_ATTACKS` each attack; they keep their level's `bossHp` and damage. The Maw spits where the squad stands (move away),
+the Reaper cuts in from both walls. FORGE's boss list can move the two to other levels.
 Eric's taste: queens huge, scary and dark, never cute; for level art keep his original pictures and only take the star off.
 `tools/unstar.py` does that by subtracting the see-through star, so the painting under it comes back.
 To see art in a level without a headset: `python quest/tools/preview.py --level 5 --times 4 --js "HiveTest.drop.enemy(0, 3)"`.
@@ -158,7 +160,7 @@ War guns keep rifle/MG/lightning/grenade. Swarm ports (Pulse Carbine, Heat Seeke
 
 `assets/weapon_icons.png` is a **14-cell** 128px strip (1792×128, magenta keyed). Cells 0–4 are the original pixel guns; 5–13 are the missing ladder art (Flamethrower through Toxin). HUD `wpnIcon` sizes itself from `WEAPONS.length` (`1400%` strip, position `i * 100 / 13`). FORGE wrap is 14 frames. Gate draw already sliced by `width/height`.
 
-Queen stays out of the fodder roster. Praetorian stays the level guardian (`PRAET` idle/attack/death).
+Queen stays out of the fodder roster. Praetorian stays the guardian of every level but 4, 7 and 10 (`PRAET` idle/attack/death).
 
 ---
 
