@@ -212,7 +212,8 @@
   const HUD_B = `B 0.0000 0.0000 1.0000 ${(74 / 240 * 540 / 960).toFixed(4)}`;
 
   function frameLines() {
-    const play = G.state === 'play' || G.state === 'boss';
+    const forge = document.getElementById('forge');
+    const play = (G.state === 'play' || G.state === 'boss') && !(forge && forge.classList.contains('open'));   // FORGE shows on the flat screen
     const out = [`V ${BOARD.x} ${BOARD.y} ${BOARD.w} ${BOARD.h} ${play ? 1 : 0}`, `F ${((G.scrollT || 0) * 1.35).toFixed(3)}`, HUD_K, HUD_B];
     const py = playerY();
     out.push(`P ${r1(laneX(G.px, py))} ${r1(laneY(py))} hose ${play && !G.paused ? 1 : 0}`);

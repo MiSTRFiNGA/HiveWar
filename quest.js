@@ -30,7 +30,7 @@
   let simState = null;
 
   // Native sends: {"lx":..,"ly":..,"rx":..,"ry":..,"fire":1,"swap":0,"item":0,"pause":0,"menu":0,"focused":1,
-  //   "view":0,"fx":0,"fy":0,"px":0.5,"py":0.3,"cheats":{"lives":0,"god":0,"ammo":0,"onehit":0,"kit":0}}
+  //   "view":0,"fx":0,"fy":0,"px":0.5,"py":0.3,"cheats":{"lives":0,"god":0,"ammo":0,"onehit":0,"kit":0,"forge":0}}
   // px/py: where the right controller points on the screen (0..1, y down), -1 when it misses.
   function readNative() {
     try {
@@ -43,7 +43,7 @@
         fire: !!j.fire, swap: !!j.swap, item: !!j.item, pause: !!j.pause, menu: !!j.menu, focused: j.focused !== 0,
         view: j.view === 1 || j.view === 2 ? j.view : 0,
         point: on(j.px) && on(j.py) ? { u: j.px, v: j.py } : null,
-        cheats: { lives: !!c.lives, god: !!c.god, ammo: !!c.ammo, onehit: !!c.onehit, kit: !!c.kit },
+        cheats: { lives: !!c.lives, god: !!c.god, ammo: !!c.ammo, onehit: !!c.onehit, kit: !!c.kit, forge: !!c.forge },
       };
     } catch (e) { return NEUTRAL; }
   }
@@ -98,6 +98,11 @@
       if (c.onehit) enemies.each(e => { if (e.hp > 1) e.hp = 1; });
     }
     if (c.kit) G.credits = Math.max(G.credits || 0, CHEAT_CREDITS);
+    // The FORGE row opens the game editor on the flat screen (3D views step aside while it is open)
+    // and closes it again when switched off. Only the switch's edges act, so FORGE's own X still works.
+    const forgeWas = !!(prev.cheats && prev.cheats.forge);
+    if (c.forge && !forgeWas && typeof openForge === 'function') openForge();
+    else if (!c.forge && forgeWas && typeof closeForge === 'function') closeForge();
   }
 
   function drawCursor() {

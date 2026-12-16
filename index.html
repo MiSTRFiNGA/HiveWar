@@ -230,6 +230,12 @@ const BAL = {
   // first clear/shop before the campaign ramps.  The curve remains steep after
   // level 3, rather than front-loading the entire campaign into the opener.
   spawnRate: [0.03,0.10,0.32,0.90,1.60,2.80,4.50,6.80,10.00,14.00],
+  // HORDE (Eric 2026-12-14, "I don't see hardly any enemies coming at me"): a carpet of weak
+  // fodder on top of the threats above, from the first second. One hit kills; a bolt's leftover
+  // damage carries into the next horde body, so a bigger squad mows a wider path. The lane fills
+  // with the squad: rate = (rate[level] + perSoldier x squad) per second, capped.
+  horde: { rate: [2.2,2.8,3.4,4.0,4.6,5.2,5.8,6.4,7.0,7.6], perSoldier: 0.10, maxRate: 14,
+           hp: 1, hpLvl: 0.25, speedMul: 0.6, bossMul: 0.4, pack: [3, 6], kinds: [0, 6], creditEvery: 6, carry: 5 },
   waveSec:   [75,78,82,86,90,94,98,102,106,60],
   mixEld:    [0,4,8,14,18,22,26,28,30,32],              // % eldritch — zeroed on L1
   mixCyb:    [0,0,3,8,12,16,20,23,25,27],               // % cyber-mutant — zeroed on L1-2
@@ -400,6 +406,7 @@ function editDefaults() { return {
   // mass 1; the enemy's own MASS divides it. 0 = no visible bounce, 60 = the Ion Cannon slam.
   weapons: WEAPONS.map(w => ({ name:w.name, rof:w.rof, dmg:w.dmg, n:w.n, spread:w.spread, sfx:w.sfx, recoil:w.recoil })),
   spawnRate: BAL.spawnRate.slice(),
+  horde: JSON.parse(JSON.stringify(BAL.horde)),
   bossHp: BAL.bossHp.slice(),
   queen: Object.assign({}, BAL.queen),
   bossY: 560,                                    // how far down the boss descends (bigger = closer to player)
@@ -912,6 +919,7 @@ function levelStart() {
   if (G.mode === 'campaign' && G.level > (G.meta.maxLevel || 1)) { G.meta.maxLevel = G.level; save(); }
   G.state = 'play'; G.levelT = 0; G.boss = null; G.scrollT = 0; G.layoutFired = {gates:[],hazards:[],spawns:[]}; seed = runSeed(G.level); gates.length = 0; G.squad = startingSquad();
   rollers.length = 0; G.rollT = 5;
+  enemies.each(e => enemies.release(e)); spawnAcc = 0; hordeAcc = 0;   // the last level's leftovers (latched minions, the horde) must not bite the fresh squad
   // HW.5 — if a prior level left Ion equipped before it's unlocked, step down.
   G.weapon = clampWeaponToLevel(G.weapon, G.level);
   // HW.8 / W1 — early squad + weapon ramp on level 1 (also spawned from startRun for campaign open)
@@ -1293,9 +1301,10 @@ function spawnWave(dt) {
   const ramp = Math.min(1, 0.10 + G.levelT / 38);   // one-soldier opening: gentler, longer ramp
   spawnAcc += EDIT.spawnRate[li] * endlessSpawn * ramp * 1.0 * dt;   // rateMul 1.0 (was 1.1) — CG KPI tune
   if(enemies.count()>850){spawnAcc*=.35;return;}
+  spawnHorde(dt, endlessSpawn);
   while (spawnAcc >= 1) {
     spawnAcc--;
-    const e = enemies.alloc(); if (!e) return;
+    const e = enemies.alloc(); if (!e) return; e.horde = false;
     e.kind = pickKind(lvl);                     // FORGE: weighted spawn %s, editable live
     const K = enemyRow(e.kind);
     if (G.clusterT === undefined || G.clusterT <= 0 || !Number.isFinite(G.clusterLane)) {
@@ -1325,6 +1334,60 @@ function spawnWave(dt) {
     const sc = (enemyRow(e.kind) || {}).scale; e.r = (K && K.r ? K.r : 14) * (Number.isFinite(sc) ? sc : 1);
     e.t = 0; e.acidT = 0; e.poisonT = 0; e.poisonDps = 0; e.buffed = 0; e.kb = 0; e.burnT = 0; e.burnDps = 0;
     codexSee('enemy:' + e.kind, 0);   // beastiary unlocks when you SEE it, not when you kill it
+  }
+}
+// The horde (BAL.horde): packs of one-hit fodder that blanket the lane from the first second.
+let hordeAcc = 0;
+function hordeCfg() { return Object.assign({}, BAL.horde, (EDIT && EDIT.horde) || {}); }
+function hordeRate(H, lvl, squad) {
+  const base = Number(H.rate && H.rate[lvl - 1]) || BAL.horde.rate[0];
+  return Math.min(Number(H.maxRate) || 14, base + (Number(H.perSoldier) || 0) * Math.max(1, squad || 1));
+}
+function spawnHorde(dt, mul) {
+  const H = hordeCfg(), lvl = G.level;
+  if (!(H.rate && H.rate.length)) return;
+  const ramp = Math.min(1, 0.55 + G.levelT / 20);        // the lane is busy at once and full within 20 s
+  const bossEase = G.state === 'boss' ? (Number(H.bossMul) || 0.4) : 1;   // the boss fight is the guardian's
+  hordeAcc += hordeRate(H, lvl, G.squad) * mul * ramp * bossEase * dt;
+  const pack = H.pack || [3, 6], kinds = (H.kinds || [0]).filter(k => enemyRow(k));
+  if (!kinds.length) return;
+  while (hordeAcc >= pack[0]) {
+    const n = Math.min(Math.floor(hordeAcc), Math.round(rr(pack[0], pack[1])));
+    hordeAcc -= n;
+    const center = rr(-0.75, 0.75), kind = kinds[Math.floor(rng() * kinds.length)];
+    for (let i = 0; i < n; i++) {
+      const e = enemies.alloc(); if (!e) return;
+      const K = enemyRow(kind);
+      e.kind = kind; e.horde = true;
+      e.lane = e.lane0 = Math.max(-0.92, Math.min(0.92, center + rr(-0.22, 0.22)));
+      e.y = -30 - i * 16 - rr(0, 20); e.baseX = 0; e.phase = rr(0, 6.283); e.mode = 0;
+      const hw = roadHalfWidthAtY(e.y);
+      e.x = CFG.W / 2 + e.lane * (Number.isFinite(hw) ? hw : CFG.W * 0.08);
+      if (!Number.isFinite(e.x)) e.x = CFG.W / 2;
+      const appr = Number(worldCfg().approachMul);
+      e.vx = 0; e.vy = ((Number(K.spd) || 60) + lvl * 5 + CFG.scrollSpd * 0.35) * (Number(H.speedMul) || 0.72)
+        * (Number.isFinite(appr) && appr > 0 ? Math.min(4, appr) : 1);
+      e.maxhp = e.hp = Math.max(0.1, (Number(H.hp) || 1) + (Number(H.hpLvl) || 0) * (lvl - 1));
+      const sc = K.scale; e.r = (K.r || 14) * (Number.isFinite(sc) ? sc : 1) * 0.85;
+      e.t = 0; e.acidT = 0; e.poisonT = 0; e.poisonDps = 0; e.buffed = 0; e.kb = 0; e.burnT = 0; e.burnDps = 0;
+      codexSee('enemy:' + e.kind, 0);
+    }
+  }
+}
+// A bolt that kills a horde body keeps its leftover damage for the next one within reach.
+function hordeCarry(first, left) {
+  const H = hordeCfg();
+  let from = first, hops = Math.max(0, Number(H.carry) || 0);
+  while (left > 0 && hops-- > 0) {
+    let best = null, bestD = 38 * 38;
+    enemies.each(o => { if (!o.horde || o === from || o.hp <= 0) return;
+      const d = (o.x - from.x) * (o.x - from.x) + (o.y - from.y) * (o.y - from.y);
+      if (d < bestD) { bestD = d; best = o; } });
+    if (!best) return;
+    const hp = best.hp, bx = best.x, by = best.y;
+    damageEnemy(best, left, bx, by);
+    left -= hp;
+    from = { x: bx, y: by };
   }
 }
 function spawnBoss() {
@@ -1370,7 +1433,8 @@ function knockBack(e, recoil) {
 function damageEnemy(e, dmg, x, y) {
   e.hp -= dmg;
   // Floating damage numbers on every real hit so weapon/perk DPS is readable (pool already exists).
-  if (dmg > 0) dmgnum(x !== undefined ? x : e.x, (y !== undefined ? y : e.y) - 12, Math.round(dmg));
+  // The horde dies in one hit: a number on every body would bury the lane in text.
+  if (dmg > 0 && !e.horde) dmgnum(x !== undefined ? x : e.x, (y !== undefined ? y : e.y) - 12, Math.round(dmg));
   if (e.hp <= 0) {
     G.kills++;
     if (!G.lvlKills) resetLevelStats();
@@ -1379,7 +1443,8 @@ function damageEnemy(e, dmg, x, y) {
     G.streak++; G.streakT=0.5; G.streakPeak=Math.max(G.streakPeak,G.streak);   // tighter combo window — resets in lulls
     const tiers=[10,25,50,100,250,500],bonus=[3,6,12,25,50,80];while(G.streakAward<tiers.length&&G.streak>=tiers[G.streakAward])G.credits+=bonus[G.streakAward++];
     const K = enemyRow(e.kind);
-    G.credits += Math.round(K.credits*balanceMul('killCreditMul')*(G.mode==='endless'?Math.pow(1.12,G.loop):1));
+    const hordePay = !e.horde || (G.hordeKills = (G.hordeKills || 0) + 1) % Math.max(1, hordeCfg().creditEvery || 6) === 0;
+    if (hordePay) G.credits += Math.round(K.credits*balanceMul('killCreditMul')*(G.mode==='endless'?Math.pow(1.12,G.loop):1));
     if (e.kind >= 3) G.hitStop = 0.04;
     // throttled per-enemy death sound (~4/sec max, so a dense swarm doesn't machine-gun the SFX)
     if (G.t - (G.hitSfxT || 0) > 0.22) { G.hitSfxT = G.t;
@@ -1390,7 +1455,7 @@ function damageEnemy(e, dmg, x, y) {
     // Shatter: with a Die strip it fires when that strip FINISHES (see drawDeathFx), otherwise now.
     else shatter(e.x, e.y, e.kind, e.r);
     if (e.kind === 2) queueBlast(e.x, e.y, 55, 6);    // cyber-mutant explodes (queued: chains iterate, never recurse)
-    if (rng() < 0.20) { const p = pickups.alloc(); if (p) { p.x = e.x; p.y = e.y; p.kind = rng() < 0.5 ? 0 : 1; } }  // 50% money orbs (coin sfx audible)
+    if (rng() < (e.horde ? 0.025 : 0.20)) { const p = pickups.alloc(); if (p) { p.x = e.x; p.y = e.y; p.kind = rng() < 0.5 ? 0 : 1; } }  // 50% money orbs (coin sfx audible)
     enemies.release(e);
   }
 }
@@ -1923,7 +1988,7 @@ function update(dt) {
       const safeHw = Number.isFinite(hw) && hw > 0 ? hw : CFG.W * 0.08;
       const targetLane = funnel === 0 ? e.lane
         : (px - CFG.W / 2) / Math.max(1, safeHw) + e.crowd * (1 - ez) * 0.6;
-      const homing = funnel * 2.6 * (e.buffed ? 1.5 : 1);
+      const homing = funnel * 2.6 * (e.buffed ? 1.5 : 1) * (e.horde ? 0.3 : 1);   // the horde mostly walks its own line: dodge or mow it
       if (e.kind === 3) {                                // winged diver: swoop wide, dive at the squad late
         const swoop = Math.sin(e.t * 4 + e.phase) * (0.35 * (1 - funnel * 0.7));
         e.lane += (targetLane - e.lane) * homing * 1.4 * dt;
@@ -1943,7 +2008,12 @@ function update(dt) {
       { const ehw = Math.max(10, hw - e.r); e.x = Math.max(CFG.W/2 - ehw, Math.min(CFG.W/2 + ehw, e.x)); }  // keep the FULL sprite radius inside the road clip — 0.4r let edge enemies get visibly sliced
       if (e.y > CFG.H + 40) { enemies.release(e); return; }
       // reached the squad's front line → latch on and start attacking (first bite comes fast)
-      if (e.y > playerY() - 130 && Math.abs(e.x - G.px) < 90) { e.mode = 2; e.atkT = 0.25; sfx('hit'); }
+      if (e.y > playerY() - 130 && Math.abs(e.x - G.px) < 90) {
+        if (e.horde) {                                 // horde bodies trade one for one with the squad
+          gore(e.x, e.y, e.kind); enemies.release(e); loseUnits(1, e.x, e.y, `enemy:${e.kind}`); return;
+        }
+        e.mode = 2; e.atkT = 0.25; sfx('hit');
+      }
     }
     bullets.each(b => {
       const dx = e.x - b.x, dy = e.y - b.y, rr2 = (e.r + b.r) * (e.r + b.r);
@@ -1953,7 +2023,9 @@ function update(dt) {
         // enemy once — without the seen-set it would re-damage the same target every frame it overlaps.
         if (b.pierce) { if (b._hit && b._hit.has(e._pi)) return; (b._hit || (b._hit = new Set())).add(e._pi); }
         else bullets.release(b);
+        const hordeLeft = e.horde ? b.dmg - Math.max(0, e.hp) : 0;
         damageEnemy(e, b.dmg, b.x, b.y);
+        if (hordeLeft > 0 && !b.pierce) hordeCarry(e, hordeLeft);
         if (b.burn > 0) e.burnT = Math.max(e.burnT || 0, 1.6), e.burnDps = b.burn;   // flamethrower ignition
         if (b.poison) { e.poisonT = Math.max(e.poisonT || 0, b.poison); e.poisonDps = Math.max(e.poisonDps || 0, 9); }
         knockBack(e, WEAPONS[G.weapon] && WEAPONS[G.weapon].recoil);
@@ -2042,7 +2114,7 @@ function bossUpdate(dt) {
   // minion pressure — spawn them from ABOVE the boss so they still march the road's full length
   if (rng() < (B.queen ? 2.2 : 1.1) * dt) {
     const e = enemies.alloc();
-    if (e) { e.kind = 0; const K = enemyRow(0);
+    if (e) { e.horde = false; e.kind = 0; const K = enemyRow(0);
       e.x = B.x + rr(-90, 90); e.y = Math.min(B.y - 120, 260); e.vx = rr(-30,30); e.vy = K.spd + 90;
       e.maxhp = e.hp = kindHp(0, G.level) * 1.4; e.r = K.r * enemyRow(0).scale; e.t = 0; e.phase = rr(0, 6.283);
       // boss-spawned enemies skip spawnWave()'s field set — lane/phase must be initialized here too,
@@ -2056,7 +2128,7 @@ function bossUpdate(dt) {
     if (B.phase < 2) {     // lay eggs -> hatchling floods
       B.eggT += dt;
       if (B.eggT >= Q.eggInt) { B.eggT = 0;
-        for (let i = 0; i < Q.hatch; i++) { const e = enemies.alloc(); if (!e) break;
+        for (let i = 0; i < Q.hatch; i++) { const e = enemies.alloc(); if (!e) break; e.horde = false;
           e.kind = 0; const K = enemyRow(0);
           e.x = B.x + rr(-100, 100); e.y = Math.min(B.y - 110, 300); e.vx = rr(-40, 40); e.vy = K.spd + 110;
           e.maxhp = e.hp = Q.eggHp * 0.2; e.r = K.r * 0.8 * enemyRow(0).scale; e.t = 0; e.phase = rr(0, 6.283);

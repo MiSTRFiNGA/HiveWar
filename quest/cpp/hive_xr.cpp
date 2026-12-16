@@ -169,7 +169,7 @@ struct Follower
 enum Action { kMoveUp, kMoveDown, kMoveLeft, kMoveRight, kAimUp, kAimDown, kAimLeft, kAimRight,
               kFire, kSwap, kItem, kPause, kActionCount };
 // QuestPad settings rows: the cheats.
-enum Cheat { kCheatLives, kCheatGod, kCheatAmmo, kCheatOneHit, kCheatKit, kCheatCount };
+enum Cheat { kCheatLives, kCheatGod, kCheatAmmo, kCheatOneHit, kCheatKit, kCheatForge, kCheatCount };
 
 void Check(XrResult r, const char* what)
 {
@@ -417,7 +417,8 @@ void Host::InitXr(JNIEnv* env)
              {"CheatInvincible", "Cheat: Invincible", false},
              {"CheatAmmo", "Cheat: Squad of at least 60", false},
              {"CheatOneHit", "Cheat: One-hit enemies", false},
-             {"CheatKit", "Cheat: Unlimited credits (kept)", false}});
+             {"CheatKit", "Cheat: Unlimited credits (kept)", false},
+             {"CheatForge", "Open HiVE FORGE (game editor)", false}});
   if (!snap_.Init(session_, local_))
     LOGE("snapshot panel unavailable");
   if (!menu_.Init(session_, local_))
@@ -786,11 +787,12 @@ void Host::Publish(bool focused)
   std::snprintf(buf, sizeof buf,
                 "{\"lx\":%.3f,\"ly\":%.3f,\"rx\":%.3f,\"ry\":%.3f,\"fire\":%d,\"swap\":%d,\"item\":%d,\"pause\":%d,"
                 "\"menu\":%d,\"focused\":%d,\"view\":%d,\"fx\":%.3f,\"fy\":%.3f,\"px\":%.4f,\"py\":%.4f,\"cheats\":{\"lives\":%d,\"god\":%d,\"ammo\":%d,\"onehit\":%d,"
-                "\"kit\":%d}}",
+                "\"kit\":%d,\"forge\":%d}}",
                 move_x_, move_y_, aim_x_, aim_y_, pad_.Pressed(kFire), pad_.Pressed(kSwap), pad_.Pressed(kItem),
                 pad_.Pressed(kPause), pad_.MenuOpen() || snap_.IsOpen(), focused, int(views_.mode()), face_x, face_y, point_valid_ ? point_u_ : -1.f,
                 point_valid_ ? point_v_ : -1.f, pad_.Setting(kCheatLives),
-                pad_.Setting(kCheatGod), pad_.Setting(kCheatAmmo), pad_.Setting(kCheatOneHit), pad_.Setting(kCheatKit));
+                pad_.Setting(kCheatGod), pad_.Setting(kCheatAmmo), pad_.Setting(kCheatOneHit), pad_.Setting(kCheatKit),
+                pad_.Setting(kCheatForge));
   std::lock_guard<std::mutex> lock(g.lock);
   g.pad_json = buf;
 }

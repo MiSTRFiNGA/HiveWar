@@ -160,7 +160,7 @@ const doc = {
   head: makeEl('head'),
 };
 global.document = doc;
-global.location = { search: '' };
+global.location = { search: process.env.HARNESS_SEARCH || '' };   // e.g. '?telemetry=1' turns on the game's own bot
 global.window = global;
 global.addEventListener = (t, f) => doc.addEventListener(t, f);
 global.PSDK = null;
@@ -173,10 +173,12 @@ code += `
 ;globalThis.__H = { get G(){return G;}, startRun, update, draw, levelStart, BAL, CFG,
   get state(){return G.state;}, get perkChoices(){return typeof perkChoices!=='undefined'?perkChoices:[];},
   pickPerkForce(){ if(typeof perkChoices!=='undefined'&&perkChoices[0]){G.perks[perkChoices[0]]=(G.perks[perkChoices[0]]||0)+1;} },
+  enemies, gates, EDIT, telemetryBotAdvanceScreens, playerY, gateRect, SHOP, shopPrice,
 };`;
 try { (0, eval)(code); } catch (e) { console.error('LOAD ERROR:', e.stack); process.exit(1); }
 
 const H = globalThis.__H;
+if (process.env.HARNESS_LIB) { module.exports = H; return; }   // a test drives the loop itself
 H.startRun('campaign');
 console.log('started. level=', H.G.level, 'squad=', H.G.squad);
 let step = 0, lastLevel = H.G.level, lastState = H.state;
