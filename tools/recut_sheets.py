@@ -26,11 +26,12 @@ QUEEN_HEIGHT = 540  # the game fits this height to its boss size; the spare room
 
 
 def without_green_rim(img: np.ndarray) -> np.ndarray:
-    """The outline without the green screen's tint; everything further in keeps its colours."""
+    """The outline without the green screen's tint, and no leftover specks of it; the rest keeps its colours."""
     out = img.copy()
     rim = ndimage.binary_dilation(img[..., 3] < 250, iterations=RIM)
     limit = np.maximum(img[..., 0], img[..., 2])
-    out[..., 1] = np.where(rim, np.minimum(img[..., 1], limit), img[..., 1])
+    specks = img[..., 1] > limit * 1.3 + 12      # bits of the screen left between fingers: the art itself is never this green
+    out[..., 1] = np.where(rim | specks, np.minimum(img[..., 1], limit), img[..., 1])
     return out
 
 

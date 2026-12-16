@@ -66,13 +66,16 @@ undrawn ones are named), wheel or pinch zooms. The characters are drawings; a tr
 `tools/art_review.py`, `asset_viewer.js` and `test_art_review.py` are SHARED with Skull Crush and HiVE SWARM (taken from
 SkullCrush 28d2079): don't edit them here, ask that project. HiVE WAR's settings are in `art_review/page.json`.
 
-### Our own queen and Xeno (2026-12-16, waiting for approval)
+### New art and how it gets in (2026-12-16)
 
-The queen and Xenoid in the game look like the film creatures. Two original sets wait on the asset page: A bee queen +
-mantis Xeno, B moth queen + beetle Xeno. Renders in `art_src/original_creatures`, cut by `tools/cut_creatures.py`.
-The re-cuts from Eric's own sheets are his personal copies: they stay in `art_review/concepts`, never in a build.
-Same resemblance still in the game: biomorph_a/b, swarm/biomorph_walk, xeno_walk, winged, burrower, subterra_scan,
-env/L10_bg; milder in the ribbed walls and floors of levels 1, 2, 4, 7, 8, 10 and Wall_Hive01/Tile_Hive01.
+Proposals go in `art_review/concepts` and the asset page. Once Eric approves one, `python tools/promote_art.py <key>` puts
+it in the game and moves the art it replaces to `art_src/previous` (kept for Eric, never in a build). In the game now:
+the re-cut soldier, the redrawn Cyber Mutant, Mutant Enforcer and Zombie Colossus, and two Xenoids of our own design,
+mantis and beetle (`ANIM[0]` and `ANIM[0].alt`: half the crowd each). Renders in `art_src/original_creatures`, cut by
+`tools/cut_creatures.py`. The bee and moth queens were rejected as silly: the queen must be huge, scary and dark.
+To see art in a level without a headset: `python quest/tools/preview.py --level 5 --times 4 --js "HiveTest.drop.enemy(0, 3)"`.
+Still like the film creature: queen_hero, winged, burrower, subterra_scan, env/L10_bg; milder in the ribbed walls and
+floors of levels 1, 2, 4, 7, 8, 10 and Wall_Hive01/Tile_Hive01.
 
 ### Test tools: give items, spawn anything
 

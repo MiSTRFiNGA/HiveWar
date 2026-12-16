@@ -945,18 +945,14 @@
   "assets/xeno_walk": {
    "name": "Xeno Walk",
    "category": "Unused (shipped, not referenced)",
-   "current": "assets/xeno_walk.png",
+   "current": "art_review/concepts/xeno_walk.png",
    "others": [],
    "used": false,
-   "art_approved": false,
-   "art_rejected": true,
-   "art_reject_reason": "there is alot of blur in between limbs and around",
-   "art_reviewed_at": "2026-12-16 02:00 PM",
-   "note": "Yours to keep: looks like the film creature, so it stays out of the game you sell. See the new designs.",
+   "note": "Cleaned: the blur between his limbs is gone. Your personal copy, not in the game you sell.",
    "kept": [
     {
-     "label": "Personal copy",
-     "path": "art_review/concepts/xeno_walk.png"
+     "label": "Before",
+     "path": "art_src/previous/xeno_walk.png"
     }
    ]
   },
