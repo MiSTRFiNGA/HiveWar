@@ -86,6 +86,19 @@
     else if (!blocked() && holdPaused) { holdPaused = false; G.paused = false; }
   }
 
+  // The Quest screen is phone-shaped and nothing can be dragged wider there: FORGE fills it, with every tab and its X in reach.
+  const forgeFit = document.createElement('style');
+  forgeFit.textContent = '#forge{left:6px!important;top:6px!important;width:calc(100vw - 12px)!important;min-width:0!important}' +
+    '#forgeHead,#forgeTabs{flex-wrap:wrap}';
+  document.head.appendChild(forgeFit);
+
+  // FORGE keeps its open/close functions private to its own script, so its round button is the way in.
+  function setForge(open) {
+    const panel = document.getElementById('forge'), button = document.getElementById('forgeBtn');
+    if (!panel || !button) { console.warn('quest: FORGE is not on this page'); return; }
+    if (panel.classList.contains('open') !== open) button.click();
+  }
+
   function applyCheats() {
     const c = ctl.cheats;
     if (window.FORGE_DBG) {
@@ -101,8 +114,7 @@
     // The FORGE row opens the game editor on the flat screen (3D views step aside while it is open)
     // and closes it again when switched off. Only the switch's edges act, so FORGE's own X still works.
     const forgeWas = !!(prev.cheats && prev.cheats.forge);
-    if (c.forge && !forgeWas && typeof openForge === 'function') openForge();
-    else if (!c.forge && forgeWas && typeof closeForge === 'function') closeForge();
+    if (!!c.forge !== forgeWas) setForge(!!c.forge);
   }
 
   function drawCursor() {
