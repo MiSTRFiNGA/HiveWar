@@ -96,3 +96,13 @@
 {"at": "2026-12-16 01:59 PM", "key": "new/queen_moth", "name": "New queen B: moth", "target": "concept", "decision": "reject", "reason": "silly, I want her scary looking", "file": "art_review/concepts/queen_moth.png"}
 {"at": "2026-12-16 01:59 PM", "key": "assets/swarm/zombie_colossus_walk", "name": "Zombie Colossus Walk", "target": "concept", "decision": "approve", "reason": "", "file": "art_review/concepts/zombie_colossus_walk_s.png"}
 {"at": "2026-12-16 02:00 PM", "key": "assets/xeno_walk", "name": "Xeno Walk", "target": "art", "decision": "reject", "reason": "there is alot of blur in between limbs and around", "file": "assets/xeno_walk.png"}
+{"at": "2026-12-16 03:31 PM", "key": "assets/burrower", "name": "Burrower", "target": "concept", "decision": "approve", "reason": "", "file": "art_review/concepts/burrower.png"}
+{"at": "2026-12-16 03:31 PM", "key": "assets/subterra_scan", "name": "Subterra Scan", "target": "concept", "decision": "approve", "reason": "", "file": "art_review/concepts/subterra_scan_s.png"}
+{"at": "2026-12-16 03:31 PM", "key": "assets/winged", "name": "Winged", "target": "concept", "decision": "approve", "reason": "", "file": "art_review/concepts/winged.png"}
+{"at": "2026-12-16 03:31 PM", "key": "assets/xenoptera_fly", "name": "Xenoptera Fly", "target": "concept", "decision": "approve", "reason": "", "file": "art_review/concepts/xenoptera_fly_s.png"}
+{"at": "2026-12-16 03:31 PM", "key": "new/queen_maw", "name": "New queen C: the Maw", "target": "concept", "decision": "approve", "reason": "", "file": "art_review/concepts/queen_maw_idle_s.png"}
+{"at": "2026-12-16 03:31 PM", "key": "new/queen_reaper", "name": "New queen D: the Reaper", "target": "concept", "decision": "approve", "reason": "", "file": "art_review/concepts/queen_reaper_idle_s.png"}
+{"at": "2026-12-16 03:31 PM", "key": "new/queen_widow", "name": "New queen E: the Widow", "target": "concept", "decision": "approve", "reason": "", "file": "art_review/concepts/queen_widow_idle_s.png"}
+{"at": "2026-12-16 03:32 PM", "key": "assets/env/L9_bg", "name": "L9 Bg", "target": "concept", "decision": "reject", "reason": "keep original", "file": "art_review/concepts/L9_bg.png"}
+{"at": "2026-12-16 03:32 PM", "key": "assets/env/L9_side", "name": "L9 Side", "target": "concept", "decision": "reject", "reason": "keep original remove star watermark", "file": "art_review/concepts/L9_side.png"}
+{"at": "2026-12-16 03:32 PM", "key": "assets/xeno_walk", "name": "Xeno Walk", "target": "art", "decision": "reject", "reason": "his toes get cut off at the bottom", "file": "art_review/concepts/xeno_walk.png"}

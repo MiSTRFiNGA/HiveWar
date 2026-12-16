@@ -33,9 +33,10 @@
    "art_rejected": false,
    "art_reviewed_at": "2026-12-14 12:18 PM",
    "concept": "art_review/concepts/burrower.png",
-   "approved": false,
+   "approved": true,
    "rejected": false,
-   "note": "A big-clawed armoured burrower bursting out of the ground. Our own design. Not in the game yet."
+   "note": "A big-clawed armoured burrower bursting out of the ground. Our own design. Not in the game yet.",
+   "reviewed_at": "2026-12-16 03:31 PM"
   },
   "assets/cyber_a": {
    "name": "Cyber A",
@@ -368,14 +369,16 @@
    "art_reviewed_at": "2026-12-14 12:19 PM",
    "concept": "art_review/concepts/L9_bg.png",
    "approved": false,
-   "rejected": false,
+   "rejected": true,
    "note": "A torn paper-nest cave with roots and dripping slime. Our own design. Not in the game yet.",
    "kept": [
     {
      "label": "In the level",
      "path": "art_review/concepts/L9_bg_in_level.jpg"
     }
-   ]
+   ],
+   "reject_reason": "keep original",
+   "reviewed_at": "2026-12-16 03:32 PM"
   },
   "assets/env/L9_path": {
    "name": "L9 Path",
@@ -398,14 +401,16 @@
    "art_reviewed_at": "2026-12-14 12:19 PM",
    "concept": "art_review/concepts/L9_side.png",
    "approved": false,
-   "rejected": false,
+   "rejected": true,
    "note": "Layered nest wall with roots; no star mark. Our own design. Not in the game yet.",
    "kept": [
     {
      "label": "In the level",
      "path": "art_review/concepts/L9_side_in_level.jpg"
     }
-   ]
+   ],
+   "reject_reason": "keep original remove star watermark",
+   "reviewed_at": "2026-12-16 03:32 PM"
   },
   "assets/env/shared/Tile_Hive01": {
    "name": "Tile Hive01",
@@ -722,7 +727,7 @@
    "art_rejected": false,
    "art_reviewed_at": "2026-12-16 11:27 AM",
    "concept": "art_review/concepts/subterra_scan_s.png",
-   "approved": false,
+   "approved": true,
    "rejected": false,
    "note": "The same burrower, moving: it heaves up and snaps its claws. Our own design. Not in the game yet.",
    "kept": [
@@ -730,7 +735,8 @@
      "label": "In the level",
      "path": "art_review/concepts/subterra_scan_in_level.jpg"
     }
-   ]
+   ],
+   "reviewed_at": "2026-12-16 03:31 PM"
   },
   "assets/swarm/armored_dead_walk": {
    "name": "Armored Dead Walk",
@@ -976,9 +982,10 @@
    "art_rejected": false,
    "art_reviewed_at": "2026-12-14 12:19 PM",
    "concept": "art_review/concepts/winged.png",
-   "approved": false,
+   "approved": true,
    "rejected": false,
-   "note": "A tattered winged horror with clawed limbs and a barbed tail. Our own design. Not in the game yet."
+   "note": "A tattered winged horror with clawed limbs and a barbed tail. Our own design. Not in the game yet.",
+   "reviewed_at": "2026-12-16 03:31 PM"
   },
   "assets/xeno_walk": {
    "name": "Xeno Walk",
@@ -992,7 +999,11 @@
      "label": "Before",
      "path": "art_src/eric_personal/xeno_walk.png"
     }
-   ]
+   ],
+   "art_approved": false,
+   "art_rejected": true,
+   "art_reject_reason": "his toes get cut off at the bottom",
+   "art_reviewed_at": "2026-12-16 03:32 PM"
   },
   "assets/xenoptera_fly": {
    "name": "Xenoptera Fly",
@@ -1004,7 +1015,7 @@
    "art_rejected": false,
    "art_reviewed_at": "2026-12-16 11:27 AM",
    "concept": "art_review/concepts/xenoptera_fly_s.png",
-   "approved": false,
+   "approved": true,
    "rejected": false,
    "note": "The same winged horror, flapping. Our own design. Not in the game yet.",
    "kept": [
@@ -1012,7 +1023,8 @@
      "label": "In the level",
      "path": "art_review/concepts/xenoptera_fly_in_level.jpg"
     }
-   ]
+   ],
+   "reviewed_at": "2026-12-16 03:31 PM"
   },
   "new/queen_bee": {
    "name": "New queen A: bee",
@@ -1094,7 +1106,7 @@
    "used": false,
    "concept": "art_review/concepts/queen_maw_idle_s.png",
    "fps": 6,
-   "approved": false,
+   "approved": true,
    "rejected": false,
    "kept": [
     {
@@ -1106,7 +1118,8 @@
      "path": "assets/queen_hero.png"
     }
    ],
-   "note": "A hulking armoured giant; her chest splits open into a second mouth full of fangs. Our own design. Not in the game yet."
+   "note": "A hulking armoured giant; her chest splits open into a second mouth full of fangs. Our own design. Not in the game yet.",
+   "reviewed_at": "2026-12-16 03:31 PM"
   },
   "new/queen_reaper": {
    "name": "New queen D: the Reaper",
@@ -1116,7 +1129,7 @@
    "used": false,
    "concept": "art_review/concepts/queen_reaper_idle_s.png",
    "fps": 6,
-   "approved": false,
+   "approved": true,
    "rejected": false,
    "kept": [
     {
@@ -1128,7 +1141,8 @@
      "path": "assets/queen_hero.png"
     }
    ],
-   "note": "A towering armoured centipede with a horned war-mask face and rows of scythe arms. Our own design. Not in the game yet."
+   "note": "A towering armoured centipede with a horned war-mask face and rows of scythe arms. Our own design. Not in the game yet.",
+   "reviewed_at": "2026-12-16 03:31 PM"
   },
   "new/queen_widow": {
    "name": "New queen E: the Widow",
@@ -1138,7 +1152,7 @@
    "used": false,
    "concept": "art_review/concepts/queen_widow_idle_s.png",
    "fps": 6,
-   "approved": false,
+   "approved": true,
    "rejected": false,
    "kept": [
     {
@@ -1150,7 +1164,8 @@
      "path": "assets/queen_hero.png"
     }
    ],
-   "note": "A giant spiked spider-beast with a cracked skull, tusks and hooked claws. Our own design. Not in the game yet."
+   "note": "A giant spiked spider-beast with a cracked skull, tusks and hooked claws. Our own design. Not in the game yet.",
+   "reviewed_at": "2026-12-16 03:31 PM"
   }
  }
 }
