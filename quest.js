@@ -124,7 +124,17 @@
     }
   }
 
+  // FORGE and the spawn tool lie above the canvas, so over them the pointer is a page element instead.
+  const dot = document.createElement('div');
+  dot.id = 'questPointer';
+  dot.style.cssText = 'position:fixed;z-index:99;width:22px;height:22px;margin:-13px 0 0 -13px;border:3px solid #9ff;border-radius:50%;background:rgba(153,255,255,.3);pointer-events:none;display:none';
+  document.body.append(dot);
+  const panelOpen = () => !!document.querySelector('#forge.open,#spawnTool.open');
+
   function drawCursor() {
+    const overPanel = !!ctl.point && !blocked() && panelOpen();
+    dot.style.display = overPanel ? 'block' : 'none';
+    if (overPanel) { dot.style.left = ctl.point.u * 100 + 'vw'; dot.style.top = ctl.point.v * 100 + 'vh'; dot.style.borderColor = pressing ? '#ffd23f' : '#9ff'; return; }
     if (!ctl.point || blocked()) return;
     const r = cv.getBoundingClientRect();
     const x = (ctl.point.u * innerWidth - r.left) * cv.width / r.width;

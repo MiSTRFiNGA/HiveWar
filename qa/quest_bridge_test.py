@@ -73,6 +73,16 @@ def run(page: Page, shot: str | None) -> dict[str, bool]:
         page.screenshot(path=shot)
     closed = step(page, "{ cheats: {} }")
     spawn = step(page, "{ view: 3, cheats: { spawn: 1 } }") | {"shown": page.evaluate("() => HiveTest.isOpen()")}
+    spot = page.evaluate("""() => { HiveTest.drop.clear(); const b = [...document.querySelectorAll('#spawnTool .item button')].find(x => x.textContent === '5'), r = b.getBoundingClientRect();
+      return { px: (r.x + r.width / 2) / innerWidth, py: (r.y + r.height / 2) / innerHeight }; }""")
+    tap = page.evaluate("() => enemies.count()")
+    page.evaluate("p => Object.assign(__pad, p, { fire: 1 })", spot)
+    page.wait_for_timeout(200)
+    seen = page.evaluate("() => getComputedStyle(document.getElementById('questPointer')).display === 'block'")
+    page.evaluate("() => { __pad.fire = 0; }")
+    page.wait_for_timeout(200)
+    tapped = page.evaluate("() => enemies.count()") - tap
+    page.evaluate("() => { __pad.px = __pad.py = -1; }")
     step(page, "{ cheats: {} }")
     return {
         "chase view: scene sent, flat picture skipped": chase["scenes"] > 0 and chase["draws"] == 0,
@@ -82,6 +92,7 @@ def run(page: Page, shot: str | None) -> dict[str, bool]:
         "FORGE's X is on the screen": forge["fits"],
         "FORGE cheat off closes it and 3D returns": not closed["open"] and closed["draws"] == 0,
         "SPAWN TOOL row opens it on the flat screen": spawn["shown"] and spawn["draws"] > 0,
+        "the pointer shows over the tool and its tap drops enemies": seen and tapped >= 5,
     } | test_tools(page)
 
 
