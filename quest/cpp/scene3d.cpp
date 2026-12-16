@@ -27,6 +27,7 @@ constexpr float kFontCellAspect = 64.f / 80.f;
 constexpr int kFloorSlices = 48;           // strips along the lane (the texture is linear; strips keep lighting smooth)
 constexpr float kLampSpacingPx = 260;      // neon lamps along both lane edges
 constexpr float kNeonWidthPx = 7;
+constexpr float kFullShotPx = 700;        // first person: shots this far off are drawn full size
 constexpr float kWallZoom = 2.2f;          // how much more of the panel a lowered wall shows than its height alone
 constexpr uint32_t kNeonLeft = 0xFFCC33FF, kNeonRight = 0xFFFFEE22;  // the flat game's #f3c and #2ef (0xAABBGGRR)
 constexpr float kBackdropWidthLanes = 2.2f; // one backdrop picture at the hive end, in lane widths; mirrored copies flank it
@@ -795,8 +796,11 @@ void Scene3D::BuildDot(const Dot& d, const DrawParams& p, Batches& opaque, Batch
     };
     Quad(b, tex, at(-h, -h, 0, 1), at(h, -h, 1, 1), at(h, h, 1, 0), at(-h, h, 0, 0));
   };
-  quad(opaque, m_dot, d.size / 2, c, false);
-  quad(soft, m_soft, d.size * 1.3f, (c & 0x00FFFFFFu) | 0x70000000u, true);
+  // First person rides at bullet height: shots near your face shrink instead of filling the view.
+  const float near_by = std::hypot(d.x - p.eye.x, d.y - p.eye.z);
+  const float size = p.hide_self ? d.size * std::clamp(near_by / kFullShotPx, 0.15f, 1.f) : d.size;
+  quad(opaque, m_dot, size / 2, c, false);
+  quad(soft, m_soft, size * 1.3f, (c & 0x00FFFFFFu) | 0x70000000u, true);
 }
 
 void Scene3D::BuildBar(const Bar& b, const DrawParams& p, Batches& soft)

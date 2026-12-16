@@ -62,24 +62,41 @@ Tests: `python -m pytest tools/test_art_review.py tools/test_build_art_catalog.p
 
 ### Quest (native app)
 
-`bash quest/build_quest.sh` builds **HiveWarVR.apk** (`com.eric.hivewar.vr`) into `Desktop/My Games/_APKs`
-(`INSTALL=1` also installs). Same shell as Cul-de-Sac Siege (the Quest reference): the game ships in the APK and
+`bash quest/build_quest.sh` builds **HiveWarVR.apk** (`com.eric.hivewar.vr`) into `Desktop/My Games/Quest/_APKs`
+with a copy in `Desktop/My Games/Quest/HiVE WAR` (`INSTALL=1` also installs). Same shell as Cul-de-Sac Siege (the Quest reference): the game ships in the APK and
 runs on the headset in a WebView; controls go through QuestPad (hold both sticks: remap + cheats).
 `quest.js` (input bridge) and `quest_scene.js` (3D scene feed) are the page side and do nothing outside the app
 (on desktop, `index.html?quest` turns them on for tests: `QuestPlay.sim({...})`, `QuestScene.lastFrame`).
 Controls: the right controller is your finger (point at the screen, trigger or A taps); not pointing, the trigger
 taps the middle outside a run (start / continue); left stick steers; B back; Y pause; **right stick click cycles
-the view: flat screen -> tabletop -> first person**.
+the view: chase -> tabletop -> first person -> flat screen** (chase is the default; the choice is remembered).
 **Snapshot markup** (Zelda 1 standard, `D:/Dev/QuestPorts/docs/SNAPSHOT_MARKUP_STANDARD.md`; `quest/cpp/snapshot_markup.*` + `snapshot_host.*` copied from Cul-de-Sac): quick click of both sticks = photo, game pauses; right ray + trigger draws, trigger on a swatch picks the colour, left stick zooms/pans, right stick = brush size, B = undo, SAVE / DELETE resume. Files: `files/logs/markup/<title> NNNN marked.png` + `raw.png`; `python D:/Dev/QuestPorts/tools/pull_quest_logs.py <package>` pulls them. Test over adb: `echo open|save|delete > files/markup_cmd`.
 
-Views: menus, shop and debrief always show the flat screen. In a run, the tabletop puts the corridor on a board
-(low walls, the near 1600 px of lane) and first person stands you in the squad's front row looking up the lane at
-the hive. `quest_scene.js` turns the flat game's fake-perspective road back into a straight lane: the floor tiles
-follow `density / (0.19 + z)`, a 1/distance law, so lane y = 960 - 70 * (13/(0.19+z) - 13/1.19) and from the
-squad's spot the 3D picture lines up with the flat one. Floor, walls and backdrop are the level's `assets/env/L*`
-art (FORGE uploads stored in the browser are not in the APK; the 3D views use the shipped files). Gates are glowing
-walls with their value in a pixel font; enemies, squad and bosses are their sprite-sheet frames.
-Status 2026-12-13: all three views verified on the headset (72 fps).
+Views: menus, shop and debrief always show the flat screen. In a run:
+- **Chase** (default): a high camera behind the squad, the lane rising ahead to the hive (feel reference: Eric's
+  Short `MQWiMgd9eg0`; all art is ours).
+- **Tabletop**: the corridor on a board with low walls, **in your own room** (passthrough). Cheats menu ->
+  *Passthrough on the tabletop* switches the room off; without the extension the sky shows instead.
+- **First person**: you stand in the squad's front row looking up the lane.
+
+`quest_scene.js` sends the lane as straight and linear (`laneY = 960 - (960 - y) * 1.5`), so floor, gates, enemies and
+bullets move together; `quest/cpp/scene3d.cpp` draws it: leaning cutouts with a coloured ring (cyan ours, red horde,
+orange tough), layered tanks, font labels ("+N" pops, counts), boss bar. `scene_setup.h` holds the per-view framing.
+Geometry is built once per frame (`Prepare`) and drawn per eye. The cheats menu also has **FORGE**.
+
+**Preview without a headset:** `python quest/tools/preview.py --level 4 --times 24,60 [--boss] [--keep]` plays the
+real game in a headless browser, feeds the real renderer on the desktop, and writes `<n>_flat/_chase/_table/_fp.png` to
+`quest/build/preview/`. Passthrough shows as plain grey there.
+
+**Horde** (`BAL.horde` in `index.html`, all platforms): packs of one-hit enemies from the first second; leftover damage
+carries to the next body; each body costs one soldier, and every `recruitEvery x level` kills earns one back; the lane
+is cleared when a boss lands. Test: `python regen_extract.py && node qa/_horde_test.js 8` (a simple bot, no cheats).
+
+**Level art:** `assets/env/L*` was cut from concept sheets with margins, frame lines and captions still on it, which
+tiled as a white grid. `tools/trim_env_art.py` crops them (crop only; running it twice is safe). Run it, with a new
+entry, when a sheet cut is replaced.
+
+Status 2026-12-16: checked in the desktop preview and by the horde test (levels 1-8); headset check pending.
 
 ## 2. Roster (0.3.5)
 
@@ -133,6 +150,14 @@ Queen stays out of the fodder roster. Praetorian stays the level guardian (`PRAE
 ---
 
 ## 4. Change record
+
+### 2026-12-16 — Claude · Quest rework after Eric's playtest
+
+Eric: "it looks horrible ... things are not lined up, I don't see hardly any enemies". Horde spawner on all platforms,
+chase camera (default), tabletop passthrough, linear lane and reworked 3D renderer, sheet margins trimmed off the level
+art, brighter enemies and calmer floor in the flat game, FORGE in the Quest cheats menu. Details in section 1.
+The first horde balance made the level 1 boss unbeatable for the test bot (its invincibility during bosses hid that);
+fixed with recruits and an empty lane when the boss lands, and the test no longer cheats.
 
 ### 2026-08-22 — Grok · v0.3.10 · crawler was two animals
 
