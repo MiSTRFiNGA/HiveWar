@@ -158,3 +158,19 @@ def test_frame_rate_comes_from_the_game_unless_the_entry_says(tmp_path):
     sheet = png(tmp_path / "w.png", 512, 128)
     fps = lambda key, **e: ar.versions(key, {"current": sheet, **e}, config)[0]["fps"]  # noqa: E731
     assert [fps("a/bug_walk"), fps("a/other"), fps("a/bug_walk", fps=3)] == [11, 8, 3]
+
+
+def test_a_browser_that_leaves_early_is_not_an_error(monkeypatch):
+    sent = []
+
+    class Gone(ar.Handler):
+        def __init__(self):  # no socket: only the answer matters here
+            self.path = "/"
+
+        def send(self, code, body, ctype):
+            sent.append(code)
+            raise ConnectionAbortedError
+
+    monkeypatch.setattr(ar.BaseHTTPRequestHandler, "handle", lambda self: self.do_GET())
+    Gone().handle()
+    assert sent == [200]  # and no second answer on the closed connection

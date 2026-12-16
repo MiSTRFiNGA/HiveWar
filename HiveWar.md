@@ -64,7 +64,7 @@ Layout (Eric's rule for every game, 2026-12-16): section tabs, art first, an "Aw
 playtest marks last. Click any picture to open it large: animations play, drag turns through the drawn directions (the
 undrawn ones are named), wheel or pinch zooms. The characters are drawings; a true all-round view needs a 3D model.
 `tools/art_review.py`, `asset_viewer.js` and `test_art_review.py` are SHARED with Skull Crush and HiVE SWARM (taken from
-SkullCrush 1422016): don't edit them here, ask that project. HiVE WAR's settings are in `art_review/page.json`.
+SkullCrush 28d2079): don't edit them here, ask that project. HiVE WAR's settings are in `art_review/page.json`.
 
 ### Our own queen and Xeno (2026-12-16, waiting for approval)
 

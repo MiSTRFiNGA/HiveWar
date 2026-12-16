@@ -456,6 +456,12 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
 
+    def handle(self):
+        try:
+            super().handle()
+        except ConnectionError:
+            pass  # the browser left before the answer was sent; nobody is there to tell
+
     def send(self, code, body, ctype):
         self.send_response(code)
         self.send_header("Content-Type", ctype)
@@ -517,6 +523,8 @@ class Handler(BaseHTTPRequestHandler):
                 ctype = "model/gltf-binary" if p.suffix == ".glb" else (mimetypes.guess_type(p.name)[0] or "application/octet-stream")
                 return self.send(200, p.read_bytes(), ctype)
             self.send(404, b"not found", "text/plain")
+        except ConnectionError:
+            raise
         except Exception as exc:  # a bad file must not stop the page refreshing
             self.send(500, str(exc).encode(), "text/plain")
 
