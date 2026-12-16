@@ -96,7 +96,14 @@ def exists(p):
 
 
 def url_for(p):
-    return "/f?p=" + urllib.parse.quote(str(resolve(p)), safe="") if exists(p) else None
+    """The picture's address; it changes when the file does, so an open tab never keeps showing the old art."""
+    if not exists(p):
+        return None
+    file = resolve(p)
+    try:
+        return f"/f?p={urllib.parse.quote(str(file), safe='')}&v={file.stat().st_mtime_ns}"
+    except OSError:  # replaced this very moment; the next refresh has it
+        return None
 
 
 def safe_file(raw, roots=None):

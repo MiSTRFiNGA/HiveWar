@@ -1,6 +1,7 @@
 """Tests for tools/art_review.py: python -m pytest tools/test_art_review.py"""
 import functools
 import json
+import os
 import struct
 import sys
 import threading
@@ -170,6 +171,43 @@ def test_a_new_version_waits_beside_the_old_one_with_the_reason(tmp_path, open_p
     assert page.inner_text("#nav a:first-child") == "Waiting for your approval (1)"
     card = page.inner_text("#todo .card")
     assert "In the game" in card and "New version" in card and "cut off" in card
+
+
+def picture(path, size, colour):
+    image = pytest.importorskip("PIL.Image")
+    image.new("RGB", size, colour).save(path)
+    return str(path)
+
+
+def test_an_open_tab_shows_a_replaced_picture(tmp_path, open_page, monkeypatch):
+    monkeypatch.setattr(ar, "SERVE_ROOTS", [tmp_path.resolve()])
+    art = picture(tmp_path / "a.png", (20, 30), "red")
+    old = ar.url_for(art)
+    page = open_page({"a": {"name": "A", "category": "X", "current": art, "art_approved": True}})
+    picture(tmp_path / "a.png", (40, 30), "blue")
+    os.utime(art, ns=(1, 10**18))
+    assert ar.url_for(art) != old
+    page.wait_for_function("document.querySelector('#rows img').naturalWidth===40", timeout=9000)
+
+
+def test_the_viewer_opens_every_kind_of_picture(tmp_path, open_page, monkeypatch):
+    monkeypatch.setattr(ar, "SERVE_ROOTS", [tmp_path.resolve()])
+    monkeypatch.setitem(ar.CONFIG, "turnarounds", {"files": "turn", "cells": ["e", "s", "w", "n"]})
+    art = {n: picture(tmp_path / f"{n}.png", size, "red")
+           for n, size in {"still": (20, 30), "new": (20, 30), "walk_s": (80, 20), "walk_e": (80, 20), "turn": (80, 20)}.items()}
+    page = open_page({"a": {"name": "A", "category": "X", "current": art["still"], "concept": art["new"]},
+                      "b": {"name": "B", "category": "X", "current": art["walk_s"], "others": [art["walk_e"]]},
+                      "c": {"name": "C", "category": "X", "current": art["turn"]}})
+    drawn = """[...document.querySelectorAll('.av canvas')].some(c=>c.width&&
+               c.getContext('2d').getImageData(0,0,c.width,c.height).data.some((v,i)=>i%4===0&&v>200))"""
+    for key in "abc":
+        page.click(f'#rows [data-art="{key}"][data-slot="current"]')
+        page.wait_for_function(drawn)
+        if key == "a":
+            page.click('.av-bar button:has-text("New version")')
+            page.wait_for_function(drawn)
+        page.keyboard.press("Escape")
+        page.wait_for_selector(".av", state="detached")
 
 
 def test_a_3d_game_still_shows_its_models(tmp_path, open_page):
