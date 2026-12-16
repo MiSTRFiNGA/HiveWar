@@ -1,8 +1,12 @@
 """Tests for tools/art_review.py: python -m pytest tools/test_art_review.py"""
+import functools
 import json
 import struct
 import sys
+import threading
 from pathlib import Path
+
+import pytest
 
 sys.path.insert(0, str(Path(__file__).parent))
 import art_review as ar  # noqa: E402
@@ -122,9 +126,69 @@ def test_directions_come_from_the_file_names(tmp_path):
     assert set(found) == {"s", "se", ""}
 
 
-def test_page_order_graphics_then_approval_then_marks():
-    at = [ar.PAGE.index(x) for x in ('id="nav"', 'id="rows"', 'id="todo"', 'id="playtest-marks"')]
+def test_page_order_is_the_zelda_one():
+    at = [ar.PAGE.index(x) for x in ("<h1>", 'id="fresh"', 'id="nav"', 'id="rows"', 'id="todo"', 'id="sum"', '<section id="playtest-marks"')]
     assert at == sorted(at)
+    tabs = ar.PAGE[ar.PAGE.index("getElementById('nav').innerHTML"):]
+    assert tabs.index("#s-todo") < tabs.index("#c-") < tabs.index("#playtest-marks")
+
+
+@pytest.fixture
+def open_page(tmp_path, monkeypatch):
+    """Show the page for a catalog in a silent browser: open_page(entries) -> page."""
+    sync = pytest.importorskip("playwright.sync_api")
+    monkeypatch.setattr(ar, "build_payload", functools.partial(ar.build_payload, tmp_path / "cat.json"))
+    server = ar.ThreadingHTTPServer(("127.0.0.1", 0), ar.Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    with sync.sync_playwright() as p:
+        browser = p.chromium.launch(args=["--mute-audio"])
+        page = browser.new_page(viewport={"width": 1440, "height": 900})
+
+        def show(entries):
+            (tmp_path / "cat.json").write_text(json.dumps({"entries": entries}), encoding="utf-8")
+            page.goto(f"http://127.0.0.1:{server.server_port}/")
+            page.wait_for_selector("#rows .row")
+            return page
+        yield show
+        browser.close()
+    server.shutdown()
+    server.server_close()
+
+
+def test_a_2d_game_without_concepts_shows_no_empty_boxes_or_3d(tmp_path, open_page):
+    art = png(tmp_path / "a.png", 20, 30)
+    page = open_page({"a": {"name": "A", "category": "X", "current": art, "art_approved": True}})
+    assert page.locator(".none").count() == 0 and "3D" not in page.inner_text("body") and "0" not in page.inner_text("#sum")
+    assert page.inner_text("#nav a:first-child") == "Nothing waiting for approval"
+    assert page.eval_on_selector(".row", "r=>r.lastElementChild.offsetTop-r.firstElementChild.offsetTop<130&&r.lastElementChild.offsetLeft>100")
+
+
+def test_a_new_version_waits_beside_the_old_one_with_the_reason(tmp_path, open_page):
+    art, new = png(tmp_path / "a.png", 20, 30), png(tmp_path / "b.png", 20, 30)
+    page = open_page({"a": {"name": "A", "category": "X", "current": art, "concept": new, "art_rejected": True, "art_reject_reason": "cut off"},
+                      "b": {"name": "B", "category": "X", "current": art, "art_approved": True}})
+    assert page.inner_text("#nav a:first-child") == "Waiting for your approval (1)"
+    card = page.inner_text("#todo .card")
+    assert "In the game" in card and "New version" in card and "cut off" in card
+
+
+def test_a_3d_game_still_shows_its_models(tmp_path, open_page):
+    art = png(tmp_path / "a.png", 20, 30)
+    page = open_page({"a": {"name": "A", "category": "X", "current": art, "art_approved": True},
+                      "b": {"name": "B", "category": "X", "current": art, "preview": art}})
+    assert "no 3D model" in page.inner_text("#rows") and "3D next" in page.inner_text("#rows")
+
+
+def test_a_3d_game_says_so_before_its_first_model(tmp_path, open_page, monkeypatch):
+    monkeypatch.setattr(ar, "page_html", functools.partial(ar.page_html, {"title": "T", "models": True}))
+    page = open_page({"a": {"name": "A", "category": "X", "current": png(tmp_path / "a.png", 20, 30), "art_approved": True}})
+    assert "no 3D model" in page.inner_text("#rows") and "3D next" in page.inner_text("#rows")
+
+
+def test_a_card_keeps_the_game_art_beside_the_newest_picture(tmp_path, open_page):
+    art = png(tmp_path / "a.png", 20, 30)
+    page = open_page({"a": {"name": "A", "category": "X", "current": art, "concept": art, "approved": True, "preview": art}})
+    assert page.locator("#todo .tag").all_inner_texts() == ["In the game", "3D"]
 
 
 def test_page_takes_its_name_and_tabs_from_the_settings():
