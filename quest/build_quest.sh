@@ -2,7 +2,7 @@
 # Build HiVE WAR VR (com.eric.hivewar.vr), a native Quest app: the game files ship inside the APK and run on
 # the headset. NDK clang -> libhivewar_vr.so (OpenXR host + QuestPad), javac + d8 -> classes.dex (WebView activity),
 # aapt2 -> manifest, then the game page as assets/game, zipalign, apksigner with ~/.android/debug.keystore.
-#   bash quest/build_quest.sh            build + copy to Desktop/My Games/_APKs
+#   bash quest/build_quest.sh            build + copy to Desktop/My Games/Quest/_APKs and Quest/HiVE WAR
 #   INSTALL=1 bash quest/build_quest.sh  also adb install -r
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -15,7 +15,8 @@ NDK=$SDK/ndk/28.2.13676358
 NDKBIN=$NDK/toolchains/llvm/prebuilt/windows-x86_64/bin
 OPENXR=D:/Dev/QuestPorts/gcn/rebelstrike-recomp/build-android/_deps/openxr_aar-src
 LOADER=$OPENXR/jni/arm64-v8a/libopenxr_loader.so
-OUT=${OUT:-C:/Users/MiSTRFiNGA/Desktop/My Games/_APKs}
+OUT=${OUT:-C:/Users/MiSTRFiNGA/Desktop/My Games/Quest/_APKs}
+OUT_GAME=${OUT_GAME:-C:/Users/MiSTRFiNGA/Desktop/My Games/Quest/HiVE WAR}
 NAME=HiveWarVR
 work=$QUEST/build
 rm -rf "$work" && mkdir -p "$work/classes" "$work/dex" "$work/stage/lib/arm64-v8a" "$work/stage/assets/game"
@@ -55,7 +56,8 @@ with zipfile.ZipFile(sys.argv[1], 'a', zipfile.ZIP_DEFLATED) as z:
 "$BT/zipalign.exe" -f -p 4 "$work/unsigned.apk" "$work/aligned.apk"
 "$BT/apksigner.bat" sign --ks "$(cygpath -m ~/.android/debug.keystore)" --ks-pass pass:android \
   --ks-key-alias androiddebugkey --out "$work/$NAME.apk" "$work/aligned.apk"
-mkdir -p "$OUT"
+mkdir -p "$OUT" "$OUT_GAME"
 cp "$work/$NAME.apk" "$OUT/$NAME.apk"
+cp "$work/$NAME.apk" "$OUT_GAME/$NAME.apk"
 ls -la "$OUT/$NAME.apk"
 if [ "${INSTALL:-0}" = 1 ]; then adb install -r "$OUT/$NAME.apk"; fi

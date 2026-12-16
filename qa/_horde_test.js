@@ -57,7 +57,7 @@ for (let step = 0; step < 30 * 60 * 25; step++) {
   globalThis.FORGE_DBG.invincible = H.state === 'boss';
   if (H.state === 'boss' && !reachedBoss[level]) reachedBoss[level] = H.G.squad;
   H.update(DT);
-  if (H.state === 'debrief' || H.state === 'shop') { if (!stats[level]) close('cleared'); }
+  if (H.state === 'debrief' || H.state === 'shop') { if (samples && !stats[level]) close('cleared'); }
   if (H.state === 'dead') { if (process.env.HORDE_TRACE) console.log('  died:', H.G.lastDeathCause); close('dead'); break; }
   if (H.state === 'win') break;
   if (H.G.level !== level) { level = H.G.level; if (level > LEVELS) break; }

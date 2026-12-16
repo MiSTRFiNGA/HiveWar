@@ -2673,11 +2673,12 @@ function drawPerspectiveRoad(){
     const img = s<0 ? env.sideL : env.sideR;
     if(!img || !img.ok || !img.width) continue;
     try{
-      let wc = img._wc;                                  // doubled across so a sample window never wraps
-      if(!wc){ const tw=img.width, th=img.height;
-        wc = img._wc = document.createElement('canvas'); wc.width=tw*2; wc.height=th;
-        const g=wc.getContext('2d'); g.drawImage(img,0,0); g.drawImage(img,tw,0); }
-      const TW=wc.width/2, WH=wc.height, STEP=2;
+      let wc = img._wc;                                  // laid out so a sample window never wraps
+      if(!wc){ const tw=img.width, th=img.height;      // panel, its mirror, panel: neighbours always match at the seam
+        wc = img._wc = document.createElement('canvas'); wc.width=tw*3; wc.height=th;
+        const g=wc.getContext('2d'); g.drawImage(img,0,0); g.drawImage(img,tw*2,0);
+        g.translate(tw*2,0); g.scale(-1,1); g.drawImage(img,0,0); }
+      const TW=wc.width/3, WH=wc.height, STEP=2;
       cx.save();
       try{
       for(let d=0; d<=bot-top; d+=STEP){               // d = px inward from the screen edge
@@ -2694,7 +2695,7 @@ function drawPerspectiveRoad(){
         // Interpolate the straight edge instead, and overshoot 2px so the clip closes the seam.
         const yBase=HORIZON_Y+(CFG.H-HORIZON_Y)*z1+2, h=(1+WALL_RISE)*(yBase-HORIZON_Y);
         cx.globalAlpha=Math.min(1, 0.30+z1*1.9);         // fade the shimmering micro-tiles near the horizon
-        cx.drawImage(wc, (((u1%1)+1)%1)*TW, 0, Math.max(1,du*TW), WH,
+        cx.drawImage(wc, (((u1%2)+2)%2)*TW, 0, Math.max(1,du*TW), WH,
                      Math.min(xa,xb), yBase-h, Math.abs(xb-xa)+2, h);
       }
       } finally { cx.restore(); cx.globalAlpha=1; }    // never leak a save() if a blit throws
@@ -2709,10 +2710,14 @@ function drawPerspectiveRoad(){
   // 4-across tile strip and stretches it to the road's width at that screen row.
   if(env.path.ok){ try{
     let pc=env.path._pc;
-    if(!pc){ const tw=env.path.width, th=env.path.height;
-      pc=env.path._pc=document.createElement('canvas'); pc.width=tw*4; pc.height=th*2;
+    if(!pc){                                           // seamless: every copy is mirrored against its neighbours
+      const tw=env.path.width, th=env.path.height, wide=tw/th>=2;
+      const across=wide?2:4, down=wide?2:1;             // wide strips: 2 across, 2 rows per tile, so the art keeps its shape
+      pc=env.path._pc=document.createElement('canvas'); pc.width=tw*across; pc.height=th*down*2;
       const g=pc.getContext('2d');
-      for(let c4=0;c4<4;c4++){ g.drawImage(env.path,c4*tw,0); g.drawImage(env.path,c4*tw,th); } }
+      for(let r=0;r<down*2;r++) for(let c4=0;c4<across;c4++){
+        g.save(); g.translate(c4*tw+(c4&1?tw:0), r*th+(r&1?th:0)); g.scale(c4&1?-1:1, r&1?-1:1);
+        g.drawImage(env.path,0,0); g.restore(); } }
     const TH=pc.height/2, PW=pc.width;
     const zAt=y=>Math.pow(Math.max(0.0001,(y-HORIZON_Y)/(CFG.H-HORIZON_Y)),1/1.6);
     // S / scroll / vAt are shared with the side walls — see the top of this function
@@ -3277,8 +3282,11 @@ function muzzleY(){
 // Tank row. yOff lifts both escorts up the corridor from their default row (owner request 2026-08-02).
 function tankY(){ const v = Number(ENT('vehicle.tank').yOff);
   return (CFG.H - 168) - (Number.isFinite(v) ? Math.max(-160, Math.min(520, v)) : 0); }
+// Troopers drawn for a squad of n: every one up to 12, then one more per 6, up to a 36-strong block, so every
+// gate visibly grows the crowd (Eric 2026-12-14). The Quest 3D views use the same count.
+function squadShown(n) { n = Math.max(0, Math.floor(n) || 0); return n <= 12 ? n : Math.min(36, 12 + Math.ceil((n - 12) / 6)); }
 function drawSquad() {
-  const n = G.squad <= 5 ? G.squad : Math.min(20, 5 + Math.round((G.squad - 5) / 64));  // 1-5 normal, 20 = huge army
+  const n = squadShown(G.squad);
   const y0 = playerY();   // owner: pawn near the very bottom by default (~97% down), now tunable
   // Soldier-tier visual read (owner spec 2026-07-30: a stat is not a progression system unless
   // you can SEE it) — ring/insignia colour + a subtle scale bump climb with soldierTier. Tier 1
@@ -3318,7 +3326,7 @@ function drawSquad() {
     cx.restore();
   }
   if (G.squad > CFG.squadCapVisible) { cx.fillStyle = '#fff'; cx.font = '900 20px Segoe UI';
-    cx.textAlign = 'center'; cx.fillText('SQUAD x' + G.squad, G.px, y0 + 55); }
+    cx.textAlign = 'center'; cx.fillText('SQUAD x' + G.squad, G.px, Math.min(CFG.H - 14, y0 + 50 + Math.floor((n - 1) / 7) * 26)); }
   const drones = 2 * (G.perks['Drone Escort'] || 0);
   for (let i = 0; i < drones; i++) {                    // glowing escort drones orbiting above the squad
     const a = G.t * 2.6 + i * 6.283 / drones, dx = G.px + Math.cos(a) * 82, dy = (y0 - 30) + Math.sin(a) * 34;

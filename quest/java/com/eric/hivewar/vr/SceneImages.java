@@ -15,7 +15,8 @@ import java.io.InputStream;
 
 /**
  * Pictures for the native 3D views: the game's own art from the APK's assets/game/assets, decoded here because
- * Android already has the PNG/JPEG decoders. "@logo" is the grab-handle logo, drawn in the title screen's colours.
+ * Android already has the PNG/JPEG decoders. "@logo" is the grab-handle logo, drawn in the title screen's colours;
+ * "@font" is the labels' glyph sheet (scene3d.cpp kFont*: ASCII 32..127, 16 x 6 cells).
  * The result is {width, height, then width*height ARGB pixels, top row first}.
  */
 final class SceneImages {
@@ -24,7 +25,7 @@ final class SceneImages {
     private SceneImages() {}
 
     static int[] load(AssetManager assets, String path) {
-        Bitmap bmp = "@logo".equals(path) ? logo() : decode(assets, path);
+        Bitmap bmp = "@logo".equals(path) ? logo() : "@font".equals(path) ? font() : decode(assets, path);
         if (bmp == null) return null;
         int w = bmp.getWidth(), h = bmp.getHeight();
         int[] out = new int[2 + w * h];
@@ -46,6 +47,31 @@ final class SceneImages {
             Log.w(TAG, "scene picture " + path + ": " + e);
             return null;
         }
+    }
+
+    private static Bitmap font() {
+        final int cols = 16, rows = 6, cellW = 64, cellH = 80;
+        Bitmap bmp = Bitmap.createBitmap(cols * cellW, rows * cellH, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(bmp);
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setTypeface(Typeface.create("sans-serif-black", Typeface.NORMAL));
+        p.setTextAlign(Paint.Align.CENTER);
+        p.setTextSize(62);
+        p.setStrokeJoin(Paint.Join.ROUND);
+        for (int i = 0; i < cols * rows - 1; i++) {
+            String s = String.valueOf((char) (32 + i));
+            float x = (i % cols + 0.5f) * cellW, y = (i / cols) * cellH + 61;
+            p.setTextScaleX(1f);
+            p.setTextScaleX(Math.min(1f, (cellW - 14) / Math.max(1f, p.measureText(s))));
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(10);
+            p.setColor(Color.rgb(16, 8, 26));
+            c.drawText(s, x, y, p);
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(Color.WHITE);
+            c.drawText(s, x, y, p);
+        }
+        return bmp;
     }
 
     private static Bitmap logo() {

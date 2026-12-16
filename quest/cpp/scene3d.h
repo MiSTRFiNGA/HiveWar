@@ -1,16 +1,14 @@
-// The 3D HiVE WAR corridor for the tabletop and first-person views.
+// The 3D HiVE WAR corridor for the chase, tabletop and first-person views.
 //
 // quest_scene.js publishes two kinds of text messages through the WebView bridge:
 //   world  (each level): the corridor's shape and the level's art (path floor, side walls, backdrop);
 //   frame  (every game frame): the board window, the player the first-person view rides on, the floor
 //          scroll, and every sprite in play (standees, optionally one frame of a sheet), flat ground
-//          sprites (decals: the tanks) and coloured dots (bullets, pickups).
-// The flat game fakes depth on a perspective road whose floor tiles follow v = density / (0.19 + z) (z = 0 at
-// the horizon, 1 at the squad's feet), a 1/distance law, i.e. a real camera. quest_scene.js undoes that
-// projection, so positions here are a real straight lane: x across, y along it (the squad near the large-y
-// end, the hive at small y), and from the squad's spot the 3D corridor lines up with the flat picture. The
-// floor and wall texture is then linear along the lane and only its offset (the game's scroll) changes. Everything is in game pixels (x right, y down the lane; height up), so one model
-// matrix places the same scene on a table or around the player.
+//          sprites (decals: the tanks), coloured dots (bullets, pickups), labels and health bars.
+// Positions are a real straight lane: x across, y along it (the squad near the large-y end, the hive at small
+// y), linear in the flat game's steady screen speeds. The floor and wall texture is linear along the lane and
+// only its offset (the game's scroll) changes, at the speed the gates move, so they ride on it. Everything is
+// in game pixels (height up), so one model matrix places the same scene before you, on a table or around you.
 #pragma once
 #include <GLES3/gl3.h>
 
@@ -42,6 +40,18 @@ struct Standee
   bool flash = false;         // just hit: drawn white
   float u0 = 0, u1 = 1;       // the visible part of the picture (one frame of a sheet, trimmed): texture u
   float v0 = 0, v1 = 1;       // ... and texture v; h is the height of that part
+  uint32_t ring = 0;          // 0xAABBGGRR glow ring on the floor under it (0 = none)
+};
+struct Label  // text facing the viewer, its bottom z px above (x, y), size px tall
+{
+  uint32_t rgba = 0xFFFFFFFF;
+  float x = 0, y = 0, z = 0, size = 40;
+  std::string text;
+};
+struct Bar  // a health bar facing the viewer, w px wide, centred z px above (x, y)
+{
+  uint32_t rgba = 0xFFFFFFFF;
+  float x = 0, y = 0, z = 0, w = 100, fill = 1;
 };
 
 // A HiVE WAR gate: a glowing barrier across part of the lane with its value (+5, x2, -3, WPN+1) on the face.
@@ -96,8 +106,8 @@ struct Frame
   std::vector<Dot> dots;
   std::vector<Shot> shots;
   std::vector<Event> events;
-  bool has_radar = false, has_hud = false;  // where the game drew the hand panels' pictures (K / B lines):
-  float radar[4] = {}, hud[4] = {};         // x, y, w, h as fractions of the canvas
+  std::vector<Label> labels;
+  std::vector<Bar> bars;
 };
 
 // A point light in game px (y = height); radius in px; colour linear.
@@ -121,10 +131,10 @@ struct DrawParams
   float fog = 0;                       // per metre
   bool hide_self = false;              // first person: do not draw the viewer's own sprite
   bool board_base = false;             // tabletop: draw the board's slab under the clip rectangle
-  float wall_scale = 1;                // tabletop: lower corridor walls so you can see in from the side
+  float wall_scale = 1;                // chase, tabletop: lower corridor walls so you can see in
+  float lean = 0;                      // how far cutouts tip back to face a viewer above them (0 upright, 1 fully)
   const Light* lights = nullptr;       // at most kMaxLights, nearest first
   int light_count = 0;
-  float time = 0;                      // seconds, for water and flicker
 };
 
 class Scene3D
@@ -148,7 +158,7 @@ public:
   {
     float x, y, z, u, v;
     uint8_t r, g, b, a;
-    uint8_t emit = 0, flash = 0, water = 0, soft = 0;  // glow, hit-white, animated water, blended (no cut-out)
+    uint8_t emit = 0, flash = 0, lift = 0, soft = 0;  // glow, hit-white, opened dark tones, blended (no cut-out)
   };
 
 private:
@@ -178,14 +188,21 @@ private:
   void BuildStandees(const Frame& frame, const DrawParams& p, Batches& opaque, Batches& soft);
   void BuildCorridor(float scroll, const DrawParams& p, Batches& b);
   void BuildGate(const Gate& g, Batches& opaque, Batches& soft);
+  void BuildTank(const Decal& d, Batches& opaque, Batches& soft);
+  void BuildDot(const Dot& d, const DrawParams& p, Batches& opaque, Batches& soft);
+  void BuildBar(const Bar& b, const DrawParams& p, Batches& soft);
+  void BuildText(const Label& l, const DrawParams& p, Batches& soft);
+  void Glow(Batches& soft, int tex, float x, float y, float hw, float hh, uint32_t rgba);
+  void MeasureFont(const Image& img);
   float FarY() const;
 
   ImageLoader m_loader;
   std::map<std::string, int> m_by_path;
   std::vector<Texture> m_textures;
-  int m_white = -1, m_dot = -1, m_soft = -1, m_soft_rect = -1;
+  int m_white = -1, m_dot = -1, m_soft = -1, m_soft_rect = -1, m_ring = -1;
+  float m_glyph_l[96] = {}, m_glyph_r[96] = {};  // each "@font" glyph's ink, left and right, as a fraction of its cell
   GLuint m_program = 0, m_vao = 0, m_static_vbo = 0, m_static_soft_vbo = 0, m_dynamic_vbo = 0;
-  GLint m_u_mvp = -1, m_u_clip = -1, m_u_fog = -1, m_u_tex = -1, m_u_time = -1, m_u_lights = -1,
+  GLint m_u_mvp = -1, m_u_clip = -1, m_u_fog = -1, m_u_tex = -1, m_u_lights = -1,
         m_u_light_colors = -1, m_u_light_count = -1;
   std::vector<Range> m_static, m_static_soft;
   uint64_t m_world_version = 0;

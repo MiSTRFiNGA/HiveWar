@@ -15,9 +15,10 @@ namespace
 {
 constexpr float kScreenWidthM = 1.4f;      // flat screen at scale 1 (portrait game)
 constexpr float kBoardWidthM = 0.5f;       // the table board shows the game window (lane plus walls) this wide at scale 1
-// The radar sits above the left controller, tipped up toward you: grip space, metres / radians.
-constexpr float kPanelLiftM = 0.05f, kPanelForwardM = -0.06f, kPanelTilt = 0.35f;
-constexpr float kRadarWidthM = 0.11f, kHudPanelWidthM = 0.13f, kPanelGapM = 0.008f;
+// Chase: the squad stands this far below and ahead of your head, on a ramp that tips up toward the hive.
+constexpr float kChaseDropM = 1.15f, kChaseAheadM = 1.9f, kChaseRamp = 0.38f, kChaseMetresPerPx = 0.00315f;
+// "2": the chase view became the default (2026-12), so a mode saved before it existed does not hide it.
+constexpr const char* kModeFile = "/view_mode2";
 constexpr float kBoardHandleOutM = 0.05f;
 constexpr float kTurnEase = 9.0f;          // 1/s: how fast turning reaches the stick's rate (no jolt)
 constexpr float kFpMetresPerPx = 0.031f;   // first person: a 58 px trooper is ~1.8 m
@@ -40,6 +41,7 @@ const char* Name(Mode m)
   case Mode::Flat: return "flat";
   case Mode::Tabletop: return "tabletop";
   case Mode::FirstPerson: return "first person";
+  case Mode::Chase: return "chase";
   }
   return "?";
 }
@@ -47,9 +49,9 @@ const char* Name(Mode m)
 void Views::Load(const std::string& files_dir)
 {
   m_files = files_dir;
-  std::ifstream mode(m_files + "/view_mode");
+  std::ifstream mode(m_files + kModeFile);
   int m = 0;
-  if (mode >> m && m >= 0 && m <= 2)
+  if (mode >> m && m >= 0 && m <= 3)
     m_mode = Mode(m);
   std::ifstream in(m_files + "/view_placement");
   std::string key;
@@ -74,7 +76,7 @@ void Views::Load(const std::string& files_dir)
 void Views::Save() const
 {
   {
-    std::ofstream mode(m_files + "/view_mode");
+    std::ofstream mode(m_files + kModeFile);
     mode << int(m_mode) << '\n';
   }
   const std::string tmp = m_files + "/view_placement.tmp";
@@ -95,7 +97,13 @@ void Views::Save() const
 void Views::Cycle()
 {
   ReleaseGrab();
-  m_mode = m_mode == Mode::Flat ? Mode::Tabletop : (m_mode == Mode::Tabletop ? Mode::FirstPerson : Mode::Flat);
+  switch (m_mode)
+  {
+  case Mode::Chase: m_mode = Mode::Tabletop; break;
+  case Mode::Tabletop: m_mode = Mode::FirstPerson; break;
+  case Mode::FirstPerson: m_mode = Mode::Flat; break;
+  case Mode::Flat: m_mode = Mode::Chase; break;
+  }
   m_hud_yaw = NAN;  // first person: the HUD settles where you look
   Save();
   LOGI("view: %s", Name(m_mode));
@@ -111,32 +119,10 @@ void Views::ReleaseGrab()
 
 void Views::Grab(const Hands& h, const std::array<XrVector3f, 4>& handles)
 {
-  if (m_mode == Mode::Flat)
+  if (m_mode == Mode::Flat || m_mode == Mode::Chase)
     GrabPlacement(h, handles, m_flat_pos, m_flat_yaw, m_flat_scale);
   else if (m_mode == Mode::Tabletop)
     GrabPlacement(h, handles, m_board_pos, m_board_yaw, m_board_scale);
-}
-
-void Views::TrackHand(const Hands& h)
-{
-  if (!h.valid[0])
-    return;
-  m_hand = {h.rot[0], h.pos[0]};
-}
-
-// The radar (and the player's HUD box just beyond it) above the left controller, tipped up toward you.
-HandPanels Views::Panels() const
-{
-  HandPanels p;
-  const XrQuaternionf q = xm::QuatMul(m_hand.orientation, xm::QuatX(kPanelTilt - xm::kTau / 4));
-  const xm::Mat hand = xm::Mul(xm::Translate(m_hand.position.x, m_hand.position.y, m_hand.position.z),
-                               xm::Rotation(m_hand.orientation));
-  const XrVector3f c = xm::Apply(hand, 0, kPanelLiftM, kPanelForwardM);
-  const xm::Mat r = xm::Rotation(q);
-  const float up = kRadarWidthM * kRadarPanelAspect / 2 + kPanelGapM + kHudPanelWidthM * kHudPanelAspect / 2;  // along the panel's +Y
-  p.radar = {{q, c}, kRadarWidthM};
-  p.hud = {{q, {c.x + r[4] * up, c.y + r[5] * up, c.z + r[6] * up}}, kHudPanelWidthM};
-  return p;
 }
 
 // Grip a handle to move the screen or board; grip two to turn and scale it.
@@ -246,6 +232,12 @@ xm::Mat Views::FirstPersonModel(float px, float py) const
                  xm::Mul(xm::RotateY(m_fp_yaw), xm::Mul(xm::Scale(kFpMetresPerPx), xm::Translate(-px, 0, -py))));
 }
 
+xm::Mat Views::ChaseModel(float lane_mid_x, float squad_y)
+{
+  return xm::Mul(xm::Mul(xm::Translate(0, -kChaseDropM, -kChaseAheadM), xm::RotateX(kChaseRamp)),
+                 xm::Mul(xm::Scale(kChaseMetresPerPx), xm::Translate(-lane_mid_x, 0, -squad_y)));
+}
+
 std::array<XrVector3f, 4> Views::FlatHandles() const
 {
   const float hw = kScreenWidthM * m_flat_scale / 2 + kFlatHandleOutM;
@@ -272,6 +264,7 @@ QuadPlacement Views::Screen(XrVector3f head, float view_w, float view_h) const
   switch (m_mode)
   {
   case Mode::Flat:
+  case Mode::Chase:  // between rounds
     q.pose = {xm::YawPitch(m_flat_yaw, 0), m_flat_pos};
     q.width = kScreenWidthM * m_flat_scale;
     break;
@@ -295,7 +288,7 @@ float Views::WorldYaw() const
 
 void Views::StickToGame(float sx, float sy, float head_yaw, float& gx, float& gy) const
 {
-  if (m_mode == Mode::Flat)
+  if (m_mode == Mode::Flat || m_mode == Mode::Chase)
   {
     gx = sx;
     gy = -sy;

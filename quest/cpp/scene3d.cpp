@@ -16,12 +16,20 @@ namespace scene
 namespace
 {
 constexpr float kBaseDepth = 26;  // tabletop slab under the board
-constexpr float kBlobAlpha = 0.5f;
+constexpr float kBlobAlpha = 0.62f;
+constexpr int kTankLayers = 12;            // the top-down tank picture, stacked into a solid body
+constexpr float kTankHeightPx = 30;
+constexpr uint8_t kSpriteLift = 190, kFloorLift = 60;
+constexpr uint8_t kSpriteGlow = 60;        // cutouts glow a little of their own, so they stand out from the floor
+// The "@font" picture: ASCII 32..127, 16 cells across and 6 down, white ink with a dark outline (SceneImages.java).
+constexpr int kFontCols = 16, kFontRows = 6, kFontFirst = 32, kFontCount = kFontCols * kFontRows;
+constexpr float kFontCellAspect = 64.f / 80.f;
 constexpr int kFloorSlices = 48;           // strips along the lane (the texture is linear; strips keep lighting smooth)
 constexpr float kLampSpacingPx = 260;      // neon lamps along both lane edges
-constexpr float kNeonWidthPx = 5;
+constexpr float kNeonWidthPx = 7;
+constexpr float kWallZoom = 2.2f;          // how much more of the panel a lowered wall shows than its height alone
 constexpr uint32_t kNeonLeft = 0xFFCC33FF, kNeonRight = 0xFFFFEE22;  // the flat game's #f3c and #2ef (0xAABBGGRR)
-constexpr float kBackdropWidthLanes = 3.2f; // the level backdrop at the hive end, in lane widths
+constexpr float kBackdropWidthLanes = 2.2f; // one backdrop picture at the hive end, in lane widths; mirrored copies flank it
 const char* kShotNames[5] = {"hose", "soda", "disc", "blower", "citation"};
 const char* kKillNames[5] = {"goo", "acid", "psy", "cyber", "boss"};
 
@@ -44,14 +52,13 @@ void main() {
   vFx = aFx;
   vDepth = gl_Position.w;
 })";
-// Night lighting: a cool moonlit ambient plus point lights (street lamps, torches, fire, muzzle flashes).
-// vFx: x glow, y hit-white, z animated water, w blended (soft shadows: no cut-out, alpha kept).
+// Lighting: a bright, slightly cool ambient plus point lights (the lane's neon lamps, fire, muzzle flashes).
+// vFx: x glow, y hit-white, z lift (opens up the dark tones of a picture), w blended (soft shadows: no cut-out, alpha kept).
 const char* kFragment = R"(#version 300 es
 precision highp float;
 uniform sampler2D uTex;
 uniform vec4 uClip;
 uniform vec4 uFog;
-uniform float uTime;
 uniform vec4 uLights[12];
 uniform vec3 uLightColors[12];
 uniform int uLightCount;
@@ -64,25 +71,16 @@ out vec4 outColor;
 void main() {
   if (vPos.x < uClip.x || vPos.z < uClip.y || vPos.x > uClip.z || vPos.z > uClip.w) discard;
   vec4 c;
-  if (vFx.z > 0.5) {
-    vec2 a = vUv + uTime * vec2(0.031, 0.017);
-    vec2 b = vUv * 1.31 + uTime * vec2(-0.022, 0.029);
-    c = mix(texture(uTex, a), texture(uTex, b), 0.5) * vColor;
-    float s = sin(vPos.x * 0.23 + uTime * 1.7) * sin(vPos.z * 0.19 - uTime * 1.3)
-            + 0.5 * sin((vPos.x + vPos.z) * 0.11 + uTime * 0.9);
-    c.rgb += vec3(0.55, 0.85, 1.0) * pow(max(s, 0.0), 6.0) * 0.7;
-  } else {
-    c = texture(uTex, vUv) * vColor;
-  }
+  c = texture(uTex, vUv) * vColor;
+  c.rgb = mix(c.rgb, pow(c.rgb, vec3(0.62)), vFx.z);
   if (vFx.w < 0.5 && c.a < 0.5) discard;
-  vec3 light = vec3(0.46, 0.44, 0.66);
+  vec3 light = vec3(1.02, 0.98, 1.16);  // dark hive, brightly lit: the art's own colours, a little cool
   for (int i = 0; i < 12; ++i) {
     if (i >= uLightCount) break;
     float k = clamp(1.0 - length(uLights[i].xyz - vPos) / uLights[i].w, 0.0, 1.0);
-    light += uLightColors[i] * k * k * 1.8;
+    light += uLightColors[i] * k * k * 1.1;
   }
-  vec3 col = c.rgb * light + c.rgb * vFx.x * 1.6;
-  if (vFx.z > 0.5) col += vec3(0.04, 0.16, 0.22);  // the pool's underwater lights
+  vec3 col = vFx.x > 0.99 ? c.rgb : c.rgb * light + c.rgb * vFx.x * 1.6;  // full glow shows the plain colour
   col = mix(col, vec3(1.0), vFx.y * 0.85);
   float f = vFx.x > 0.99 ? 0.0 : 1.0 - exp(-max(vDepth, 0.0) * uFog.w);  // full glow (backdrop, neon) ignores fog
   outColor = vec4(mix(col, pow(uFog.rgb, vec3(2.2)), f), vFx.w > 0.5 ? c.a : 1.0);
@@ -110,8 +108,9 @@ uint32_t Shade(uint32_t rgba, float k)
   return ch(0) | ch(8) | ch(16) | (rgba & 0xFF000000u);
 }
 
-// Soft white pictures: a round blob (shadows, glows) and a rounded rectangle (house shadows).
-Image SoftPicture(bool rect)
+// Soft white pictures: a round blob (shadows, glows), a rounded rectangle, and a ring with a faint fill.
+enum class Soft { Blob, Rect, Ring };
+Image SoftPicture(Soft shape)
 {
   constexpr int n = 64;
   Image img;
@@ -122,7 +121,12 @@ Image SoftPicture(bool rect)
     {
       const float u = (x + 0.5f) / n * 2 - 1, v = (y + 0.5f) / n * 2 - 1;
       float a;
-      if (rect)
+      if (shape == Soft::Ring)
+      {
+        const float d = std::hypot(u, v), band = std::clamp(1 - std::fabs(d - 0.74f) / 0.2f, 0.f, 1.f);
+        a = std::max(band * band * (3 - 2 * band), d < 0.74f ? 0.38f : 0.f);
+      }
+      else if (shape == Soft::Rect)
       {
         const float e = std::max(std::fabs(u), std::fabs(v));
         a = std::clamp((1 - e) / 0.3f, 0.f, 1.f);
@@ -143,6 +147,32 @@ Image SoftPicture(bool rect)
 Scene3D::Vertex V(float x, float y, float z, float u, float v, uint32_t c = 0xFFFFFFFF)
 {
   return Scene3D::Vertex{x, y, z, u, v, uint8_t(c), uint8_t(c >> 8), uint8_t(c >> 16), uint8_t(c >> 24)};
+}
+
+// "rrggbb" read as a number -> opaque 0xAABBGGRR.
+uint32_t Opaque(unsigned rgb)
+{
+  return 0xFF000000u | (rgb & 0xFF) << 16 | (rgb & 0xFF00) | ((rgb >> 16) & 0xFF);
+}
+
+// Axes of a cutout at (x, y) turned to the viewer: right across it, up along it. lean tips it back (0 upright, 1
+// square on to the eye).
+struct Facing
+{
+  float rx, rz;      // right (level)
+  float ux, uy, uz;  // up
+};
+// false when the viewer is right above it.
+bool Face(const XrVector3f& eye, float x, float y, float h, float lean, Facing& out)
+{
+  float nx = eye.x - x, nz = eye.z - y;
+  const float len = std::hypot(nx, nz);
+  if (len < 1e-3f)
+    return false;
+  nx /= len; nz /= len;
+  const float tip = std::atan2(eye.y - h, len) * lean, s = std::sin(tip);
+  out = {nz, -nx, -nx * s, std::cos(tip), -nz * s};
+  return true;
 }
 }  // namespace
 
@@ -169,7 +199,6 @@ bool Scene3D::Init(ImageLoader loader)
   m_u_clip = glGetUniformLocation(m_program, "uClip");
   m_u_fog = glGetUniformLocation(m_program, "uFog");
   m_u_tex = glGetUniformLocation(m_program, "uTex");
-  m_u_time = glGetUniformLocation(m_program, "uTime");
   m_u_lights = glGetUniformLocation(m_program, "uLights");
   m_u_light_colors = glGetUniformLocation(m_program, "uLightColors");
   m_u_light_count = glGetUniformLocation(m_program, "uLightCount");
@@ -196,10 +225,12 @@ bool Scene3D::Init(ImageLoader loader)
     }
   m_textures.push_back({Upload(dot, false), 32, 32});
   m_dot = 1;
-  m_textures.push_back({Upload(SoftPicture(false), false), 64, 64});
+  m_textures.push_back({Upload(SoftPicture(Soft::Blob), false), 64, 64});
   m_soft = 2;
-  m_textures.push_back({Upload(SoftPicture(true), false), 64, 64});
+  m_textures.push_back({Upload(SoftPicture(Soft::Rect), false), 64, 64});
   m_soft_rect = 3;
+  m_textures.push_back({Upload(SoftPicture(Soft::Ring), false), 64, 64});
+  m_ring = 4;
   return true;
 }
 
@@ -212,7 +243,7 @@ GLuint Scene3D::Upload(const Image& img, bool repeat)
   glGenerateMipmap(GL_TEXTURE_2D);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-  const GLint wrap = repeat ? GL_REPEAT : GL_CLAMP_TO_EDGE;
+  const GLint wrap = repeat ? GL_MIRRORED_REPEAT : GL_CLAMP_TO_EDGE;  // mirrored: the art needs no seamless edges
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, wrap);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, wrap);
   constexpr GLenum kMaxAnisotropy = 0x84FE;  // GL_TEXTURE_MAX_ANISOTROPY_EXT (ground seen at grazing angles)
@@ -232,14 +263,36 @@ int Scene3D::TextureFor(const std::string& path)
   int id = m_white;
   if (m_loader && m_loader(path, img) && img.width > 0)
   {
-    const bool repeat = path.rfind("env/", 0) == 0;  // the level's floor and wall art tile
+    const bool repeat = path.rfind("env/", 0) == 0;  // the level's floor, wall and backdrop art tile
     m_textures.push_back({Upload(img, repeat), img.width, img.height});
     id = int(m_textures.size()) - 1;
+    if (path == "@font")
+      MeasureFont(img);
   }
   else
     LOGE("scene: picture %s did not load", path.c_str());
   m_by_path[path] = id;
   return id;
+}
+
+// Where each glyph's ink starts and ends in its cell, so text is spaced by its real widths.
+void Scene3D::MeasureFont(const Image& img)
+{
+  const int cw = img.width / kFontCols, ch = img.height / kFontRows;
+  for (int g = 0; g < kFontCount; ++g)
+  {
+    const int x0 = g % kFontCols * cw, y0 = g / kFontCols * ch;
+    int l = cw, r = -1;
+    for (int y = 0; y < ch; ++y)
+      for (int x = 0; x < cw; ++x)
+        if (img.rgba[(size_t(y0 + y) * img.width + x0 + x) * 4 + 3] > 64)
+        {
+          l = std::min(l, x);
+          r = std::max(r, x);
+        }
+    m_glyph_l[g] = r < 0 ? 0.f : float(l) / cw;
+    m_glyph_r[g] = r < 0 ? 0.35f : float(r + 1) / cw;  // a space
+  }
 }
 
 // World message, one line each:
@@ -385,7 +438,9 @@ void Scene3D::BuildWorld()
     const Texture& t = m_textures[tex];
     const float w = (c.x1 - c.x0) * kBackdropWidthLanes, h = w * t.height / std::max(1, t.width);
     const float mid = LaneMidX(), y = FarY() - 4;
-    Vertex q[4] = {V(mid - w / 2, 0, y, 0, 1), V(mid + w / 2, 0, y, 1, 1), V(mid + w / 2, h, y, 1, 0), V(mid - w / 2, h, y, 0, 0)};
+    const float hw = w * 1.5f;
+    const float below = h * 0.8f;  // carries on (mirrored) under the lane's end, so no gap shows beneath it
+    Vertex q[4] = {V(mid - hw, -below, y, -1, 1.8f), V(mid + hw, -below, y, 2, 1.8f), V(mid + hw, h, y, 2, 0.004f), V(mid - hw, h, y, -1, 0.004f)};
     for (Vertex& v : q)
       v.emit = 255;
     Quad(b, tex, q[0], q[1], q[2], q[3]);
@@ -408,27 +463,34 @@ void Scene3D::BuildCorridor(float scroll, const DrawParams& p, Batches& b)
   auto tile = [&](float y) { return (c.near_y - y) / c.tile_len + base; };
   const uint32_t floor_col = c.path.empty() ? 0xFF3A1821 : 0xFFFFFFFF;
   const float y_far = FarY(), y_near = c.near_y + c.behind;
+  // A lowered wall shows the lower part of its panel, scaled so the art keeps its proportions.
+  const float wh = c.wall_h * p.wall_scale, shown = std::min(1.f, p.wall_scale * kWallZoom), vt = 1 - shown;
+  const float panel = c.wall_units * p.wall_scale / shown;  // one panel along the lane, floor tiles
+  auto at = [](float x, float y, float z, float u, float v, uint32_t col) {
+    Vertex out = V(x, y, z, u, v, col);
+    out.lift = kFloorLift;
+    return out;
+  };
   for (int i = 0; i < kFloorSlices; ++i)
   {
     const float ya = y_far + (y_near - y_far) * i / kFloorSlices, yb = y_far + (y_near - y_far) * (i + 1) / kFloorSlices;
     const float va = -tile(ya), vb = -tile(yb);
-    Quad(b, floor, V(c.x0, 0, ya, 0, va, floor_col), V(c.x1, 0, ya, c.tiles_across, va, floor_col),
-         V(c.x1, 0, yb, c.tiles_across, vb, floor_col), V(c.x0, 0, yb, 0, vb, floor_col));
+    Quad(b, floor, at(c.x0, 0, ya, 0, va, floor_col), at(c.x1, 0, ya, c.tiles_across, va, floor_col),
+         at(c.x1, 0, yb, c.tiles_across, vb, floor_col), at(c.x0, 0, yb, 0, vb, floor_col));
     for (int side = 0; side < 2 && left >= 0; ++side)
     {
       const float x = side ? c.x1 : c.x0;
-      const float ua = -tile(ya) / c.wall_units, ub = -tile(yb) / c.wall_units;
+      const float ua = -tile(ya) / panel, ub = -tile(yb) / panel;
       const uint32_t shade = side ? 0xFFD8D8D8 : 0xFFC8C8C8;
-      const float wh = c.wall_h * p.wall_scale, vt = 1 - p.wall_scale;  // a lowered wall shows the panel's lower part
-      Quad(b, side ? right : left, V(x, 0, ya, ua, 1, shade), V(x, 0, yb, ub, 1, shade), V(x, wh, yb, ub, vt, shade),
-           V(x, wh, ya, ua, vt, shade));
+      Quad(b, side ? right : left, at(x, 0, ya, ua, 1, shade), at(x, 0, yb, ub, 1, shade), at(x, wh, yb, ub, vt, shade),
+           at(x, wh, ya, ua, vt, shade));
     }
   }
   if (p.board_base && left >= 0)  // the board cuts the corridor short: close the far end with a wall panel
   {
-    const float y = p.clip[1] + 0.5f, wh = c.wall_h * p.wall_scale, uw = (c.x1 - c.x0) / (c.tile_len * c.wall_units);
-    Quad(b, left, V(c.x0, 0, y, 0, 1, 0xFFA8A8A8), V(c.x1, 0, y, uw, 1, 0xFFA8A8A8), V(c.x1, wh, y, uw, 1 - p.wall_scale, 0xFFA8A8A8),
-         V(c.x0, wh, y, 0, 1 - p.wall_scale, 0xFFA8A8A8));
+    const float y = p.clip[1] + 0.5f, uw = (c.x1 - c.x0) / (c.tile_len * panel);
+    Quad(b, left, V(c.x0, 0, y, 0, 1, 0xFFA8A8A8), V(c.x1, 0, y, uw, 1, 0xFFA8A8A8), V(c.x1, wh, y, uw, vt, 0xFFA8A8A8),
+         V(c.x0, wh, y, 0, vt, 0xFFA8A8A8));
   }
 }
 
@@ -478,6 +540,9 @@ Frame Scene3D::ParseFrame(const std::string& text)
               s.v0 = v0;
               s.v1 = v1;
             }
+            unsigned ring = 0;
+            if (ls >> std::hex >> ring >> std::dec)
+              s.ring = Opaque(ring);
           }
         }
         s.tex = TextureFor(path);
@@ -546,12 +611,29 @@ Frame Scene3D::ParseFrame(const std::string& text)
       f.events.push_back(e);
       break;
     }
-    case 'K':
-      f.has_radar = bool(ls >> f.radar[0] >> f.radar[1] >> f.radar[2] >> f.radar[3]);
+    case 'T':
+    {
+      Label l;
+      unsigned rgb = 0;
+      if (ls >> std::hex >> rgb >> std::dec >> l.x >> l.y >> l.z >> l.size >> std::ws && std::getline(ls, l.text))
+      {
+        l.rgba = Opaque(rgb);
+        f.labels.push_back(l);
+      }
       break;
-    case 'B':
-      f.has_hud = bool(ls >> f.hud[0] >> f.hud[1] >> f.hud[2] >> f.hud[3]);
+    }
+    case 'H':
+    {
+      Bar b;
+      unsigned rgb = 0;
+      if (ls >> std::hex >> rgb >> std::dec >> b.x >> b.y >> b.z >> b.w >> b.fill)
+      {
+        b.rgba = Opaque(rgb);
+        b.fill = std::clamp(b.fill, 0.f, 1.f);
+        f.bars.push_back(b);
+      }
       break;
+    }
     case 'D':
     {
       Dot d;
@@ -586,96 +668,186 @@ void Scene3D::DrawBatches(GLuint vbo, const std::vector<Range>& ranges)
 }
 
 // Cutouts turn to face the viewer's head (about the vertical axis) and walk like the flat game's sprites:
-// a bob, a squash and a sway on the walk cycle. Each gets a soft blob shadow at its feet.
+// a bob, a squash and a sway on the walk cycle. Each gets a soft blob shadow at its feet and, when the page asks,
+// a glowing ring of its side's colour, so a crowd reads at a glance.
 void Scene3D::BuildStandees(const Frame& frame, const DrawParams& p, Batches& opaque, Batches& soft)
 {
   for (const Standee& s : frame.standees)
   {
     if (p.hide_self && s.self)
       continue;
-    float nx = p.eye.x - s.x, nz = p.eye.z - s.y;
-    const float len = std::hypot(nx, nz);
-    if (len < 1e-3f)
+    Facing f;
+    if (!Face(p.eye, s.x, s.y, s.h / 2, p.lean, f))
       continue;
-    nx /= len; nz /= len;
-    const float rx = nz, rz = -nx;  // the viewer's right, across the cutout
     const Texture& t = m_textures[s.tex];
     const float wave = std::sin(s.step), lift = std::fabs(wave) * 1.6f;
     const float aspect = t.width * (s.u1 - s.u0) / std::max(1e-3f, t.height * (s.v1 - s.v0));
     const float hw = s.h * aspect / 2 * (1 + std::fabs(wave) * 0.04f);
     const float h = s.h * (1 - std::fabs(wave) * 0.05f);
     const float tilt = wave * 0.05f, ct = std::cos(tilt), st = std::sin(tilt);
-    const bool mirror = (s.left ? -1.f : 1.f) * rx < 0;
+    const bool mirror = (s.left ? -1.f : 1.f) * f.rx < 0;
     const float u0 = mirror ? s.u1 : s.u0, u1 = mirror ? s.u0 : s.u1;
     auto corner = [&](float across, float up, float u, float v) {
       const float a = across * ct - up * st, b = across * st + up * ct;
-      Vertex out = V(s.x + rx * a, b + lift, s.y + rz * a, u, v);
+      Vertex out = V(s.x + f.rx * a + f.ux * b, f.uy * b + lift, s.y + f.rz * a + f.uz * b, u, v);
+      out.emit = kSpriteGlow;
+      out.lift = kSpriteLift;
       out.flash = s.flash ? 255 : 0;
       return out;
     };
     Quad(opaque, s.tex, corner(-hw, 0, u0, s.v1), corner(hw, 0, u1, s.v1), corner(hw, h, u1, s.v0), corner(-hw, h, u0, s.v0));
-    const float sw = s.h * 0.34f, sh = s.h * 0.15f;
+    const float sw = s.h * 0.36f, sh = s.h * 0.2f;
+    if (s.ring)
+      Glow(soft, m_ring, s.x, s.y, s.h * 0.46f, s.h * 0.32f, (s.ring & 0x00FFFFFFu) | 0xB0000000u);
     Shadow(soft, m_soft, s.x - sw, s.y - sh, s.x + sw, s.y + sh, kBlobAlpha);
   }
 }
 
 namespace
 {
-// A 5x7 pixel font for gate labels: each row is 5 bits, the high bit on the left.
-struct Glyph { char c; uint8_t rows[7]; };
-const Glyph kGlyphs[] = {
-    {'0', {14, 17, 19, 21, 25, 17, 14}}, {'1', {4, 12, 4, 4, 4, 4, 14}},   {'2', {14, 17, 1, 2, 4, 8, 31}},
-    {'3', {30, 1, 1, 14, 1, 1, 30}},     {'4', {2, 6, 10, 18, 31, 2, 2}},  {'5', {31, 16, 30, 1, 1, 17, 14}},
-    {'6', {6, 8, 16, 30, 17, 17, 14}},   {'7', {31, 1, 2, 4, 8, 8, 8}},    {'8', {14, 17, 17, 14, 17, 17, 14}},
-    {'9', {14, 17, 17, 15, 1, 2, 12}},   {'+', {0, 4, 4, 31, 4, 4, 0}},    {'-', {0, 0, 0, 31, 0, 0, 0}},
-    {'x', {0, 0, 17, 10, 4, 10, 17}},    {'W', {17, 17, 17, 21, 21, 21, 10}}, {'P', {30, 17, 17, 30, 16, 16, 16}},
-    {'N', {17, 25, 21, 19, 17, 17, 17}},
-};
-const uint8_t* GlyphRows(char c)
+uint32_t GateColor(const Gate& g)  // 0xAABBGGRR: good cyan, bad red, spent grey
 {
-  for (const Glyph& g : kGlyphs)
-    if (g.c == c)
-      return g.rows;
-  return nullptr;
+  return g.look == 0 ? 0xFFFFDC28 : g.look == 1 ? 0xFF3C3CFF : 0xFF828278;
+}
+
+Label GateLabel(const Gate& g)  // as big as the face allows
+{
+  Label l;
+  const float per_char = 0.62f * std::max<size_t>(1, g.label.size());
+  l.size = std::min(g.h * 0.95f, (g.x1 - g.x0) * 0.9f / per_char);
+  l.x = (g.x0 + g.x1) / 2;
+  l.y = g.y + 6;
+  l.z = (g.h - l.size) / 2;
+  l.text = g.label;
+  return l;
 }
 }  // namespace
 
-// The face is a translucent sheet of the gate's colour, framed by glowing rails, with the label in glowing blocks
-// on the side facing the squad (+y).
+// A flat glow on the floor.
+void Scene3D::Glow(Batches& soft, int tex, float x, float y, float hw, float hh, uint32_t rgba)
+{
+  auto vert = [&](float px, float pz, float u, float v) {
+    Vertex out = V(px, 0.4f, pz, u, v, rgba);
+    out.emit = 110;
+    out.soft = 255;
+    return out;
+  };
+  Quad(soft, tex, vert(x - hw, y - hh, 0, 0), vert(x + hw, y - hh, 1, 0), vert(x + hw, y + hh, 1, 1), vert(x - hw, y + hh, 0, 1));
+}
+
+// The face is a translucent sheet of the gate's colour framed by glowing rails, with its light on the floor before it.
 void Scene3D::BuildGate(const Gate& g, Batches& opaque, Batches& soft)
 {
-  const uint32_t col = g.look == 0 ? 0xFFFFDC28 : g.look == 1 ? 0xFF3C3CFF : 0xFF828278;  // 0xAABBGGRR
-  const uint32_t face = (col & 0x00FFFFFFu) | 0x70000000u;
-  auto vert = [&](float x, float y, float z, uint32_t c, bool blended) {
-    Vertex v = V(x, y, z, 0.5f, 0.5f, c);
-    v.emit = 200;
-    v.soft = blended ? 255 : 0;
+  const uint32_t col = GateColor(g), tint = col & 0x00FFFFFFu;
+  auto vert = [&](float x, float y, uint32_t c) {
+    Vertex v = V(x, y, g.y, 0.5f, 0.5f, c);
+    v.emit = 120;
+    v.soft = 255;
     return v;
   };
-  Quad(soft, m_white, vert(g.x0, 0, g.y, face, true), vert(g.x1, 0, g.y, face, true), vert(g.x1, g.h, g.y, face & 0x30FFFFFFu, true),
-       vert(g.x0, g.h, g.y, face & 0x30FFFFFFu, true));
-  constexpr float kRail = 3;
+  const uint32_t low = tint | 0x8C000000u, top = tint | 0x50000000u;
+  Quad(soft, m_white, vert(g.x0, 0, low), vert(g.x1, 0, low), vert(g.x1, g.h, top), vert(g.x0, g.h, top));
+  constexpr float kRail = 4;
   Box(opaque, m_white, m_white, g.x0, g.y - kRail, g.x1, g.y + kRail, g.h + kRail, col, col, 0, g.h - kRail, 255);  // top rail
+  Box(opaque, m_white, m_white, g.x0, g.y - kRail, g.x1, g.y + kRail, kRail, col, col, 0, 0, 255);
   Box(opaque, m_white, m_white, g.x0, g.y - kRail, g.x0 + kRail * 2, g.y + kRail, g.h, col, col, 0, 0, 255);
   Box(opaque, m_white, m_white, g.x1 - kRail * 2, g.y - kRail, g.x1, g.y + kRail, g.h, col, col, 0, 0, 255);
-  // The label: blocks one cell = h / 16, centred on the face, standing just in front of it.
-  const float cell = g.h / 16, gap = cell, glyph_w = 5 * cell + gap;
-  const int n = int(g.label.size());
-  float x = (g.x0 + g.x1) / 2 - (n * glyph_w - gap) / 2;
-  const float top = g.h * 0.72f, z = g.y + kRail + 1;
-  const uint32_t ink = 0xFFFFFFFF;
-  for (char ch : g.label)
+  Glow(soft, m_soft_rect, (g.x0 + g.x1) / 2, g.y + 30, (g.x1 - g.x0) / 2 + 14, 46, tint | 0x80000000u);
+}
+
+// The tank is a picture seen from above: stacked copies, darker toward the ground, give it a solid body.
+void Scene3D::BuildTank(const Decal& d, Batches& opaque, Batches& soft)
+{
+  const float c = std::cos(d.angle), s = std::sin(d.angle), hw = d.w / 2, hh = d.h / 2;
+  for (int i = 0; i < kTankLayers; ++i)
   {
-    if (const uint8_t* rows = GlyphRows(ch))
-      for (int r = 0; r < 7; ++r)
-        for (int k = 0; k < 5; ++k)
-          if (rows[r] & (16 >> k))
-          {
-            const float x0 = x + k * cell, y1 = top - r * cell;
-            Quad(opaque, m_white, vert(x0, y1 - cell, z, ink, false), vert(x0 + cell, y1 - cell, z, ink, false),
-                 vert(x0 + cell, y1, z, ink, false), vert(x0, y1, z, ink, false));
-          }
-    x += glyph_w;
+    const bool top = i + 1 == kTankLayers;
+    const float k = float(i) / (kTankLayers - 1), z = 3 + k * kTankHeightPx;
+    const uint32_t shade = top ? 0xFFFFFFFF : Shade(0xFFFFFFFF, 0.28f + 0.37f * k);
+    auto at = [&](float u, float v, float tu, float tv) {
+      Vertex out = V(d.x + c * u - s * v, z, d.y + s * u + c * v, tu, tv, shade);
+      out.emit = top ? kSpriteGlow : 0;
+      return out;
+    };
+    Quad(opaque, d.tex, at(-hw, -hh, 0, 0), at(hw, -hh, 1, 0), at(hw, hh, 1, 1), at(-hw, hh, 0, 1));
+  }
+  Shadow(soft, m_soft_rect, d.x - hw - 10, d.y - hh - 6, d.x + hw + 10, d.y + hh + 12, kBlobAlpha);
+}
+
+// Bullets and pickups: bright balls with a halo, square on to the eye.
+void Scene3D::BuildDot(const Dot& d, const DrawParams& p, Batches& opaque, Batches& soft)
+{
+  Facing f;
+  if (!Face(p.eye, d.x, d.y, d.z, 1, f))
+    return;
+  const uint32_t c = 0xFF000000u | uint32_t(d.b) << 16 | uint32_t(d.g) << 8 | d.r;
+  auto quad = [&](Batches& b, int tex, float h, uint32_t col, bool blended) {
+    auto at = [&](float a, float e, float u, float v) {
+      Vertex out = V(d.x + f.rx * a + f.ux * e, d.z + f.uy * e, d.y + f.rz * a + f.uz * e, u, v, col);
+      out.emit = 255;
+      out.soft = blended ? 255 : 0;
+      return out;
+    };
+    Quad(b, tex, at(-h, -h, 0, 1), at(h, -h, 1, 1), at(h, h, 1, 0), at(-h, h, 0, 0));
+  };
+  quad(opaque, m_dot, d.size / 2, c, false);
+  quad(soft, m_soft, d.size * 1.3f, (c & 0x00FFFFFFu) | 0x70000000u, true);
+}
+
+void Scene3D::BuildBar(const Bar& b, const DrawParams& p, Batches& soft)
+{
+  Facing f;
+  if (!Face(p.eye, b.x, b.y, b.z, p.lean, f))
+    return;
+  auto quad = [&](float a0, float a1, float hh, uint32_t col) {
+    auto at = [&](float a, float e) {
+      Vertex out = V(b.x + f.rx * a + f.ux * e, b.z + f.uy * e, b.y + f.rz * a + f.uz * e, 0.5f, 0.5f, col);
+      out.emit = 255;
+      out.soft = 255;
+      return out;
+    };
+    Quad(soft, m_white, at(a0, -hh), at(a1, -hh), at(a1, hh), at(a0, hh));
+  };
+  constexpr float kHalf = 11, kEdge = 4;
+  quad(-b.w / 2 - kEdge, b.w / 2 + kEdge, kHalf + kEdge, 0xE0140A14);
+  quad(-b.w / 2, b.w * (b.fill - 0.5f), kHalf, b.rgba);
+}
+
+void Scene3D::BuildText(const Label& l, const DrawParams& p, Batches& soft)
+{
+  constexpr float kOwnLabelPx = 110;  // first person: a label this close is over your own head
+  const int tex = TextureFor("@font");
+  float y = l.y, z = l.z, size = l.size;
+  if (p.hide_self && std::hypot(l.x - p.eye.x, y - p.eye.z) < kOwnLabelPx)  // ... so show it ahead of you, low
+  {
+    y -= 190;
+    z *= 0.35f;
+    size *= 0.6f;
+  }
+  Facing f;
+  if (tex == m_white || !Face(p.eye, l.x, y, z, p.lean, f))
+    return;
+  const float cell_w = size * kFontCellAspect;
+  auto index = [](char c) { return c >= kFontFirst && c < kFontFirst + kFontCount ? c - kFontFirst : 0; };
+  auto advance = [&](char c) { return (m_glyph_r[index(c)] - m_glyph_l[index(c)] - 0.03f) * cell_w; };  // outlines may touch
+  float width = 0;
+  for (char c : l.text)
+    width += advance(c);
+  float at_x = -width / 2;
+  for (char c : l.text)
+  {
+    const int g = index(c);
+    const float w = (m_glyph_r[g] - m_glyph_l[g]) * cell_w;
+    const float u0 = (g % kFontCols + m_glyph_l[g]) / kFontCols, u1 = (g % kFontCols + m_glyph_r[g]) / kFontCols;
+    const float v0 = float(g / kFontCols) / kFontRows, v1 = float(g / kFontCols + 1) / kFontRows;
+    auto at = [&](float a, float e, float u, float v) {
+      Vertex out = V(l.x + f.rx * a + f.ux * e, z + f.uy * e, y + f.rz * a + f.uz * e, u, v, l.rgba);
+      out.emit = 255;
+      out.soft = 255;
+      return out;
+    };
+    Quad(soft, tex, at(at_x, 0, u0, v1), at(at_x + w, 0, u1, v1), at(at_x + w, size, u1, v0), at(at_x, size, u0, v0));
+    at_x += advance(c);
   }
 }
 
@@ -692,7 +864,6 @@ void Scene3D::Draw(const xm::Mat& view_proj, const Frame& frame, const DrawParam
   const xm::Mat mvp = xm::Mul(view_proj, p.model);
   glUniformMatrix4fv(m_u_mvp, 1, GL_FALSE, mvp.data());
   glUniform4f(m_u_fog, 0.10f, 0.07f, 0.17f, p.fog);
-  glUniform1f(m_u_time, p.time);
   float pos[kMaxLights * 4] = {}, col[kMaxLights * 3] = {};
   const int n = std::clamp(p.light_count, 0, kMaxLights);
   for (int i = 0; i < n; ++i)
@@ -732,29 +903,17 @@ void Scene3D::Draw(const xm::Mat& view_proj, const Frame& frame, const DrawParam
     DrawBatches(m_dynamic_vbo, ranges);
   }
 
+  // Everything in play is already inside the lane; only the corridor is cut to the board (leaning cutouts may tip
+  // over its edge).
+  glUniform4f(m_u_clip, -1e9f, -1e9f, 1e9f, 1e9f);
   Batches dyn, soft;
   BuildStandees(frame, p, dyn, soft);
   for (const Gate& g : frame.gates)
     BuildGate(g, dyn, soft);
   for (const Decal& d : frame.decals)
-  {
-    const float c = std::cos(d.angle), s = std::sin(d.angle), hw = d.w / 2, hh = d.h / 2;
-    auto at = [&](float u, float v, float tu, float tv) { return V(d.x + c * u - s * v, 1.0f, d.y + s * u + c * v, tu, tv); };
-    Quad(dyn, d.tex, at(-hw, -hh, 0, 0), at(hw, -hh, 1, 0), at(hw, hh, 1, 1), at(-hw, hh, 0, 1));
-    Shadow(soft, m_soft, d.x - hw, d.y - hh * 0.6f, d.x + hw + 8, d.y + hh + 6, kBlobAlpha);
-  }
+    BuildTank(d, dyn, soft);
   for (const Dot& d : frame.dots)
-  {
-    float nx = p.eye.x - d.x, nz = p.eye.z - d.y;
-    const float len = std::max(1e-3f, std::hypot(nx, nz));
-    const float rx = nz / len * d.size / 2, rz = -nx / len * d.size / 2, h = d.size / 2;
-    const uint32_t c = 0xFF000000u | uint32_t(d.b) << 16 | uint32_t(d.g) << 8 | d.r;
-    Vertex q[4] = {V(d.x - rx, d.z - h, d.y - rz, 0, 1, c), V(d.x + rx, d.z - h, d.y + rz, 1, 1, c),
-                   V(d.x + rx, d.z + h, d.y + rz, 1, 0, c), V(d.x - rx, d.z + h, d.y - rz, 0, 0, c)};
-    for (Vertex& v : q)
-      v.emit = 90;
-    Quad(dyn, m_dot, q[0], q[1], q[2], q[3]);
-  }
+    BuildDot(d, p, dyn, soft);
   if (!dyn.empty())
   {
     Upload(m_dynamic_vbo, dyn, ranges);
@@ -763,7 +922,7 @@ void Scene3D::Draw(const xm::Mat& view_proj, const Frame& frame, const DrawParam
 
   // Soft shadows last: blended over the ground, never writing depth, pulled forward so they never flicker.
   glEnable(GL_BLEND);
-  glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+  glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);  // keeps alpha for passthrough
   glDepthMask(GL_FALSE);
   glEnable(GL_POLYGON_OFFSET_FILL);
   glPolygonOffset(-1.f, -4.f);
@@ -773,6 +932,24 @@ void Scene3D::Draw(const xm::Mat& view_proj, const Frame& frame, const DrawParam
     Upload(m_dynamic_vbo, soft, ranges);
     DrawBatches(m_dynamic_vbo, ranges);
   }
+  Batches text;  // over the glows, so numbers stay crisp, and never hidden behind the crowd
+  auto flush = [&] {
+    if (text.empty())
+      return;
+    Upload(m_dynamic_vbo, text, ranges);
+    DrawBatches(m_dynamic_vbo, ranges);
+    text.clear();
+  };
+  glDisable(GL_DEPTH_TEST);
+  for (const Bar& b : frame.bars)
+    BuildBar(b, p, text);
+  flush();
+  for (const Gate& g : frame.gates)
+    BuildText(GateLabel(g), p, text);
+  for (const Label& l : frame.labels)
+    BuildText(l, p, text);
+  flush();
+  glEnable(GL_DEPTH_TEST);
   glDisable(GL_POLYGON_OFFSET_FILL);
   glDepthMask(GL_TRUE);
   glDisable(GL_BLEND);

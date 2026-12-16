@@ -3,7 +3,7 @@
 //   * runs the OpenXR session on its own thread,
 //   * makes an Android-surface swapchain and hands its Surface to Java, which draws the WebView into it every
 //     vsync; that surface is the game screen, a world-locked quad,
-//   * renders the 3D views (views.h: flat / tabletop / first person, right thumbstick click cycles) from the scene
+//   * renders the 3D views (views.h: chase / tabletop / first person / flat, right thumbstick click cycles) from the scene
 //     the page publishes through quest_scene.js (scene3d.h), plus the logo grab handles, into stereo eye swapchains,
 //   * reads the Touch controllers through QuestPad (remappable bindings + the hold-both-sticks menu with the cheat
 //     rows) and publishes the mapped controls as JSON that quest.js pulls through QuestNative.pad(). In the 3D
@@ -37,6 +37,7 @@
 #include "questpad/questpad_xr.h"
 #include "effects.h"
 #include "scene3d.h"
+#include "scene_setup.h"
 #include "snapshot_host.h"
 #include "views.h"
 #include "xr_math.h"
@@ -48,24 +49,21 @@ namespace
 {
 constexpr int kScreenPixelsW = 1080, kScreenPixelsH = 1920;  // the WebView's size in Java (MainActivity)
 constexpr float kHandleHeightM = 0.07f;
-// Crops of the game screen for the hand panels, in canvas px (top-left origin): the radar the game draws at the
-// bottom right (drawRadar(W-150, H-150, 132), 72x54 tiles) and player 1's HUD box at the top left.
-struct Crop
+struct Crop  // a part of the game screen, in canvas px (top-left origin)
 {
   int x, y, w, h;
 };
-constexpr Crop kRadarCrop{1444, 844, 144, 111}, kHudCrop{10, 10, 240, 74};  // fallbacks until the page reports them
 
-// A crop the page reported as fractions of its canvas (the WebView scales the canvas to the swapchain), clamped
-// to the screen; the fallback when the page sent none or nonsense.
-Crop CropFrom(bool has, const float* f, Crop fallback)
+bool HasExtension(const char* name)
 {
-  if (!has || !(f[2] > 0.01f && f[3] > 0.01f && f[2] <= 1 && f[3] <= 1))
-    return fallback;
-  const int w = int(std::lround(f[2] * kScreenPixelsW)), h = int(std::lround(f[3] * kScreenPixelsH));
-  const int x = std::clamp(int(std::lround(f[0] * kScreenPixelsW)), 0, kScreenPixelsW - w);
-  const int y = std::clamp(int(std::lround(f[1] * kScreenPixelsH)), 0, kScreenPixelsH - h);
-  return {x, y, w, h};
+  uint32_t n = 0;
+  if (XR_FAILED(xrEnumerateInstanceExtensionProperties(nullptr, 0, &n, nullptr)))
+    return false;
+  std::vector<XrExtensionProperties> list(n, {XR_TYPE_EXTENSION_PROPERTIES});
+  if (XR_FAILED(xrEnumerateInstanceExtensionProperties(nullptr, n, &n, list.data())))
+    return false;
+  return std::any_of(list.begin(), list.end(),
+                     [&](const XrExtensionProperties& e) { return !std::strcmp(e.extensionName, name); });
 }
 
 // First person: which way a shot goes for where the right controller points. Aiming low means "that spot on the
@@ -116,12 +114,12 @@ bool PointAtScreen(const XrPosef& aim, const views::QuadPlacement& quad, float& 
   v = 0.5f - (o.y + dy * t) / h;
   return u >= 0 && u <= 1 && v >= 0 && v <= 1;
 }
-constexpr int kStatePlay = 1;
-constexpr float kGadgetTipM = 0.205f;  // the weapon's tip along the aim ray (effects.cpp DrawGadget)  // the page's STATE.PLAY
+using views::kStatePlay;
+constexpr float kGadgetTipM = 0.205f;  // the weapon's tip along the aim ray (effects.cpp DrawGadget)
 constexpr double kClickMaxSeconds = 0.6;  // a right-stick click shorter than this (alone) cycles the view
 // Tabletop and first person need this game's own 3D world (quest_scene.js + scene3d); until then the view stays flat.
 constexpr bool k3DViewsReady = true;
-constexpr float kStartX = 270, kStartY = 915;  // the squad's spot in the lane before the first frame (quest_scene.js)
+constexpr float kStartX = 270, kStartY = views::kSquadY;  // the squad's spot in the lane before the first frame (quest_scene.js)
 // Movement feel in the 3D views. The flat game moves 170 px/s, about 9.5 m/s at first-person scale, so walking
 // tops out lower there unless the left stick is clicked in (sprint). The page ignores sticks under 0.2.
 constexpr float kStickDeadzone = 0.15f, kMinMove = 0.21f, kFpWalk = 0.62f, kMoveCurve = 1.5f;
@@ -168,8 +166,8 @@ struct Follower
 // QuestPad action rows, in this order (ids are the ini keys).
 enum Action { kMoveUp, kMoveDown, kMoveLeft, kMoveRight, kAimUp, kAimDown, kAimLeft, kAimRight,
               kFire, kSwap, kItem, kPause, kActionCount };
-// QuestPad settings rows: the cheats.
-enum Cheat { kCheatLives, kCheatGod, kCheatAmmo, kCheatOneHit, kCheatKit, kCheatForge, kCheatCount };
+// QuestPad settings rows: the room behind the table, then the cheats.
+enum Cheat { kPassthrough, kCheatLives, kCheatGod, kCheatAmmo, kCheatOneHit, kCheatKit, kCheatForge, kCheatCount };
 
 void Check(XrResult r, const char* what)
 {
@@ -260,6 +258,8 @@ private:
   void InitXr(JNIEnv* env);
   void InitGraphics();
   void InitInputs();
+  void InitPassthrough();
+  void UpdatePassthrough();
   void InitScreen(JNIEnv* env);
   void InitEyes();
   questpad::Touch ReadTouch();
@@ -278,6 +278,12 @@ private:
   questpad::Touch UpdateSnapshot(const questpad::Touch& t, XrTime time, double now, float dt);
   void OpenSnapshot(const std::vector<snapshot::ShownQuad>& shown);
   bool Tick();
+  // The game page on the big flat screen: always in the flat view, between rounds in the chase view.
+  bool FlatScreenShown() const
+  {
+    const bool round = frame_.valid && frame_.state == kStatePlay;
+    return views_.mode() == views::Mode::Flat || (views_.mode() == views::Mode::Chase && !round);
+  }
   XrPath Path(const char* p)
   {
     XrPath out;
@@ -321,8 +327,15 @@ private:
   XrPosef right_aim_{{0, 0, 0, 1}, {0, 0, 0}};
   bool right_aim_valid_ = false;
   bool point_valid_ = false;  // the laser pointer is on the game screen
+  // Passthrough (XR_FB_passthrough): the room behind the tabletop board. Unavailable -> the sky instead.
+  XrPassthroughFB passthrough_ = XR_NULL_HANDLE;
+  XrPassthroughLayerFB passthrough_layer_ = XR_NULL_HANDLE;
+  bool passthrough_on_ = false, passthrough_running_ = false;
+  PFN_xrPassthroughStartFB pt_start_ = nullptr;
+  PFN_xrPassthroughPauseFB pt_pause_ = nullptr;
+  PFN_xrPassthroughLayerResumeFB pt_layer_resume_ = nullptr;
+  PFN_xrPassthroughLayerPauseFB pt_layer_pause_ = nullptr;
   float point_u_ = 0, point_v_ = 0;
-  float time_ = 0;
   uint64_t world_seen_ = 0, frame_seen_ = 0;
   XrPosef head_{{0, 0, 0, 1}, {0, 0, 0}};
   float head_yaw_ = 0;
@@ -367,7 +380,7 @@ void Host::InitXr(JNIEnv* env)
   li.applicationContext = g.activity;
   XR(loader(reinterpret_cast<XrLoaderInitInfoBaseHeaderKHR*>(&li)));
   const char* exts[] = {XR_KHR_ANDROID_CREATE_INSTANCE_EXTENSION_NAME, XR_KHR_OPENGL_ES_ENABLE_EXTENSION_NAME,
-                        XR_KHR_ANDROID_SURFACE_SWAPCHAIN_EXTENSION_NAME};
+                        XR_KHR_ANDROID_SURFACE_SWAPCHAIN_EXTENSION_NAME, XR_FB_PASSTHROUGH_EXTENSION_NAME};
   XrInstanceCreateInfoAndroidKHR ai{XR_TYPE_INSTANCE_CREATE_INFO_ANDROID_KHR};
   ai.applicationVM = g.vm;
   ai.applicationActivity = g.activity;
@@ -376,7 +389,7 @@ void Host::InitXr(JNIEnv* env)
   std::strcpy(ci.applicationInfo.applicationName, "HiVE WAR VR");
   ci.applicationInfo.applicationVersion = 2;
   ci.applicationInfo.apiVersion = XR_MAKE_VERSION(1, 0, 0);
-  ci.enabledExtensionCount = 3;
+  ci.enabledExtensionCount = HasExtension(XR_FB_PASSTHROUGH_EXTENSION_NAME) ? 4 : 3;
   ci.enabledExtensionNames = exts;
   XR(xrCreateInstance(&ci, &instance_));
   XrSystemGetInfo si{XR_TYPE_SYSTEM_GET_INFO};
@@ -413,7 +426,8 @@ void Host::InitXr(JNIEnv* env)
              {"Swap", "Tap (second button)", kA},
              {"Item", "Back", kB, kX},
              {"Pause", "Pause", kY, kMenu}},
-            {{"CheatLives", "Cheat: Squad never below 10", false},
+            {{"Passthrough", "Passthrough on the tabletop (your room)", true},
+             {"CheatLives", "Cheat: Squad never below 10", false},
              {"CheatInvincible", "Cheat: Invincible", false},
              {"CheatAmmo", "Cheat: Squad of at least 60", false},
              {"CheatOneHit", "Cheat: One-hit enemies", false},
@@ -423,6 +437,7 @@ void Host::InitXr(JNIEnv* env)
     LOGE("snapshot panel unavailable");
   if (!menu_.Init(session_, local_))
     throw std::runtime_error("QuestPad menu layer failed");
+  InitPassthrough();
   InitScreen(env);
   InitEyes();
   if (!scene_.Init([this](const std::string& path, scene::Image& img) { return LoadImage(env_, path, img); }))
@@ -493,6 +508,60 @@ void Host::InitInputs()
     asi.action = grip_pose_;
     XR(xrCreateActionSpace(session_, &asi, &grip_[i]));
   }
+}
+
+void Host::InitPassthrough()
+{
+  if (!HasExtension(XR_FB_PASSTHROUGH_EXTENSION_NAME))
+  {
+    LOGE("passthrough: extension missing; the tabletop uses the sky");
+    return;
+  }
+  try
+  {
+    auto create = Proc<PFN_xrCreatePassthroughFB>(instance_, "xrCreatePassthroughFB");
+    auto create_layer = Proc<PFN_xrCreatePassthroughLayerFB>(instance_, "xrCreatePassthroughLayerFB");
+    pt_start_ = Proc<PFN_xrPassthroughStartFB>(instance_, "xrPassthroughStartFB");
+    pt_pause_ = Proc<PFN_xrPassthroughPauseFB>(instance_, "xrPassthroughPauseFB");
+    pt_layer_resume_ = Proc<PFN_xrPassthroughLayerResumeFB>(instance_, "xrPassthroughLayerResumeFB");
+    pt_layer_pause_ = Proc<PFN_xrPassthroughLayerPauseFB>(instance_, "xrPassthroughLayerPauseFB");
+    XrPassthroughCreateInfoFB pci{XR_TYPE_PASSTHROUGH_CREATE_INFO_FB};
+    XR(create(session_, &pci, &passthrough_));
+    XrPassthroughLayerCreateInfoFB lci{XR_TYPE_PASSTHROUGH_LAYER_CREATE_INFO_FB};
+    lci.passthrough = passthrough_;
+    lci.purpose = XR_PASSTHROUGH_LAYER_PURPOSE_RECONSTRUCTION_FB;
+    XR(create_layer(session_, &lci, &passthrough_layer_));
+    LOGI("passthrough ready");
+  }
+  catch (const std::exception& e)
+  {
+    LOGE("passthrough unavailable: %s", e.what());
+    passthrough_ = XR_NULL_HANDLE;
+    passthrough_layer_ = XR_NULL_HANDLE;
+  }
+}
+
+// Runs the passthrough feed only while the tabletop wants it (it costs power and GPU time).
+void Host::UpdatePassthrough()
+{
+  const bool want = passthrough_layer_ != XR_NULL_HANDLE && views_.mode() == views::Mode::Tabletop &&
+                    pad_.Setting(kPassthrough);
+  if (want != passthrough_running_)
+  {
+    if (want)
+    {
+      Check(pt_start_(passthrough_), "xrPassthroughStartFB");
+      Check(pt_layer_resume_(passthrough_layer_), "xrPassthroughLayerResumeFB");
+    }
+    else
+    {
+      pt_layer_pause_(passthrough_layer_);
+      pt_pause_(passthrough_);
+    }
+    passthrough_running_ = want;
+    LOGI("passthrough %s", want ? "on" : "off");
+  }
+  passthrough_on_ = passthrough_running_;
 }
 
 void Host::InitScreen(JNIEnv* env)
@@ -705,10 +774,7 @@ void Host::UpdateView(const questpad::Touch& t, XrTime time, double now, float d
 
   hands_ = ReadHands(time, t);
   if (views_.mode() != views::Mode::Flat)
-  {
-    views_.TrackHand(hands_);
     views_.FollowHead(head_yaw_, dt);
-  }
   const bool have_aim = LocatePose(aim_[1], time, right_aim_);
   right_aim_valid_ = views_.mode() == views::Mode::FirstPerson && have_aim;
   // The pointer works wherever the whole game screen is shown (always in flat; between rounds in 3D).
@@ -717,7 +783,7 @@ void Host::UpdateView(const questpad::Touch& t, XrTime time, double now, float d
                  PointAtScreen(right_aim_, views_.Screen(head_.position, frame_.view_w, frame_.view_h), point_u_, point_v_);
 
   float lx = pad_.Axis(kMoveRight, kMoveLeft), ly = pad_.Axis(kMoveUp, kMoveDown);
-  if (views_.mode() != views::Mode::Flat)
+  if (views_.mode() != views::Mode::Flat && views_.mode() != views::Mode::Chase)
     ShapeMove(t, lx, ly);
   const float rx = pad_.Axis(kAimRight, kAimLeft), ry = pad_.Axis(kAimUp, kAimDown);
   views_.StickToGame(lx, ly, head_yaw_, move_x_, move_y_);
@@ -738,7 +804,7 @@ void Host::UpdateView(const questpad::Touch& t, XrTime time, double now, float d
     views_.ReleaseGrab();
     return;
   }
-  if (views_.mode() == views::Mode::Flat)
+  if (FlatScreenShown())
     views_.Grab(hands_, views_.FlatHandles());
   else if (views_.mode() == views::Mode::Tabletop && frame_.valid)
     views_.Grab(hands_, views_.BoardHandles(cam_.x, cam_.y, frame_.view_w, frame_.view_h));
@@ -800,35 +866,14 @@ void Host::Publish(bool focused)
 void Host::RenderEyes(const XrView* views, XrCompositionLayerProjectionView* out)
 {
   const views::Mode mode = views_.mode();
-  scene::DrawParams params;
-  bool draw_scene = false;
-  float focus_x = player_x_, focus_y = player_y_;
-  if (mode == views::Mode::Tabletop && frame_.valid)
-  {
-    params.model = views_.BoardModel(cam_.x, cam_.y, frame_.view_w, frame_.view_h);
-    params.clip[0] = cam_.x;
-    params.clip[1] = cam_.y;
-    params.clip[2] = cam_.x + frame_.view_w;
-    params.clip[3] = cam_.y + frame_.view_h;
-    params.board_base = true;
-    params.wall_scale = 0.3f;  // ~0.16 m walls on the half-metre board: low enough to see the fight over
-    focus_x = cam_.x + frame_.view_w / 2;
-    focus_y = cam_.y + frame_.view_h / 2;
-    draw_scene = true;
-  }
-  else if (mode == views::Mode::FirstPerson)
-  {
-    params.model = views_.FirstPersonModel(player_x_, player_y_);
-    params.fog = 0.018f;  // the corridor is ~125 m long; the hive backdrop glows through
-    params.hide_self = true;
-    draw_scene = true;
-  }
+  views::Setup setup = views::SceneSetup(views_, frame_, cam_.x, cam_.y, player_x_, player_y_, scene_.LaneMidX());
+  scene::DrawParams& params = setup.params;
+  const bool draw_scene = setup.draw;
   const xm::Mat inv = xm::InverseSimilarity(params.model);
   params.eye = xm::Apply(inv, head_.position.x, head_.position.y, head_.position.z);
   scene::Light lights[scene::kMaxLights];
-  params.light_count = draw_scene ? GatherLights(focus_x, focus_y, lights) : 0;
+  params.light_count = draw_scene ? GatherLights(setup.focus_x, setup.focus_y, lights) : 0;
   params.lights = lights;
-  params.time = time_;
   if (draw_scene)
     effects_.Prepare(params.eye);
   // The moon sits up to the map's north-west (where the shadows come from); in the tabletop view, ahead-left.
@@ -841,8 +886,8 @@ void Host::RenderEyes(const XrView* views, XrCompositionLayerProjectionView* out
   const float ml = std::max(1e-6f, std::sqrt(moon.x * moon.x + moon.y * moon.y + moon.z * moon.z));
   moon = {moon.x / ml, moon.y / ml, moon.z / ml};
   std::array<XrVector3f, 4> handles{};
-  const bool show_handles = mode == views::Mode::Flat || (mode == views::Mode::Tabletop && frame_.valid);
-  if (mode == views::Mode::Flat)
+  const bool show_handles = FlatScreenShown() || (mode == views::Mode::Tabletop && frame_.valid);
+  if (FlatScreenShown())
     handles = views_.FlatHandles();
   else if (show_handles)
     handles = views_.BoardHandles(cam_.x, cam_.y, frame_.view_w, frame_.view_h);
@@ -863,12 +908,13 @@ void Host::RenderEyes(const XrView* views, XrCompositionLayerProjectionView* out
       glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, e.images[index].image, 0);
     glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, e.depth);
     glViewport(0, 0, e.width, e.height);
-    glClearColor(0, 0, 0, 1);
+    glClearColor(0, 0, 0, passthrough_on_ ? 0.f : 1.f);  // alpha 0 = your room shows
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     const xm::Mat vp = xm::Mul(xm::Projection(views[i].fov), xm::InversePose(views[i].pose));
+    if (mode != views::Mode::Flat && !passthrough_on_)
+      effects_.DrawSky(vp, views[i].pose.position, moon);
     if (draw_scene)
     {
-      effects_.DrawSky(vp, views[i].pose.position, moon);
       scene_.Draw(vp, frame_, params);
       effects_.Draw(xm::Mul(vp, params.model), params.clip, params.fog);
       if (mode == views::Mode::FirstPerson && right_aim_valid_)
@@ -1063,9 +1109,9 @@ bool Host::Tick()
   pad_.Update(touch, now);
   UpdateView(touch, time, now, dt, focused);
   Publish(focused);
-  time_ += dt;
   Follow(dt);
   UpdateLaunch();
+  UpdatePassthrough();
   if (views_.mode() != views::Mode::Flat)
   {
     const bool table = views_.mode() == views::Mode::Tabletop;
@@ -1075,8 +1121,14 @@ bool Host::Tick()
   std::vector<const XrCompositionLayerBaseHeader*> layers;
   XrCompositionLayerProjection projection{XR_TYPE_COMPOSITION_LAYER_PROJECTION};
   XrCompositionLayerProjectionView eye_views[2];
-  XrCompositionLayerQuad screen{XR_TYPE_COMPOSITION_LAYER_QUAD}, radar{XR_TYPE_COMPOSITION_LAYER_QUAD},
-      hud{XR_TYPE_COMPOSITION_LAYER_QUAD};
+  XrCompositionLayerPassthroughFB room{XR_TYPE_COMPOSITION_LAYER_PASSTHROUGH_FB};
+  if (frame.shouldRender && passthrough_on_)
+  {
+    room.layerHandle = passthrough_layer_;
+    room.flags = XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT;
+    layers.push_back(reinterpret_cast<XrCompositionLayerBaseHeader*>(&room));  // first: under everything
+  }
+  XrCompositionLayerQuad screen{XR_TYPE_COMPOSITION_LAYER_QUAD};
   if (frame.shouldRender)
   {
     XrViewLocateInfo li{XR_TYPE_VIEW_LOCATE_INFO};
@@ -1094,24 +1146,21 @@ bool Host::Tick()
       projection.space = local_;
       projection.viewCount = 2;
       projection.views = eye_views;
+      if (passthrough_on_)  // the eyes' clear alpha 0 shows the room
+        projection.layerFlags =
+            XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT | XR_COMPOSITION_LAYER_UNPREMULTIPLIED_ALPHA_BIT;
       layers.push_back(reinterpret_cast<XrCompositionLayerBaseHeader*>(&projection));
     }
-    // In the 3D views the hand carries the radar and HUD box while a round is on; the whole screen comes back
-    // between rounds. The flat view always shows the whole screen.
-    const bool on_hand = views_.mode() != views::Mode::Flat && frame_.valid && frame_.state == kStatePlay;
-    std::vector<snapshot::ShownQuad> shown;  // the same screen layers, for the snapshot photo
-    auto show = [&](XrCompositionLayerQuad& layer, Crop crop, const views::QuadPlacement& at) {
-      layers.push_back(ScreenQuad(layer, crop, at));
-      shown.push_back({{crop.x, crop.y, crop.w, crop.h}, at.pose, at.width});
-    };
-    if (on_hand)
+    // During a round the 3D views stand alone; the whole game screen comes back between rounds.
+    const bool in_round = views_.mode() != views::Mode::Flat && frame_.valid && frame_.state == kStatePlay;
+    std::vector<snapshot::ShownQuad> shown;  // the same screen layer, for the snapshot photo
+    if (!in_round)
     {
-      const views::HandPanels p = views_.Panels();
-      show(radar, CropFrom(frame_.has_radar, frame_.radar, kRadarCrop), p.radar);
-      show(hud, CropFrom(frame_.has_hud, frame_.hud, kHudCrop), p.hud);
+      const Crop all{0, 0, kScreenPixelsW, kScreenPixelsH};
+      const views::QuadPlacement at = views_.Screen(head_.position, frame_.view_w, frame_.view_h);
+      layers.push_back(ScreenQuad(screen, all, at));
+      shown.push_back({{all.x, all.y, all.w, all.h}, at.pose, at.width});
     }
-    else
-      show(screen, {0, 0, kScreenPixelsW, kScreenPixelsH}, views_.Screen(head_.position, frame_.view_w, frame_.view_h));
     if (snap_pending_ && !snap_eye_.empty())
       OpenSnapshot(shown);
     if (auto* panel = menu_.Frame(pad_, time))

@@ -41,7 +41,7 @@
       return {
         lx: num(j.lx), ly: num(j.ly), rx: num(j.rx), ry: num(j.ry),
         fire: !!j.fire, swap: !!j.swap, item: !!j.item, pause: !!j.pause, menu: !!j.menu, focused: j.focused !== 0,
-        view: j.view === 1 || j.view === 2 ? j.view : 0,
+        view: j.view >= 1 && j.view <= 3 ? j.view : 0,
         point: on(j.px) && on(j.py) ? { u: j.px, v: j.py } : null,
         cheats: { lives: !!c.lives, god: !!c.god, ammo: !!c.ammo, onehit: !!c.onehit, kit: !!c.kit, forge: !!c.forge },
       };
@@ -143,7 +143,7 @@
     steer(dt);
     applyCheats();
     gameFrame(ts);
-    if (window.QuestScene) window.QuestScene.publish(ctl.view);   // the 3D views' picture of this frame
+    if (window.QuestScene) window.QuestScene.publish(ctl.view, blocked());   // the 3D views' picture of this frame
     drawTitleHint();
     drawCursor();
   };

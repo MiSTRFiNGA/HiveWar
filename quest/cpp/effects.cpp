@@ -81,7 +81,7 @@ void main() {
   vec4 p = uVP * vec4(uHead + aPos * 60.0, 1.0);
   gl_Position = vec4(p.xy, p.w * 0.9999, p.w);
 })";
-// Night sky in the title screen's colours: purple overhead, a warm glow on the horizon, stars and a moon.
+// Night sky in the hive's colours: deep violet, a little lighter at the horizon, stars and a moon.
 const char* kSkyFragment = R"(#version 300 es
 precision highp float;
 uniform vec3 uMoon;
@@ -96,7 +96,7 @@ float hash(vec3 p) {
 void main() {
   vec3 d = normalize(vDir);
   float h = d.y;
-  vec3 top = vec3(0.05, 0.03, 0.13), mid = vec3(0.20, 0.08, 0.27), hor = vec3(0.62, 0.24, 0.30);
+  vec3 top = vec3(0.05, 0.04, 0.14), mid = vec3(0.12, 0.08, 0.26), hor = vec3(0.24, 0.17, 0.42);
   vec3 c = h > 0.0 ? mix(mix(hor, mid, smoothstep(0.0, 0.2, h)), top, smoothstep(0.15, 0.8, h))
                    : mix(hor * 0.55, vec3(0.03, 0.02, 0.05), smoothstep(0.0, 0.2, -h));
   vec3 g = d * 170.0;
@@ -650,8 +650,8 @@ void Effects::Prepare(XrVector3f eye)
   // Street lamp halos (the light on the ground comes from the scene shader).
   for (auto [x, y] : m_lamps)
   {
-    Quad(m_glow, x, scene::kLampHeadPx - 1, y, 36, C(0xFFDCA0, 0.6f), 0, 0, 0, 0);
-    Quad(m_glow, x, scene::kLampHeadPx - 1, y, 110, C(0xFFC880, 0.14f), 0, 0, 0, 0);
+    Quad(m_glow, x, scene::kLampHeadPx - 1, y, 36, C(0xE8C8FF, 0.5f), 0, 0, 0, 0);
+    Quad(m_glow, x, scene::kLampHeadPx - 1, y, 110, C(0xC890FF, 0.10f), 0, 0, 0, 0);
   }
   for (auto [x, y] : m_torches)
     Quad(m_glow, x, scene::kTorchPx + 6, y, 46, C(0xFF8A3A, 0.22f), 0, 0, 0, 0);
@@ -690,9 +690,9 @@ void Effects::Draw(const xm::Mat& mvp, const float clip[4], float fog)
     glVertexAttribPointer(2, 4, GL_UNSIGNED_BYTE, GL_TRUE, sizeof(Vertex), (void*)offsetof(Vertex, rgba));
     glUniform1f(m_u_add, add ? 1.f : 0.f);
     if (add)
-      glBlendFunc(GL_ONE, GL_ONE);
+      glBlendFuncSeparate(GL_ONE, GL_ONE, GL_ZERO, GL_ONE);  // alpha stays as it was, for passthrough
     else
-      glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+      glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
     glDrawArrays(GL_TRIANGLES, 0, GLsizei(v.size()));
   };
   pass(m_soft, false);
