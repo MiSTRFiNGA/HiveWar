@@ -1037,6 +1037,72 @@
    "art_approved": true,
    "art_rejected": false,
    "art_reviewed_at": "2026-12-16 01:58 PM"
+  },
+  "new/queen_maw": {
+   "name": "New queen C: the Maw",
+   "category": "Bosses",
+   "current": "",
+   "others": [],
+   "used": false,
+   "concept": "art_review/concepts/queen_maw_idle.png",
+   "fps": 6,
+   "approved": false,
+   "rejected": false,
+   "kept": [
+    {
+     "label": "In level 10",
+     "path": "art_review/concepts/queen_maw_in_level.jpg"
+    },
+    {
+     "label": "Today",
+     "path": "assets/queen_hero.png"
+    }
+   ],
+   "note": "A hulking armoured giant; her chest splits open into a second mouth full of fangs. Our own design. Not in the game yet."
+  },
+  "new/queen_reaper": {
+   "name": "New queen D: the Reaper",
+   "category": "Bosses",
+   "current": "",
+   "others": [],
+   "used": false,
+   "concept": "art_review/concepts/queen_reaper_idle.png",
+   "fps": 6,
+   "approved": false,
+   "rejected": false,
+   "kept": [
+    {
+     "label": "In level 10",
+     "path": "art_review/concepts/queen_reaper_in_level.jpg"
+    },
+    {
+     "label": "Today",
+     "path": "assets/queen_hero.png"
+    }
+   ],
+   "note": "A towering armoured centipede with a horned war-mask face and rows of scythe arms. Our own design. Not in the game yet."
+  },
+  "new/queen_widow": {
+   "name": "New queen E: the Widow",
+   "category": "Bosses",
+   "current": "",
+   "others": [],
+   "used": false,
+   "concept": "art_review/concepts/queen_widow_idle.png",
+   "fps": 6,
+   "approved": false,
+   "rejected": false,
+   "kept": [
+    {
+     "label": "In level 10",
+     "path": "art_review/concepts/queen_widow_in_level.jpg"
+    },
+    {
+     "label": "Today",
+     "path": "assets/queen_hero.png"
+    }
+   ],
+   "note": "A giant spiked spider-beast with a cracked skull, tusks and hooked claws. Our own design. Not in the game yet."
   }
  }
 }

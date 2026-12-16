@@ -186,7 +186,10 @@
       if (sheetLine(out, a.img, f, x, y, ph, false, 0, false, RING.boss)) return;
     }
     const img = B.queen ? IMGS.queen : IMGS.praet, path = artPath(img);
-    if (path && img.width) out.push(`A ${path} ${r1(x)} ${r1(y)} ${r1(ph)} 0 0 0 0`);
+    if (!path || !img.width) return;
+    const frames = stripFrames(img);
+    if (frames > 1 && sheetLine(out, img, Math.floor(B.t * BOSS_FPS) % frames, x, y, ph, false, 0, false, RING.boss)) return;
+    out.push(`A ${path} ${r1(x)} ${r1(y)} ${r1(ph)} 0 0 0 0`);
   }
 
   function gateLines(out) {

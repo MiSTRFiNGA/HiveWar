@@ -1,4 +1,4 @@
-"""Cuts our own queen and Xeno designs out of their plain blue renders into art_review/concepts/ (proposals only).
+"""Cuts our own queen and Xeno designs out of their plain blue or purple renders into art_review/concepts/ (proposals only).
 
 Renders: art_src/original_creatures/<name>.png, plus <name>_step.png for a Xeno's walking pose (local Qwen Image).
 The Xenos are symmetric, so the other step is the same picture mirrored: standing, step, standing, other step.
@@ -16,11 +16,12 @@ from scipy import ndimage
 ROOT = Path(__file__).resolve().parent.parent
 SOURCE = ROOT / "art_src" / "original_creatures"
 OUT = ROOT / "art_review" / "concepts"
-QUEENS: tuple[str, ...] = ()   # names of the renders to animate
+QUEENS = ("queen_maw", "queen_reaper", "queen_widow")
 XENOS = ("xeno_mantis", "xeno_beetle")
 QUEEN_CELL, QUEEN_FRAMES = 512, 8
 BREATH = 0.018           # how far she rises and falls, as a part of her height
 SWAY = 0.016             # how far the ends of her limbs move, as a part of her height
+RIM_LIGHT = np.array([38, 120, 118])
 PULSE = 0.35             # how much her cold light brightens and dims
 CELL, MARGIN = 256, 6
 BACKGROUND = 70          # colour distance to the backdrop that still counts as backdrop
@@ -45,6 +46,35 @@ def cut(path: Path) -> Image.Image:
     colour = np.where(rim[..., None], (rgb - backdrop * (1 - mixed)) / mixed, rgb)
     out = np.dstack([np.clip(colour, 0, 255), alpha * 255]).astype(np.uint8)
     return Image.fromarray(out, "RGBA")
+
+
+def cut_purple(path: Path) -> Image.Image:
+    """A dark figure on a magenta or purple backdrop. Near-black armour is too close to the backdrop in brightness, so
+    this goes by colour: the backdrop has red and blue without green, the figure never does."""
+    rgb = np.asarray(Image.open(path).convert("RGB")).astype(float)
+    purple = np.minimum(rgb[..., 0], rgb[..., 2]) - rgb[..., 1]
+    edge = np.concatenate([purple[0], purple[-1], purple[:, 0], purple[:, -1]])
+    alpha = np.clip(1.15 - 1.3 * purple / np.median(edge), 0, 1)
+    parts, count = ndimage.label(alpha > 0.1)
+    sizes = ndimage.sum(alpha > 0.1, parts, range(1, count + 1))
+    alpha = np.where(np.isin(parts, 1 + np.flatnonzero(sizes >= SPECK)), alpha, 0)
+    spill = np.clip(purple, 0, None)[..., None] * np.array([1, 0, 1])   # what the backdrop added to the edges
+    out = np.dstack([np.clip(rgb - spill, 0, 255), alpha * 255]).astype(np.uint8)
+    return Image.fromarray(out, "RGBA")
+
+
+def cold_light(figure: Image.Image) -> Image.Image:
+    """Black armour in a black hive: opens the middle tones and runs a thin teal light along her outline, stronger
+    towards the top, so her shape reads at game size."""
+    rgba = np.asarray(figure).astype(float)
+    alpha = rgba[..., 3] / 255
+    depth = ndimage.distance_transform_edt(alpha > 0.5)
+    rim = np.exp(-((depth - 2.5) / 3.5) ** 2) * (alpha > 0.5)
+    high = np.linspace(1, 0.35, rgba.shape[0])[:, None]
+    grain = 0.45 + np.clip(rgba[..., :3].max(2) / 70, 0, 1) * 0.55      # follows the painting, so it isn't a drawn line
+    open_tones = 255 * (rgba[..., :3] / 255) ** 0.74
+    lit = open_tones + (rim * high * grain)[..., None] * RIM_LIGHT
+    return Image.fromarray(np.dstack([np.clip(lit, 0, 255), rgba[..., 3]]).astype(np.uint8), "RGBA")
 
 
 def shrink(figure: Image.Image, scale: float) -> Image.Image:
@@ -103,7 +133,7 @@ def idle(queen: Image.Image) -> Image.Image:
 
 def main() -> None:
     for name in QUEENS:
-        queen = cut(SOURCE / f"{name}.png")
+        queen = cold_light(cut_purple(SOURCE / f"{name}.png"))
         queen = queen.crop(queen.getchannel("A").getbbox())
         idle(queen).save(OUT / f"{name}_idle.png")
     for name in XENOS:

@@ -2589,6 +2589,8 @@ function animSheet(kind, face, pi){          // pi = the enemy's slot: picks bet
   const d = a[face] || a.s;
   return (d && d.img && d.img.ok) ? d : (a.s || null);
 }
+const BOSS_FPS = 6;                            // a moving boss picture: square frames side by side
+function stripFrames(img){ return img.height && img.width % img.height === 0 ? img.width / img.height : 1; }
 function sheetUnion(img){
   if (img._union) return img._union;
   const cs = img.height || 1;
@@ -3406,9 +3408,10 @@ function drawBoss() {
   const bossImg = queenAtk || (B.queen ? IMGS.queen : IMGS.praet);  // Alien Queen (final)
   if (bossImg && bossImg.ok) {
     const breathe = 1 + 0.03 * Math.sin(B.t * 2);
-    const ph = (B.queen ? 420 : 300) * ENT(B.queen ? 'boss.alienQueen' : 'boss.praetorian').scale * breathe, pw = ph * (bossImg.width / bossImg.height);   // scale-ref sizes
+    const ph = (B.queen ? 420 : 300) * ENT(B.queen ? 'boss.alienQueen' : 'boss.praetorian').scale * breathe;   // scale-ref sizes
+    const frames = stripFrames(bossImg), fw = bossImg.width / frames, pw = ph * (fw / bossImg.height);
     cx.save(); cx.shadowColor = glow; cx.shadowBlur = 30;
-    cx.drawImage(bossImg, B.x - pw / 2, B.y - ph / 2, pw, ph); cx.restore();
+    cx.drawImage(bossImg, Math.floor(B.t * BOSS_FPS) % frames * fw, 0, fw, bossImg.height, B.x - pw / 2, B.y - ph / 2, pw, ph); cx.restore();
     drawBossHud(B, B.y - ph / 2); return;
   }
   cx.fillStyle = glow;

@@ -59,6 +59,8 @@ def test_tools(page: Page) -> dict[str, bool]:
       out['nothing outside a level, upgrades kept'] = G.state === 'shop' && G.meta.dmg === 3 && G.credits === 777;
       G.state = 'play'; G.weapon = 9; G.perks = { Magnet: 2 }; HiveTest.give(1 << 4, 1 << 4); startRun('campaign'); HiveTest.give(0, 0);
       out['no leftovers in the next run'] = G.weapon === 0 && !G.perks.Magnet;
+      const still = IMGS.queen, strip = document.createElement('canvas'); strip.width = 400; strip.height = 100;
+      out['a moving boss picture is four frames, a still is one'] = stripFrames(strip) === 4 && stripFrames(still) === 1;
       HiveTest.open(true);
       const press = t => [...document.querySelectorAll('#spawnTool button')].find(b => b.textContent === t).click();
       FORGE_DBG.invincible = FORGE_DBG.pause = false; press('Can’t die'); press('Freeze'); const on = FORGE_DBG.invincible && FORGE_DBG.pause; startRun('campaign');
