@@ -66,6 +66,14 @@ wheel zooms, step/speed, background). Layout = `tools/art_review.html`, viewer =
 copy it to other games), frame rates come from `index.html` via `tools/art_views.py`. The characters are drawings, so
 turning shows the drawn sides and then turns the flat picture; a true all-round view needs a 3D model.
 
+### Our own queen and Xeno (2026-12-16, waiting for approval)
+
+The queen and Xenoid in the game look like the film creatures. Two original sets wait on the asset page: A bee queen +
+mantis Xeno, B moth queen + beetle Xeno. Renders in `art_src/original_creatures`, cut by `tools/cut_creatures.py`.
+The re-cuts from Eric's own sheets are his personal copies: they stay in `art_review/concepts`, never in a build.
+Same resemblance still in the game: biomorph_a/b, swarm/biomorph_walk, xeno_walk, winged, burrower, subterra_scan,
+env/L10_bg; milder in the ribbed walls and floors of levels 1, 2, 4, 7, 8, 10 and Wall_Hive01/Tile_Hive01.
+
 ### Test tools: give items, spawn anything
 
 `test_tools.js`. Computer/phone: **F4** or the **+** button above FORGE's. Headset: cheats menu -> **Open the SPAWN TOOL**,

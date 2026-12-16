@@ -651,10 +651,13 @@
    "art_rejected": true,
    "art_reject_reason": "this is a frame from her, but she is the aliewn queen from the series, there are several models for her in the art, this one is jsut not a good main one",
    "art_reviewed_at": "2026-12-16 11:28 AM",
-   "concept": "art_review/concepts/queen_hero.png",
-   "approved": false,
-   "rejected": false,
-   "note": "The full front view from your queen sheet, instead of only the egg sac. Not in the game yet."
+   "note": "Yours to keep: looks like the film creature, so it stays out of the game you sell. See the new designs.",
+   "kept": [
+    {
+     "label": "Personal copy",
+     "path": "art_review/concepts/queen_hero.png"
+    }
+   ]
   },
   "assets/soldier_fire": {
    "name": "Soldier Fire",
@@ -924,10 +927,13 @@
    "art_rejected": true,
    "art_reject_reason": "you cannot see his feet",
    "art_reviewed_at": "2026-12-16 11:28 AM",
-   "concept": "art_review/concepts/xeno_walk.png",
-   "approved": false,
-   "rejected": false,
-   "note": "Re-cut from your Xenoid sheet. The sheet itself cut the standing foot in poses 1 and 3, so those use the feet from poses 2 and 4."
+   "note": "Yours to keep: looks like the film creature, so it stays out of the game you sell. See the new designs.",
+   "kept": [
+    {
+     "label": "Personal copy",
+     "path": "art_review/concepts/xeno_walk.png"
+    }
+   ]
   },
   "assets/xenoptera_fly": {
    "name": "Xenoptera Fly",
@@ -938,6 +944,74 @@
    "art_approved": true,
    "art_rejected": false,
    "art_reviewed_at": "2026-12-16 11:27 AM"
+  },
+  "new/queen_bee": {
+   "name": "New queen A: bee",
+   "category": "Bosses",
+   "current": "",
+   "others": [],
+   "used": false,
+   "concept": "art_review/concepts/queen_bee.png",
+   "approved": false,
+   "rejected": false,
+   "kept": [
+    {
+     "label": "Today",
+     "path": "assets/queen_hero.png"
+    }
+   ],
+   "note": "Our own design, matches Xeno A. Approve the one you want; not in the game yet."
+  },
+  "new/queen_moth": {
+   "name": "New queen B: moth",
+   "category": "Bosses",
+   "current": "",
+   "others": [],
+   "used": false,
+   "concept": "art_review/concepts/queen_moth.png",
+   "approved": false,
+   "rejected": false,
+   "kept": [
+    {
+     "label": "Today",
+     "path": "assets/queen_hero.png"
+    }
+   ],
+   "note": "Our own design, matches Xeno B. Approve the one you want; not in the game yet."
+  },
+  "new/xeno_beetle": {
+   "name": "New Xeno B: beetle",
+   "category": "Enemies",
+   "current": "",
+   "others": [],
+   "used": false,
+   "concept": "art_review/concepts/xeno_beetle_walk.png",
+   "approved": false,
+   "rejected": false,
+   "kept": [
+    {
+     "label": "Today",
+     "path": "assets/swarm/biomorph_walk_s.png"
+    }
+   ],
+   "note": "Our own design, walks towards you. Matches queen B. Not in the game yet."
+  },
+  "new/xeno_mantis": {
+   "name": "New Xeno A: mantis",
+   "category": "Enemies",
+   "current": "",
+   "others": [],
+   "used": false,
+   "concept": "art_review/concepts/xeno_mantis_walk.png",
+   "approved": false,
+   "rejected": false,
+   "kept": [
+    {
+     "label": "Today",
+     "path": "assets/swarm/biomorph_walk_s.png"
+    }
+   ],
+   "note": "Our own design, walks towards you. Matches queen A. Not in the game yet."
   }
  }
 }
