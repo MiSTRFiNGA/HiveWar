@@ -96,7 +96,7 @@ is cleared when a boss lands. Test: `python regen_extract.py && node qa/_horde_t
 tiled as a white grid. `tools/trim_env_art.py` crops them (crop only; running it twice is safe). Run it, with a new
 entry, when a sheet cut is replaced.
 
-Status 2026-12-16: all views checked in the desktop preview, horde test passes levels 1-8, bridge and FORGE cheat pass `qa/quest_bridge_test.py`. On the headset only the chase view of an earlier build was seen (`qa/evidence/quest_2026-12-16_headset_chase.jpg`): it ran at 63-72 fps, so the hidden flat picture is now skipped in 3D views; the new frame rate, tabletop passthrough, first person and the cheat menu still need a headset check (the room was too dark to track).
+Status 2026-12-16: checked on the headset, unworn, level 1 (`qa/evidence/quest_2026-12-16_headset_all_views.jpg`): chase, tabletop, first person and flat all draw correctly at 70-72 fps in play; tabletop passthrough shows the room and its cheat-menu switch swaps in the sky; holding both sticks opens the cheat menu and the FORGE row opens and closes the editor. Horde test passes levels 1-8, bridge test `qa/quest_bridge_test.py` passes. Not checked on the headset: levels 2-10, boss fights in the 3D views, long sessions, comfort while worn. Level 9 may be too hard (the test bot died after 18 s); level 10 was not reached.
 
 ## 2. Roster (0.3.5)
 
