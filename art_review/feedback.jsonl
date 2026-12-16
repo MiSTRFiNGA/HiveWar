@@ -49,3 +49,41 @@
 {"at": "2026-12-14 12:20 PM", "key": "assets/icons/icon-512-maskable", "name": "Icon 512 Maskable", "target": "art", "decision": "approve", "reason": "", "file": "assets/icons/icon-512-maskable.png"}
 {"at": "2026-12-14 12:20 PM", "key": "assets/parallax_city", "name": "Parallax City", "target": "art", "decision": "approve", "reason": "", "file": "assets/parallax_city.png"}
 {"at": "2026-12-14 12:20 PM", "key": "assets/tile_highway", "name": "Tile Highway", "target": "art", "decision": "approve", "reason": "", "file": "assets/tile_highway.png"}
+{"at": "2026-12-16 11:26 AM", "key": "assets/soldier_fire", "name": "Soldier Fire", "target": "art", "decision": "reject", "reason": "missing the legs from the knees down", "file": "assets/soldier_fire.png"}
+{"at": "2026-12-16 11:26 AM", "key": "assets/swarm/armored_dead_walk", "name": "Armored Dead Walk", "target": "art", "decision": "approve", "reason": "", "file": "assets/swarm/armored_dead_walk_s.png"}
+{"at": "2026-12-16 11:26 AM", "key": "assets/swarm/biomorph_walk", "name": "Biomorph Walk", "target": "art", "decision": "approve", "reason": "", "file": "assets/swarm/biomorph_walk_s.png"}
+{"at": "2026-12-16 11:26 AM", "key": "assets/swarm/brute_walk", "name": "Brute Walk", "target": "art", "decision": "approve", "reason": "", "file": "assets/swarm/brute_walk_s.png"}
+{"at": "2026-12-16 11:26 AM", "key": "assets/swarm/crawler_walk", "name": "Crawler Walk", "target": "art", "decision": "approve", "reason": "", "file": "assets/swarm/crawler_walk_s.png"}
+{"at": "2026-12-16 11:27 AM", "key": "assets/swarm/cyber_mutant_walk", "name": "Cyber Mutant Walk", "target": "art", "decision": "approve", "reason": "", "file": "assets/swarm/cyber_mutant_walk_s.png"}
+{"at": "2026-12-16 11:27 AM", "key": "assets/eldritch_ooze", "name": "Eldritch Ooze", "target": "art", "decision": "approve", "reason": "", "file": "assets/eldritch_ooze.png"}
+{"at": "2026-12-16 11:27 AM", "key": "assets/swarm/mutant_enforcer_walk", "name": "Mutant Enforcer Walk", "target": "art", "decision": "approve", "reason": "", "file": "assets/swarm/mutant_enforcer_walk_s.png"}
+{"at": "2026-12-16 11:27 AM", "key": "assets/swarm/psychoid_walk", "name": "Psychoid Walk", "target": "art", "decision": "approve", "reason": "", "file": "assets/swarm/psychoid_walk_s.png"}
+{"at": "2026-12-16 11:27 AM", "key": "assets/swarm/rotter_walk", "name": "Rotter Walk", "target": "art", "decision": "approve", "reason": "", "file": "assets/swarm/rotter_walk_s.png"}
+{"at": "2026-12-16 11:27 AM", "key": "assets/swarm/runner_walk", "name": "Runner Walk", "target": "art", "decision": "approve", "reason": "", "file": "assets/swarm/runner_walk_s.png"}
+{"at": "2026-12-16 11:27 AM", "key": "assets/swarm/shambler_walk", "name": "Shambler Walk", "target": "art", "decision": "approve", "reason": "", "file": "assets/swarm/shambler_walk_s.png"}
+{"at": "2026-12-16 11:27 AM", "key": "assets/swarm/slime_walk", "name": "Slime Walk", "target": "art", "decision": "approve", "reason": "", "file": "assets/swarm/slime_walk_s.png"}
+{"at": "2026-12-16 11:27 AM", "key": "assets/subterra_scan", "name": "Subterra Scan", "target": "art", "decision": "approve", "reason": "", "file": "assets/subterra_scan.png"}
+{"at": "2026-12-16 11:27 AM", "key": "assets/xenoptera_fly", "name": "Xenoptera Fly", "target": "art", "decision": "approve", "reason": "", "file": "assets/xenoptera_fly.png"}
+{"at": "2026-12-16 11:27 AM", "key": "assets/swarm/necro_node_walk", "name": "Necro Node Walk", "target": "art", "decision": "approve", "reason": "", "file": "assets/swarm/necro_node_walk_s.png"}
+{"at": "2026-12-16 11:27 AM", "key": "assets/swarm/node_spawn_walk", "name": "Node Spawn Walk", "target": "art", "decision": "approve", "reason": "", "file": "assets/swarm/node_spawn_walk_s.png"}
+{"at": "2026-12-16 11:27 AM", "key": "assets/praet_attack", "name": "Praet Attack", "target": "art", "decision": "approve", "reason": "", "file": "assets/praet_attack.png"}
+{"at": "2026-12-16 11:27 AM", "key": "assets/praet_death", "name": "Praet Death", "target": "art", "decision": "approve", "reason": "", "file": "assets/praet_death.png"}
+{"at": "2026-12-16 11:27 AM", "key": "assets/praet_idle", "name": "Praet Idle", "target": "art", "decision": "approve", "reason": "", "file": "assets/praet_idle.png"}
+{"at": "2026-12-16 11:27 AM", "key": "assets/praetorian", "name": "Praetorian", "target": "art", "decision": "approve", "reason": "", "file": "assets/praetorian.png"}
+{"at": "2026-12-16 11:28 AM", "key": "assets/queen_hero", "name": "Queen Hero", "target": "art", "decision": "reject", "reason": "this is a frame from her, but she is the aliewn queen from the series, there are several models for her in the art, this one is jsut not a good main one", "file": "assets/queen_hero.png"}
+{"at": "2026-12-16 11:28 AM", "key": "assets/swarm/zombie_colossus_walk", "name": "Zombie Colossus Walk", "target": "art", "decision": "reject", "reason": "his head seems broken or incomplete", "file": "assets/swarm/zombie_colossus_walk_s.png"}
+{"at": "2026-12-16 11:28 AM", "key": "assets/perk_icons", "name": "Perk Icons", "target": "art", "decision": "approve", "reason": "", "file": "assets/perk_icons.png"}
+{"at": "2026-12-16 11:28 AM", "key": "assets/weapon_icons", "name": "Weapon Icons", "target": "art", "decision": "approve", "reason": "", "file": "assets/weapon_icons.png"}
+{"at": "2026-12-16 11:28 AM", "key": "assets/cyber_idle", "name": "Cyber Idle", "target": "art", "decision": "approve", "reason": "", "file": "assets/cyber_idle.png"}
+{"at": "2026-12-16 11:28 AM", "key": "assets/hive_armored_dead_walk", "name": "Hive Armored Dead Walk", "target": "art", "decision": "approve", "reason": "", "file": "assets/hive_armored_dead_walk.png"}
+{"at": "2026-12-16 11:28 AM", "key": "assets/hive_brute_walk", "name": "Hive Brute Walk", "target": "art", "decision": "approve", "reason": "", "file": "assets/hive_brute_walk.png"}
+{"at": "2026-12-16 11:28 AM", "key": "assets/hive_crawler_walk", "name": "Hive Crawler Walk", "target": "art", "decision": "approve", "reason": "", "file": "assets/hive_crawler_walk.png"}
+{"at": "2026-12-16 11:28 AM", "key": "assets/hive_mutant_enforcer_walk", "name": "Hive Mutant Enforcer Walk", "target": "art", "decision": "approve", "reason": "", "file": "assets/hive_mutant_enforcer_walk.png"}
+{"at": "2026-12-16 11:28 AM", "key": "assets/hive_necro_node_walk", "name": "Hive Necro Node Walk", "target": "art", "decision": "approve", "reason": "", "file": "assets/hive_necro_node_walk.png"}
+{"at": "2026-12-16 11:28 AM", "key": "assets/hive_player_walk", "name": "Hive Player Walk", "target": "art", "decision": "approve", "reason": "", "file": "assets/hive_player_walk.png"}
+{"at": "2026-12-16 11:28 AM", "key": "assets/hive_runner_walk", "name": "Hive Runner Walk", "target": "art", "decision": "approve", "reason": "", "file": "assets/hive_runner_walk.png"}
+{"at": "2026-12-16 11:28 AM", "key": "assets/hive_shambler_walk", "name": "Hive Shambler Walk", "target": "art", "decision": "approve", "reason": "", "file": "assets/hive_shambler_walk.png"}
+{"at": "2026-12-16 11:28 AM", "key": "assets/hive_zombie_colossus_walk", "name": "Hive Zombie Colossus Walk", "target": "art", "decision": "approve", "reason": "", "file": "assets/hive_zombie_colossus_walk.png"}
+{"at": "2026-12-16 11:28 AM", "key": "assets/praetorian_hero", "name": "Praetorian Hero", "target": "art", "decision": "approve", "reason": "", "file": "assets/praetorian_hero.png"}
+{"at": "2026-12-16 11:28 AM", "key": "assets/psychoid_swim", "name": "Psychoid Swim", "target": "art", "decision": "approve", "reason": "", "file": "assets/psychoid_swim.png"}
+{"at": "2026-12-16 11:28 AM", "key": "assets/xeno_walk", "name": "Xeno Walk", "target": "art", "decision": "reject", "reason": "you cannot see his feet", "file": "assets/xeno_walk.png"}
