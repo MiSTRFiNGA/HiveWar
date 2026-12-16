@@ -120,6 +120,17 @@
     return true;
   }
 
+  // Lit for a moment when a shot lands. Under steady fire it repeats at most twice a second: a headset picture must
+  // never strobe (photosensitivity guidance draws the line at 3 flashes a second).
+  const HIT_SECONDS = 0.08, HIT_EVERY = 0.5;
+  const hits = new WeakMap();                                  // enemy slot -> its health last frame, when it last lit up
+  function justHit(e) {
+    const was = hits.get(e), fresh = !was || e.hp > was.hp || G.t < was.at;   // a new enemy in a reused slot, or a new run
+    const at = fresh ? -HIT_EVERY : e.hp < was.hp && G.t - was.at >= HIT_EVERY ? G.t : was.at;
+    hits.set(e, { hp: e.hp, at });
+    return at >= 0 && G.t - at < HIT_SECONDS;
+  }
+
   function enemyLines(out) {
     enemies.each(e => {
       if (e.mode === 1) return;                                // burrowed / telegraph ring only
@@ -129,7 +140,7 @@
       const a = animSheet(e.kind, animFace(e));
       if (a && a.img && a.img.ok) {
         const frames = Math.max(1, a.frames || 4), f = Math.floor(e.t * (a.fps || 8)) % frames;
-        if (sheetLine(out, a.img, f, x, y, size, false, e.t * 6, e.hp < e.maxhp && e.t % 0.2 < 0.05, ring)) return;
+        if (sheetLine(out, a.img, f, x, y, size, false, e.t * 6, justHit(e), ring)) return;
       }
       const pic = enemyImg(e.kind, e._pi), path = artPath(pic);
       if (path) { out.push(`A ${path} ${r1(x)} ${r1(y)} ${r1(size * 0.87)} 0 0 ${(e.t * 6).toFixed(2)} 0 0 1 0 1 ${ring}`); return; }

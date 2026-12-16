@@ -37,7 +37,7 @@ struct Standee
   bool left = false;          // faces -x (the art faces +x)
   bool self = false;          // the first-person viewer's own sprite
   float step = 0;             // walk-cycle phase (radians): bob, squash and sway as in the flat game
-  bool flash = false;         // just hit: drawn white
+  bool flash = false;         // just hit: drawn lighter
   float u0 = 0, u1 = 1;       // the visible part of the picture (one frame of a sheet, trimmed): texture u
   float v0 = 0, v1 = 1;       // ... and texture v; h is the height of that part
   uint32_t ring = 0;          // 0xAABBGGRR glow ring on the floor under it (0 = none)
@@ -160,7 +160,7 @@ public:
   {
     float x, y, z, u, v;
     uint8_t r, g, b, a;
-    uint8_t emit = 0, flash = 0, lift = 0, soft = 0;  // glow, hit-white, opened dark tones, blended (no cut-out)
+    uint8_t emit = 0, flash = 0, lift = 0, soft = 0;  // glow, hit flash, opened dark tones, blended (no cut-out)
   };
 
 private:

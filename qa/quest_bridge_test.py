@@ -13,7 +13,7 @@ from playwright.sync_api import Page, sync_playwright
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 FAKE_APP = """window.__pad = { focused: 1, view: 3, cheats: {} }; window.__scenes = 0;
-window.QuestNative = { pad: () => JSON.stringify(window.__pad), world() {}, scene() { window.__scenes++; } };"""
+window.QuestNative = { pad: () => JSON.stringify(window.__pad), world() {}, scene(text) { window.__scenes++; window.__frame = text; } };"""
 START = """() => { window.__draws = 0; const paint = cx.drawImage.bind(cx);
   cx.drawImage = (...a) => { window.__draws++; return paint(...a); };
   G.level = 3; levelStart(); G.state = 'play'; FORGE_DBG.invincible = true; }"""
@@ -66,6 +66,22 @@ def test_tools(page: Page) -> dict[str, bool]:
     } | {f"spawn tool: {name}": bool(ok) for name, ok in drops.items()}
 
 
+def hit_flash(page: Page) -> dict[str, bool]:
+    """A wounded enemy lights up only when a shot lands, and never strobes (no more than 3 flashes a second)."""
+    seen = page.evaluate("""() => { const d = HiveTest.drop, clock = G.t; FORGE_DBG.pause = true; const out = {};
+      const watch = loss => { d.clear(); d.enemy(1, 1); let e; enemies.each(x => { e = x; }); e.maxhp = e.hp = 1e6; e.y = 600;
+        const on = [];
+        for (let i = 0; i < 180; i++) { G.t += 1 / 60; if (i === 5 || (loss && i > 5)) e.hp -= 1; QuestScene.publish(3, false);
+          const line = __frame.split('\\n').find(l => l.startsWith('A ') && !l.includes('soldier') && l.split(' ').length === 14);
+          on.push(line ? +line.split(' ')[8] : -1); }
+        return { drawn: !on.includes(-1), lit: on.filter(x => x === 1).length, starts: on.filter((x, i) => x === 1 && on[i - 1] !== 1).length }; };
+      out.one = watch(false); out.steady = watch(true); d.clear(); G.t = clock; FORGE_DBG.pause = false; return out; }""")
+    return {
+        "one hit flashes once": seen["one"]["drawn"] and seen["one"]["starts"] == 1 and seen["one"]["lit"] <= 8,
+        "steady fire never strobes": seen["steady"]["drawn"] and 2 <= seen["steady"]["starts"] <= 9 and seen["steady"]["lit"] < 45,
+    }
+
+
 def run(page: Page, shot: str | None) -> dict[str, bool]:
     chase, flat = step(page, "{ view: 3 }"), step(page, "{ view: 0 }")
     table, forge = step(page, "{ view: 1 }"), step(page, "{ cheats: { forge: 1 } }")
@@ -93,7 +109,9 @@ def run(page: Page, shot: str | None) -> dict[str, bool]:
         "FORGE cheat off closes it and 3D returns": not closed["open"] and closed["draws"] == 0,
         "SPAWN TOOL row opens it on the flat screen": spawn["shown"] and spawn["draws"] > 0,
         "the pointer shows over the tool and its tap drops enemies": seen and tapped >= 5,
-    } | test_tools(page)
+    } | test_tools(page) | hit_flash(page) | {
+        "no rating prompt without a store address": page.evaluate("() => { G.meta.ratingAsked = G.meta.ratingDeclined = false; maybeQueueRating(); return !G.ratingPending; }"),
+    }
 
 
 def main() -> int:

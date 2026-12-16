@@ -64,7 +64,7 @@ void main() {
   vDepth = gl_Position.w;
 })";
 // Lighting: a bright, slightly cool ambient plus point lights (the lane's neon lamps, fire, muzzle flashes).
-// vFx: x glow, y hit-white, z lift (opens up the dark tones of a picture), w blended (soft shadows: no cut-out, alpha kept).
+// vFx: x glow, y hit flash, z lift (opens up the dark tones of a picture), w blended (soft shadows: no cut-out, alpha kept).
 const char* kFragment = R"(#version 300 es
 precision highp float;
 uniform sampler2D uTex;
@@ -92,7 +92,7 @@ void main() {
     light += uLightColors[i] * k * k * 1.1;
   }
   vec3 col = vFx.x > 0.99 ? c.rgb : c.rgb * light + c.rgb * vFx.x * 1.6;  // full glow shows the plain colour
-  col = mix(col, vec3(1.0), vFx.y * 0.85);
+  col = col * (1.0 + vFx.y * 0.9) + vFx.y * 0.02;  // a hit brightens the picture's own colours; solid white was harsh up close
   float f = vFx.x > 0.99 ? 0.0 : 1.0 - exp(-max(vDepth, 0.0) * uFog.w);  // full glow (backdrop, neon) ignores fog
   outColor = vec4(mix(col, pow(uFog.rgb, vec3(2.2)), f), vFx.w > 0.5 ? c.a : 1.0);
 })";

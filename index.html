@@ -956,6 +956,7 @@ async function attemptRevive(){if(G.reviveUsed)return;let ok=false;try{ok=!!(win
 const RATING_PORTAL_URL = '';   // set to the CrazyGames/Poki listing URL once live there; '' = no-op stub (never hardcode a fake URL)
 const RATING_SHOP_Y = 240, RATING_WIN_Y = 460, RATING_BANNER_H = 50;   // shop's dead-zone gap (240-290, above the first shop row) and win's empty mid-screen gap
 function maybeQueueRating() {
+  if (!RATING_PORTAL_URL && !window.NativeReview) return;   // nowhere to rate yet: a tap would do nothing
   if (G.meta.ratingAsked || G.meta.ratingDeclined || G.ratingPending) return;
   G.ratingPending = true;
 }
