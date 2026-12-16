@@ -757,7 +757,20 @@
    "used": true,
    "art_approved": true,
    "art_rejected": false,
-   "art_reviewed_at": "2026-12-16 11:27 AM"
+   "art_reviewed_at": "2026-12-16 11:27 AM",
+   "concept": "art_review/concepts/cyber_mutant_walk_s.png",
+   "concept_others": [
+    "art_review/concepts/cyber_mutant_walk_se.png",
+    "art_review/concepts/cyber_mutant_walk_e.png",
+    "art_review/concepts/cyber_mutant_walk_ne.png",
+    "art_review/concepts/cyber_mutant_walk_n.png",
+    "art_review/concepts/cyber_mutant_walk_nw.png",
+    "art_review/concepts/cyber_mutant_walk_w.png",
+    "art_review/concepts/cyber_mutant_walk_sw.png"
+   ],
+   "approved": false,
+   "rejected": false,
+   "note": "Redrawn for HiVE SWARM to match, walks towards you. You approved today's one; it stays unless you approve this. Not in the game yet."
   },
   "assets/swarm/mutant_enforcer_walk": {
    "name": "Mutant Enforcer Walk",
@@ -770,7 +783,20 @@
    "used": true,
    "art_approved": true,
    "art_rejected": false,
-   "art_reviewed_at": "2026-12-16 11:27 AM"
+   "art_reviewed_at": "2026-12-16 11:27 AM",
+   "concept": "art_review/concepts/mutant_enforcer_walk_s.png",
+   "concept_others": [
+    "art_review/concepts/mutant_enforcer_walk_se.png",
+    "art_review/concepts/mutant_enforcer_walk_e.png",
+    "art_review/concepts/mutant_enforcer_walk_ne.png",
+    "art_review/concepts/mutant_enforcer_walk_n.png",
+    "art_review/concepts/mutant_enforcer_walk_nw.png",
+    "art_review/concepts/mutant_enforcer_walk_w.png",
+    "art_review/concepts/mutant_enforcer_walk_sw.png"
+   ],
+   "approved": false,
+   "rejected": false,
+   "note": "Redrawn for HiVE SWARM: hands and legs are complete (today's have pieces missing). Today's one stays unless you approve this. Not in the game yet."
   },
   "assets/swarm/necro_node_walk": {
    "name": "Necro Node Walk",
@@ -875,7 +901,20 @@
    "art_approved": false,
    "art_rejected": true,
    "art_reject_reason": "his head seems broken or incomplete",
-   "art_reviewed_at": "2026-12-16 11:28 AM"
+   "art_reviewed_at": "2026-12-16 11:28 AM",
+   "concept": "art_review/concepts/zombie_colossus_walk_s.png",
+   "concept_others": [
+    "art_review/concepts/zombie_colossus_walk_se.png",
+    "art_review/concepts/zombie_colossus_walk_e.png",
+    "art_review/concepts/zombie_colossus_walk_ne.png",
+    "art_review/concepts/zombie_colossus_walk_n.png",
+    "art_review/concepts/zombie_colossus_walk_nw.png",
+    "art_review/concepts/zombie_colossus_walk_w.png",
+    "art_review/concepts/zombie_colossus_walk_sw.png"
+   ],
+   "approved": false,
+   "rejected": false,
+   "note": "Redrawn for HiVE SWARM: his skull is complete. Turns all the way round. Not in the game yet."
   },
   "assets/tank_front": {
    "name": "Tank Front",
