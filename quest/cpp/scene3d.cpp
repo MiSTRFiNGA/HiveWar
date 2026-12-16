@@ -32,7 +32,7 @@ constexpr float kFullShotPx = 700;        // first person: shots this far off ar
 constexpr float kWallZoom = 2.2f;          // how much more of the panel a lowered wall shows than its height alone
 constexpr uint32_t kNeonLeft = 0xFFCC33FF, kNeonRight = 0xFFFFEE22;  // the flat game's #f3c and #2ef (0xAABBGGRR)
 // The level picture stands at the hive end: one large copy in the middle, dimmer ones behind it to the sides. Each
-// fades out on every edge, so they melt together (never mirrored: that showed as a kaleidoscope seam).
+// fades out at the top and sides, so they melt together (never mirrored: that showed as a kaleidoscope seam).
 struct Skyline { float at, width, light; };  // centre and width in lane widths, brightness; farthest first
 constexpr Skyline kSkyline[] = {{-7.4f, 4.2f, 0.45f}, {7.4f, 4.2f, 0.45f}, {-5.2f, 3.6f, 0.6f}, {5.2f, 3.6f, 0.6f},
                                 {-2.6f, 3.8f, 0.8f},  {2.6f, 3.8f, 0.8f},  {0.f, 3.4f, 1.f}};
@@ -457,7 +457,7 @@ void Scene3D::BuildWorld()
       const float w = lane * s.width, h = w * t.height / std::max(1, t.width);
       const float left = LaneMidX() + s.at * lane - w / 2, depth = y - 6.f * (int(std::size(kSkyline)) - 1 - layer++);
       auto at = [&](int i, int j) {
-        const bool edge = i == 0 || i == 3 || j == 0 || j == 3;
+        const bool edge = i == 0 || i == 3 || j == 3;  // solid at the ground, or the sky shows through below it
         Vertex out = V(left + us[i] * w, vs[j] * h, depth, us[i], std::max(0.004f, 1 - vs[j]),
                        Shade(edge ? 0x00FFFFFFu : 0xFFFFFFFFu, s.light));
         out.emit = 255;
