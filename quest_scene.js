@@ -218,6 +218,7 @@
       if (n++ >= MAX_BULLETS || laneY(b.y) < FAR_Y) return;
       const y = laneY(b.y), size = Math.max(16, b.r * 3.2), c = b.grenade ? 'ffb040' : col;
       const x = laneX(b.x, b.y) + muzzleShift * Math.max(0, 1 - (squadY - y) / MUZZLE_BLEND);
+      if (x < 8 || x > LANE_W - 8) return;                      // past the wall
       out.push(`D ${c} ${r1(x)} ${r1(y)} 30 ${r1(size)}`);
       for (let t = 1; t <= TRAIL; t++)                          // a short tail, so fire reads as a stream
         if (y + t * 17 < squadY) out.push(`D ${c} ${r1(x)} ${r1(y + t * 17)} 30 ${r1(size * (1 - t * 0.24))}`);
@@ -250,11 +251,15 @@
     if (gun) out.push(`T ffffff ${MID} ${FAR_Y + 6} 262 60 ${gun}`);
   }
 
-  function frameLines(held) {
+  // Whether a 3D view has the stage. The flat screen comes back for menus, the player's own pause and FORGE; not
+  // while the Quest menu or a snapshot holds the game.
+  function inPlay(held) {
     const forge = document.getElementById('forge');
-    // The flat screen comes back for menus, the player's own pause and FORGE; not while the Quest menu or a
-    // snapshot holds the game.
-    const play = (G.state === 'play' || G.state === 'boss') && (!G.paused || held) && !(forge && forge.classList.contains('open'));
+    return (G.state === 'play' || G.state === 'boss') && (!G.paused || held) && !(forge && forge.classList.contains('open'));
+  }
+
+  function frameLines(held) {
+    const play = inPlay(held);
     const scroll = (G.scrollT || 0) * CFG.scrollSpd * LANE_PER_SCREEN / tileLen;   // the floor rides with the gates
     const out = [`V ${BOARD.x} ${BOARD.y} ${BOARD.w} ${BOARD.h} ${play ? 1 : 0}`, `F ${scroll.toFixed(4)}`];
     const py = playerY();
@@ -272,6 +277,7 @@
   }
 
   window.QuestScene = {
+    inPlay,
     publish(view, held) {
       try {
         sendWorld();

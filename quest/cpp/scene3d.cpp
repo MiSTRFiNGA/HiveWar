@@ -30,7 +30,7 @@ constexpr float kNeonWidthPx = 7;
 constexpr float kFullShotPx = 700;        // first person: shots this far off are drawn full size
 constexpr float kWallZoom = 2.2f;          // how much more of the panel a lowered wall shows than its height alone
 constexpr uint32_t kNeonLeft = 0xFFCC33FF, kNeonRight = 0xFFFFEE22;  // the flat game's #f3c and #2ef (0xAABBGGRR)
-constexpr float kBackdropWidthLanes = 2.2f; // one backdrop picture at the hive end, in lane widths; mirrored copies flank it
+constexpr float kBackdropWidthLanes = 2.2f; // one backdrop picture at the hive end, in lane widths
 const char* kShotNames[5] = {"hose", "soda", "disc", "blower", "citation"};
 const char* kKillNames[5] = {"goo", "acid", "psy", "cyber", "boss"};
 
@@ -441,15 +441,20 @@ void Scene3D::BuildWorld()
     const Texture& t = m_textures[tex];
     const float w = (c.x1 - c.x0) * kBackdropWidthLanes, h = w * t.height / std::max(1, t.width);
     const float mid = LaneMidX(), y = FarY() - 4;
-    const float hw = w * 1.5f;
-    const float below = h * 0.9f;  // carries on (mirrored) under the lane's end and fades out, so no edge shows beneath it
-    const uint32_t dark = 0xFF000000;
-    Vertex q[8] = {V(mid - hw, 0, y, -1, 1), V(mid + hw, 0, y, 2, 1), V(mid + hw, h, y, 2, 0.004f), V(mid - hw, h, y, -1, 0.004f),
-                   V(mid - hw, -below, y, -1, 1.9f, dark), V(mid + hw, -below, y, 2, 1.9f, dark), V(mid + hw, 0, y, 2, 1), V(mid - hw, 0, y, -1, 1)};
-    for (Vertex& v : q)
-      v.emit = 255;
-    Quad(b, tex, q[0], q[1], q[2], q[3]);
-    Quad(b, tex, q[4], q[5], q[6], q[7]);
+    // Mirrored copies carry on around you, and every outer edge fades into the sky, so it never reads as a board.
+    const float below = h * 0.9f;
+    const float xs[4] = {-3.2f, -1.6f, 1.6f, 3.2f};                 // from the middle, in pictures
+    const float ys[4] = {-below, 0, h * 0.72f, h};
+    auto at = [&](int i, int j) {
+      const bool edge = i == 0 || i == 3 || j == 0 || j == 3;
+      Vertex out = V(mid + xs[i] * w, ys[j], y, xs[i] + 0.5f, std::max(0.004f, 1 - ys[j] / h), edge ? 0x00FFFFFFu : 0xFFFFFFFFu);
+      out.emit = 255;
+      out.soft = 255;
+      return out;
+    };
+    for (int i = 0; i < 3; ++i)
+      for (int j = 0; j < 3; ++j)
+        Quad(soft, tex, at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1));
   }
   Upload(m_static_vbo, b, m_static);
   Upload(m_static_soft_vbo, soft, m_static_soft);
@@ -945,7 +950,9 @@ void Scene3D::Draw(const xm::Mat& view_proj, const DrawParams& p)
   glDepthMask(GL_FALSE);
   glEnable(GL_POLYGON_OFFSET_FILL);
   glPolygonOffset(-1.f, -4.f);
+  glUniform4f(m_u_clip, p.clip[0], p.clip[1], p.clip[2], p.clip[3]);  // the backdrop is not part of the tabletop board
   DrawBatches(m_static_soft_vbo, m_static_soft);
+  glUniform4f(m_u_clip, -1e9f, -1e9f, 1e9f, 1e9f);
   DrawPass(kSoft);
   glDisable(GL_DEPTH_TEST);  // bars and numbers stay crisp over the glows, never hidden behind the crowd
   DrawPass(kBars);

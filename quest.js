@@ -130,6 +130,12 @@
 
   // `frame` is the game's global loop; it re-schedules itself by name, so this wraps every later frame.
   const gameFrame = frame;
+  // While a 3D view has the stage nobody sees the flat picture, and painting it costs the headset more than the game
+  // itself, so it is skipped (in the app only; the desktop test page keeps it).
+  const flatDraw = draw, flatToast = drawCodexToast;
+  const flatHidden = () => NATIVE && ctl.view >= 1 && ctl.view <= 3 && window.QuestScene && window.QuestScene.inPlay(blocked());
+  draw = function questDraw() { if (flatHidden()) deathFx.length = 0; else flatDraw(); };
+  drawCodexToast = function questToast() { if (!flatHidden()) flatToast(); };
   frame = function questFrame(ts) {
     const dt = Math.min(0.05, (ts - lastTs) / 1000 || 0.016); lastTs = ts;
     prev = ctl;
