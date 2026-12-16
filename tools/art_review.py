@@ -1,4 +1,4 @@
-"""HiVE WAR art review page: http://127.0.0.1:3465  (stdlib only; same idea as the Zelda II page)
+"""HiVE WAR art review page: http://127.0.0.1:3466  (stdlib only; same idea as the Zelda II page)
 
 One row per game asset: CURRENT (the art the game uses now, or what the Quest draws in its place) | CONCEPT
 (the proposed new look) | 3D (a model preview / GLB for the Quest) | notes. Eric clicks Approve or Disapprove
@@ -26,6 +26,8 @@ import time
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+
+import marks  # Playtest marks, same module as the Cul-de-Sac page
 
 PORT = 3466  # claimed in D:/Drive/AI/_shared/port_registry.json
 ROOT = Path(__file__).resolve().parent.parent
@@ -256,6 +258,7 @@ model-viewer{width:128px;height:128px;background:#bdbdbd}
 </style></head><body>
 <div id="lb" role="dialog" aria-label="Full-size picture"><img alt=""><div class="cap"></div></div>
 <header><span id="fresh" role="status">Waiting for data</span><h1>HiVE WAR assets</h1><nav id="nav"></nav></header>
+<section id="playtest-marks" aria-label="Playtest marks" style="padding:0 28px"></section>
 <div id="warn"></div><div class="sum" id="sum"></div>
 <div class="bar" id="bar"></div><div id="todo"></div><div id="rows"></div>
 <div style="height:40px"></div>
@@ -319,7 +322,9 @@ function draw(){if(!D)return;
 async function tick(){try{const res=await fetch('/api/data',{signal:AbortSignal.timeout(3500)});if(!res.ok)throw Error(res.status);D=await res.json();serverAt=D.timestamp;failed=false;
  const k=JSON.stringify([D.rows,D.errors]);if(k!==tick.k){tick.k=k;draw()}else if(held&&!(document.activeElement instanceof HTMLTextAreaElement)){held=false;draw()}}catch(e){failed=true}}
 tick();setInterval(tick,4000);
-</script></body></html>"""
+</script>
+<script src="/marks.js"></script>
+<script>PlaytestMarks.mount(document.getElementById('playtest-marks'))</script></body></html>"""
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -336,7 +341,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         route = urllib.parse.urlparse(self.path).path
-        if route != "/api/review":
+        if route not in ("/api/review", "/api/mark"):
             return self.send(404, b"not found", "text/plain")
         try:
             n = int(self.headers.get("Content-Length") or 0)
@@ -345,7 +350,9 @@ class Handler(BaseHTTPRequestHandler):
             body = json.loads(self.rfile.read(n))
             if not isinstance(body, dict):
                 return self.send(400, b'{"ok":false,"message":"bad request"}', "application/json")
-            if not isinstance(body.get("key"), str):
+            if route == "/api/mark":  # Confirm / Correct on a marked headset shot
+                ok, msg = marks.BOARD.answer(body.get("id"), body.get("answer"), body.get("text", ""))
+            elif not isinstance(body.get("key"), str):
                 return self.send(400, b'{"ok":false,"message":"bad request"}', "application/json")
             else:
                 ok, msg = apply_review(body["key"], body.get("decision"), body.get("reason", ""), body.get("target") or "concept")
@@ -360,6 +367,16 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200, PAGE.encode(), "text/html; charset=utf-8")
             if u.path == "/api/data":
                 return self.send(200, json.dumps(build_payload()).encode(), "application/json")
+            if u.path == "/marks.js":
+                return self.send(200, (ROOT / "tools" / "marks.js").read_bytes(), "text/javascript; charset=utf-8")
+            if u.path == "/api/marks":
+                return self.send(200, json.dumps(marks.BOARD.shots()).encode(), "application/json")
+            if u.path == "/api/marks/img":
+                q = urllib.parse.parse_qs(u.query)
+                p = marks.BOARD.image(q.get("id", [""])[0], q.get("kind", [""])[0])
+                if p is None:
+                    return self.send(404, b"not found", "text/plain")
+                return self.send(200, p.read_bytes(), "image/png")
             if u.path == "/f":
                 p = safe_file(urllib.parse.parse_qs(u.query).get("p", [""])[0])
                 if p is None:

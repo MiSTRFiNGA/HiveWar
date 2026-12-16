@@ -6,35 +6,50 @@
    "category": "Enemies",
    "current": "assets/biomorph_a.png",
    "others": [],
-   "used": true
+   "used": true,
+   "art_approved": true,
+   "art_rejected": false,
+   "art_reviewed_at": "2026-12-14 12:18 PM"
   },
   "assets/biomorph_b": {
    "name": "Biomorph B",
    "category": "Enemies",
    "current": "assets/biomorph_b.png",
    "others": [],
-   "used": true
+   "used": true,
+   "art_approved": true,
+   "art_rejected": false,
+   "art_reviewed_at": "2026-12-14 12:18 PM"
   },
   "assets/burrower": {
    "name": "Burrower",
    "category": "Enemies",
    "current": "assets/burrower.png",
    "others": [],
-   "used": true
+   "used": true,
+   "art_approved": true,
+   "art_rejected": false,
+   "art_reviewed_at": "2026-12-14 12:18 PM"
   },
   "assets/cyber_a": {
    "name": "Cyber A",
    "category": "Enemies",
    "current": "assets/cyber_a.png",
    "others": [],
-   "used": true
+   "used": true,
+   "art_approved": true,
+   "art_rejected": false,
+   "art_reviewed_at": "2026-12-14 12:18 PM"
   },
   "assets/cyber_b": {
    "name": "Cyber B",
    "category": "Enemies",
    "current": "assets/cyber_b.png",
    "others": [],
-   "used": true
+   "used": true,
+   "art_approved": true,
+   "art_rejected": false,
+   "art_reviewed_at": "2026-12-14 12:18 PM"
   },
   "assets/cyber_idle": {
    "name": "Cyber Idle",
@@ -48,7 +63,10 @@
    "category": "Enemies",
    "current": "assets/eldritch.png",
    "others": [],
-   "used": true
+   "used": true,
+   "art_approved": true,
+   "art_rejected": false,
+   "art_reviewed_at": "2026-12-14 12:18 PM"
   },
   "assets/eldritch_ooze": {
    "name": "Eldritch Ooze",
@@ -62,238 +80,340 @@
    "category": "Levels",
    "current": "assets/env/L10_bg.png",
    "others": [],
-   "used": true
+   "used": true,
+   "art_approved": true,
+   "art_rejected": false,
+   "art_reviewed_at": "2026-12-14 12:19 PM"
   },
   "assets/env/L10_path": {
    "name": "L10 Path",
    "category": "Levels",
    "current": "assets/env/L10_path.png",
    "others": [],
-   "used": true
+   "used": true,
+   "art_approved": true,
+   "art_rejected": false,
+   "art_reviewed_at": "2026-12-14 12:19 PM"
   },
   "assets/env/L10_side": {
    "name": "L10 Side",
    "category": "Levels",
    "current": "assets/env/L10_side.png",
    "others": [],
-   "used": true
+   "used": true,
+   "art_approved": true,
+   "art_rejected": false,
+   "art_reviewed_at": "2026-12-14 12:19 PM"
   },
   "assets/env/L1_bg": {
    "name": "L1 Bg",
    "category": "Levels",
    "current": "assets/env/L1_bg.png",
    "others": [],
-   "used": true
+   "used": true,
+   "art_approved": true,
+   "art_rejected": false,
+   "art_reviewed_at": "2026-12-14 12:19 PM"
   },
   "assets/env/L1_path": {
    "name": "L1 Path",
    "category": "Levels",
    "current": "assets/env/L1_path.png",
    "others": [],
-   "used": true
+   "used": true,
+   "art_approved": true,
+   "art_rejected": false,
+   "art_reviewed_at": "2026-12-14 12:19 PM"
   },
   "assets/env/L1_side": {
    "name": "L1 Side",
    "category": "Levels",
    "current": "assets/env/L1_side.png",
    "others": [],
-   "used": true
+   "used": true,
+   "art_approved": true,
+   "art_rejected": false,
+   "art_reviewed_at": "2026-12-14 12:19 PM"
   },
   "assets/env/L2_bg": {
    "name": "L2 Bg",
    "category": "Levels",
    "current": "assets/env/L2_bg.png",
    "others": [],
-   "used": true
+   "used": true,
+   "art_approved": true,
+   "art_rejected": false,
+   "art_reviewed_at": "2026-12-14 12:19 PM"
   },
   "assets/env/L2_path": {
    "name": "L2 Path",
    "category": "Levels",
    "current": "assets/env/L2_path.png",
    "others": [],
-   "used": true
+   "used": true,
+   "art_approved": true,
+   "art_rejected": false,
+   "art_reviewed_at": "2026-12-14 12:19 PM"
   },
   "assets/env/L2_side": {
    "name": "L2 Side",
    "category": "Levels",
    "current": "assets/env/L2_side.png",
    "others": [],
-   "used": true
+   "used": true,
+   "art_approved": true,
+   "art_rejected": false,
+   "art_reviewed_at": "2026-12-14 12:19 PM"
   },
   "assets/env/L3_bg": {
    "name": "L3 Bg",
    "category": "Levels",
    "current": "assets/env/L3_bg.png",
    "others": [],
-   "used": true
+   "used": true,
+   "art_approved": true,
+   "art_rejected": false,
+   "art_reviewed_at": "2026-12-14 12:19 PM"
   },
   "assets/env/L3_path": {
    "name": "L3 Path",
    "category": "Levels",
    "current": "assets/env/L3_path.png",
    "others": [],
-   "used": true
+   "used": true,
+   "art_approved": true,
+   "art_rejected": false,
+   "art_reviewed_at": "2026-12-14 12:19 PM"
   },
   "assets/env/L3_side": {
    "name": "L3 Side",
    "category": "Levels",
    "current": "assets/env/L3_side.png",
    "others": [],
-   "used": true
+   "used": true,
+   "art_approved": true,
+   "art_rejected": false,
+   "art_reviewed_at": "2026-12-14 12:19 PM"
   },
   "assets/env/L4_bg": {
    "name": "L4 Bg",
    "category": "Levels",
    "current": "assets/env/L4_bg.png",
    "others": [],
-   "used": true
+   "used": true,
+   "art_approved": true,
+   "art_rejected": false,
+   "art_reviewed_at": "2026-12-14 12:19 PM"
   },
   "assets/env/L4_path": {
    "name": "L4 Path",
    "category": "Levels",
    "current": "assets/env/L4_path.png",
    "others": [],
-   "used": true
+   "used": true,
+   "art_approved": true,
+   "art_rejected": false,
+   "art_reviewed_at": "2026-12-14 12:19 PM"
   },
   "assets/env/L4_side": {
    "name": "L4 Side",
    "category": "Levels",
    "current": "assets/env/L4_side.png",
    "others": [],
-   "used": true
+   "used": true,
+   "art_approved": true,
+   "art_rejected": false,
+   "art_reviewed_at": "2026-12-14 12:19 PM"
   },
   "assets/env/L5_bg": {
    "name": "L5 Bg",
    "category": "Levels",
    "current": "assets/env/L5_bg.png",
    "others": [],
-   "used": true
+   "used": true,
+   "art_approved": true,
+   "art_rejected": false,
+   "art_reviewed_at": "2026-12-14 12:19 PM"
   },
   "assets/env/L5_path": {
    "name": "L5 Path",
    "category": "Levels",
    "current": "assets/env/L5_path.png",
    "others": [],
-   "used": true
+   "used": true,
+   "art_approved": true,
+   "art_rejected": false,
+   "art_reviewed_at": "2026-12-14 12:19 PM"
   },
   "assets/env/L5_side": {
    "name": "L5 Side",
    "category": "Levels",
    "current": "assets/env/L5_side.png",
    "others": [],
-   "used": true
+   "used": true,
+   "art_approved": true,
+   "art_rejected": false,
+   "art_reviewed_at": "2026-12-14 12:19 PM"
   },
   "assets/env/L6_bg": {
    "name": "L6 Bg",
    "category": "Levels",
    "current": "assets/env/L6_bg.png",
    "others": [],
-   "used": true
+   "used": true,
+   "art_approved": true,
+   "art_rejected": false,
+   "art_reviewed_at": "2026-12-14 12:19 PM"
   },
   "assets/env/L6_path": {
    "name": "L6 Path",
    "category": "Levels",
    "current": "assets/env/L6_path.png",
    "others": [],
-   "used": true
+   "used": true,
+   "art_approved": true,
+   "art_rejected": false,
+   "art_reviewed_at": "2026-12-14 12:19 PM"
   },
   "assets/env/L6_side": {
    "name": "L6 Side",
    "category": "Levels",
    "current": "assets/env/L6_side.png",
    "others": [],
-   "used": true
+   "used": true,
+   "art_approved": true,
+   "art_rejected": false,
+   "art_reviewed_at": "2026-12-14 12:19 PM"
   },
   "assets/env/L7_bg": {
    "name": "L7 Bg",
    "category": "Levels",
    "current": "assets/env/L7_bg.png",
    "others": [],
-   "used": true
+   "used": true,
+   "art_approved": true,
+   "art_rejected": false,
+   "art_reviewed_at": "2026-12-14 12:19 PM"
   },
   "assets/env/L7_path": {
    "name": "L7 Path",
    "category": "Levels",
    "current": "assets/env/L7_path.png",
    "others": [],
-   "used": true
+   "used": true,
+   "art_approved": true,
+   "art_rejected": false,
+   "art_reviewed_at": "2026-12-14 12:19 PM"
   },
   "assets/env/L7_side": {
    "name": "L7 Side",
    "category": "Levels",
    "current": "assets/env/L7_side.png",
    "others": [],
-   "used": true
+   "used": true,
+   "art_approved": true,
+   "art_rejected": false,
+   "art_reviewed_at": "2026-12-14 12:19 PM"
   },
   "assets/env/L8_bg": {
    "name": "L8 Bg",
    "category": "Levels",
    "current": "assets/env/L8_bg.png",
    "others": [],
-   "used": true
+   "used": true,
+   "art_approved": true,
+   "art_rejected": false,
+   "art_reviewed_at": "2026-12-14 12:19 PM"
   },
   "assets/env/L8_path": {
    "name": "L8 Path",
    "category": "Levels",
    "current": "assets/env/L8_path.png",
    "others": [],
-   "used": true
+   "used": true,
+   "art_approved": true,
+   "art_rejected": false,
+   "art_reviewed_at": "2026-12-14 12:19 PM"
   },
   "assets/env/L8_side": {
    "name": "L8 Side",
    "category": "Levels",
    "current": "assets/env/L8_side.png",
    "others": [],
-   "used": true
+   "used": true,
+   "art_approved": true,
+   "art_rejected": false,
+   "art_reviewed_at": "2026-12-14 12:19 PM"
   },
   "assets/env/L9_bg": {
    "name": "L9 Bg",
    "category": "Levels",
    "current": "assets/env/L9_bg.png",
    "others": [],
-   "used": true
+   "used": true,
+   "art_approved": true,
+   "art_rejected": false,
+   "art_reviewed_at": "2026-12-14 12:19 PM"
   },
   "assets/env/L9_path": {
    "name": "L9 Path",
    "category": "Levels",
    "current": "assets/env/L9_path.png",
    "others": [],
-   "used": true
+   "used": true,
+   "art_approved": true,
+   "art_rejected": false,
+   "art_reviewed_at": "2026-12-14 12:19 PM"
   },
   "assets/env/L9_side": {
    "name": "L9 Side",
    "category": "Levels",
    "current": "assets/env/L9_side.png",
    "others": [],
-   "used": true
+   "used": true,
+   "art_approved": true,
+   "art_rejected": false,
+   "art_reviewed_at": "2026-12-14 12:19 PM"
   },
   "assets/env/shared/Tile_Hive01": {
    "name": "Tile Hive01",
    "category": "Levels",
    "current": "assets/env/shared/Tile_Hive01.png",
    "others": [],
-   "used": true
+   "used": true,
+   "art_approved": true,
+   "art_rejected": false,
+   "art_reviewed_at": "2026-12-14 12:19 PM"
   },
   "assets/env/shared/Tile_cyber01": {
    "name": "Tile Cyber01",
    "category": "Levels",
    "current": "assets/env/shared/Tile_cyber01.png",
    "others": [],
-   "used": true
+   "used": true,
+   "art_approved": true,
+   "art_rejected": false,
+   "art_reviewed_at": "2026-12-14 12:19 PM"
   },
   "assets/env/shared/Wall_City01": {
    "name": "Wall City01",
    "category": "Levels",
    "current": "assets/env/shared/Wall_City01.png",
    "others": [],
-   "used": true
+   "used": true,
+   "art_approved": true,
+   "art_rejected": false,
+   "art_reviewed_at": "2026-12-14 12:19 PM"
   },
   "assets/env/shared/Wall_Hive01": {
    "name": "Wall Hive01",
    "category": "Levels",
    "current": "assets/env/shared/Wall_Hive01.png",
    "others": [],
-   "used": true
+   "used": true,
+   "art_approved": true,
+   "art_rejected": false,
+   "art_reviewed_at": "2026-12-14 12:19 PM"
   },
   "assets/hive_armored_dead_walk": {
    "name": "Hive Armored Dead Walk",
@@ -363,35 +483,50 @@
    "category": "Title and icons",
    "current": "assets/icons/apple-touch-icon.png",
    "others": [],
-   "used": true
+   "used": true,
+   "art_approved": true,
+   "art_rejected": false,
+   "art_reviewed_at": "2026-12-14 12:20 PM"
   },
   "assets/icons/icon-192": {
    "name": "Icon 192",
    "category": "Unused (shipped, not referenced)",
    "current": "assets/icons/icon-192.png",
    "others": [],
-   "used": false
+   "used": false,
+   "art_approved": true,
+   "art_rejected": false,
+   "art_reviewed_at": "2026-12-14 12:20 PM"
   },
   "assets/icons/icon-512": {
    "name": "Icon 512",
    "category": "Unused (shipped, not referenced)",
    "current": "assets/icons/icon-512.png",
    "others": [],
-   "used": false
+   "used": false,
+   "art_approved": true,
+   "art_rejected": false,
+   "art_reviewed_at": "2026-12-14 12:20 PM"
   },
   "assets/icons/icon-512-maskable": {
    "name": "Icon 512 Maskable",
    "category": "Unused (shipped, not referenced)",
    "current": "assets/icons/icon-512-maskable.png",
    "others": [],
-   "used": false
+   "used": false,
+   "art_approved": true,
+   "art_rejected": false,
+   "art_reviewed_at": "2026-12-14 12:20 PM"
   },
   "assets/parallax_city": {
    "name": "Parallax City",
    "category": "Unused (shipped, not referenced)",
    "current": "assets/parallax_city.png",
    "others": [],
-   "used": false
+   "used": false,
+   "art_approved": true,
+   "art_rejected": false,
+   "art_reviewed_at": "2026-12-14 12:20 PM"
   },
   "assets/perk_icons": {
    "name": "Perk Icons",
@@ -440,7 +575,10 @@
    "category": "Enemies",
    "current": "assets/psychoid.png",
    "others": [],
-   "used": true
+   "used": true,
+   "art_approved": true,
+   "art_rejected": false,
+   "art_reviewed_at": "2026-12-14 12:18 PM"
   },
   "assets/psychoid_swim": {
    "name": "Psychoid Swim",
@@ -468,7 +606,10 @@
    "category": "Player and squad",
    "current": "assets/soldier_front.png",
    "others": [],
-   "used": true
+   "used": true,
+   "art_approved": true,
+   "art_rejected": false,
+   "art_reviewed_at": "2026-12-14 12:18 PM"
   },
   "assets/subterra_scan": {
    "name": "Subterra Scan",
@@ -622,14 +763,20 @@
    "category": "Player and squad",
    "current": "assets/tank_front.png",
    "others": [],
-   "used": true
+   "used": true,
+   "art_approved": true,
+   "art_rejected": false,
+   "art_reviewed_at": "2026-12-14 12:18 PM"
   },
   "assets/tile_highway": {
    "name": "Tile Highway",
    "category": "Unused (shipped, not referenced)",
    "current": "assets/tile_highway.png",
    "others": [],
-   "used": false
+   "used": false,
+   "art_approved": true,
+   "art_rejected": false,
+   "art_reviewed_at": "2026-12-14 12:20 PM"
   },
   "assets/weapon_icons": {
    "name": "Weapon Icons",
@@ -643,7 +790,10 @@
    "category": "Enemies",
    "current": "assets/winged.png",
    "others": [],
-   "used": true
+   "used": true,
+   "art_approved": true,
+   "art_rejected": false,
+   "art_reviewed_at": "2026-12-14 12:19 PM"
   },
   "assets/xeno_walk": {
    "name": "Xeno Walk",
