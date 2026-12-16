@@ -3,23 +3,25 @@
  "entries": {
   "assets/biomorph_a": {
    "name": "Biomorph A",
-   "category": "Enemies",
-   "current": "assets/biomorph_a.png",
+   "category": "Unused (shipped, not referenced)",
+   "current": "art_src/previous/biomorph_a.png",
    "others": [],
-   "used": true,
+   "used": false,
    "art_approved": true,
    "art_rejected": false,
-   "art_reviewed_at": "2026-12-14 12:18 PM"
+   "art_reviewed_at": "2026-12-14 12:18 PM",
+   "note": "Out of the game; kept for your own use."
   },
   "assets/biomorph_b": {
    "name": "Biomorph B",
-   "category": "Enemies",
-   "current": "assets/biomorph_b.png",
+   "category": "Unused (shipped, not referenced)",
+   "current": "art_src/previous/biomorph_b.png",
    "others": [],
-   "used": true,
+   "used": false,
    "art_approved": true,
    "art_rejected": false,
-   "art_reviewed_at": "2026-12-14 12:18 PM"
+   "art_reviewed_at": "2026-12-14 12:18 PM",
+   "note": "Out of the game; kept for your own use."
   },
   "assets/burrower": {
    "name": "Burrower",
@@ -665,15 +667,16 @@
    "current": "assets/soldier_fire.png",
    "others": [],
    "used": true,
-   "art_approved": false,
-   "art_rejected": true,
-   "art_reject_reason": "missing the legs from the knees down",
-   "art_reviewed_at": "2026-12-16 11:26 AM",
-   "concept": "art_review/concepts/soldier_fire.png",
-   "approved": true,
-   "rejected": false,
-   "note": "Re-cut from your original soldier sheet: knees, boots and rifle are back. Not in the game yet.",
-   "reviewed_at": "2026-12-16 01:58 PM"
+   "art_approved": true,
+   "art_rejected": false,
+   "art_reviewed_at": "2026-12-16 01:58 PM",
+   "note": "In the game now.",
+   "kept": [
+    {
+     "label": "Before",
+     "path": "art_src/previous/soldier_fire.png"
+    }
+   ]
   },
   "assets/soldier_front": {
    "name": "Soldier Front",
@@ -710,16 +713,17 @@
   },
   "assets/swarm/biomorph_walk": {
    "name": "Biomorph Walk",
-   "category": "Enemies",
-   "current": "assets/swarm/biomorph_walk_s.png",
+   "category": "Unused (shipped, not referenced)",
+   "current": "art_src/previous/swarm/biomorph_walk_s.png",
    "others": [
-    "assets/swarm/biomorph_walk_se.png",
-    "assets/swarm/biomorph_walk_sw.png"
+    "art_src/previous/swarm/biomorph_walk_se.png",
+    "art_src/previous/swarm/biomorph_walk_sw.png"
    ],
-   "used": true,
+   "used": false,
    "art_approved": true,
    "art_rejected": false,
-   "art_reviewed_at": "2026-12-16 11:26 AM"
+   "art_reviewed_at": "2026-12-16 11:26 AM",
+   "note": "Out of the game; kept for your own use."
   },
   "assets/swarm/brute_walk": {
    "name": "Brute Walk",
@@ -758,21 +762,14 @@
    "used": true,
    "art_approved": true,
    "art_rejected": false,
-   "art_reviewed_at": "2026-12-16 11:27 AM",
-   "concept": "art_review/concepts/cyber_mutant_walk_s.png",
-   "concept_others": [
-    "art_review/concepts/cyber_mutant_walk_se.png",
-    "art_review/concepts/cyber_mutant_walk_e.png",
-    "art_review/concepts/cyber_mutant_walk_ne.png",
-    "art_review/concepts/cyber_mutant_walk_n.png",
-    "art_review/concepts/cyber_mutant_walk_nw.png",
-    "art_review/concepts/cyber_mutant_walk_w.png",
-    "art_review/concepts/cyber_mutant_walk_sw.png"
-   ],
-   "approved": true,
-   "rejected": false,
-   "note": "Redrawn for HiVE SWARM to match, walks towards you. You approved today's one; it stays unless you approve this. Not in the game yet.",
-   "reviewed_at": "2026-12-16 01:58 PM"
+   "art_reviewed_at": "2026-12-16 01:58 PM",
+   "note": "In the game now.",
+   "kept": [
+    {
+     "label": "Before",
+     "path": "art_src/previous/swarm/cyber_mutant_walk_s.png"
+    }
+   ]
   },
   "assets/swarm/mutant_enforcer_walk": {
    "name": "Mutant Enforcer Walk",
@@ -785,21 +782,14 @@
    "used": true,
    "art_approved": true,
    "art_rejected": false,
-   "art_reviewed_at": "2026-12-16 11:27 AM",
-   "concept": "art_review/concepts/mutant_enforcer_walk_s.png",
-   "concept_others": [
-    "art_review/concepts/mutant_enforcer_walk_se.png",
-    "art_review/concepts/mutant_enforcer_walk_e.png",
-    "art_review/concepts/mutant_enforcer_walk_ne.png",
-    "art_review/concepts/mutant_enforcer_walk_n.png",
-    "art_review/concepts/mutant_enforcer_walk_nw.png",
-    "art_review/concepts/mutant_enforcer_walk_w.png",
-    "art_review/concepts/mutant_enforcer_walk_sw.png"
-   ],
-   "approved": true,
-   "rejected": false,
-   "note": "Redrawn for HiVE SWARM: hands and legs are complete (today's have pieces missing). Today's one stays unless you approve this. Not in the game yet.",
-   "reviewed_at": "2026-12-16 01:58 PM"
+   "art_reviewed_at": "2026-12-16 01:58 PM",
+   "note": "In the game now.",
+   "kept": [
+    {
+     "label": "Before",
+     "path": "art_src/previous/swarm/mutant_enforcer_walk_s.png"
+    }
+   ]
   },
   "assets/swarm/necro_node_walk": {
    "name": "Necro Node Walk",
@@ -901,24 +891,16 @@
     "assets/swarm/zombie_colossus_walk_sw.png"
    ],
    "used": true,
-   "art_approved": false,
-   "art_rejected": true,
-   "art_reject_reason": "his head seems broken or incomplete",
-   "art_reviewed_at": "2026-12-16 11:28 AM",
-   "concept": "art_review/concepts/zombie_colossus_walk_s.png",
-   "concept_others": [
-    "art_review/concepts/zombie_colossus_walk_se.png",
-    "art_review/concepts/zombie_colossus_walk_e.png",
-    "art_review/concepts/zombie_colossus_walk_ne.png",
-    "art_review/concepts/zombie_colossus_walk_n.png",
-    "art_review/concepts/zombie_colossus_walk_nw.png",
-    "art_review/concepts/zombie_colossus_walk_w.png",
-    "art_review/concepts/zombie_colossus_walk_sw.png"
-   ],
-   "approved": true,
-   "rejected": false,
-   "note": "Redrawn for HiVE SWARM: his skull is complete. Turns all the way round. Not in the game yet.",
-   "reviewed_at": "2026-12-16 01:59 PM"
+   "art_approved": true,
+   "art_rejected": false,
+   "art_reviewed_at": "2026-12-16 01:59 PM",
+   "note": "In the game now.",
+   "kept": [
+    {
+     "label": "Before",
+     "path": "art_src/previous/swarm/zombie_colossus_walk_s.png"
+    }
+   ]
   },
   "assets/tank_front": {
    "name": "Tank Front",
@@ -1029,38 +1011,36 @@
   "new/xeno_beetle": {
    "name": "New Xeno B: beetle",
    "category": "Enemies",
-   "current": "",
+   "current": "assets/swarm/xeno_beetle_walk_s.png",
    "others": [],
-   "used": false,
-   "concept": "art_review/concepts/xeno_beetle_walk_s.png",
-   "approved": true,
-   "rejected": false,
+   "used": true,
    "kept": [
     {
      "label": "Today",
-     "path": "assets/swarm/biomorph_walk_s.png"
+     "path": "art_src/previous/swarm/biomorph_walk_s.png"
     }
    ],
-   "note": "Our own design, walks towards you. Matches queen B. Not in the game yet.",
-   "reviewed_at": "2026-12-16 01:58 PM"
+   "note": "In the game now.",
+   "art_approved": true,
+   "art_rejected": false,
+   "art_reviewed_at": "2026-12-16 01:58 PM"
   },
   "new/xeno_mantis": {
    "name": "New Xeno A: mantis",
    "category": "Enemies",
-   "current": "",
+   "current": "assets/swarm/xeno_mantis_walk_s.png",
    "others": [],
-   "used": false,
-   "concept": "art_review/concepts/xeno_mantis_walk_s.png",
-   "approved": true,
-   "rejected": false,
+   "used": true,
    "kept": [
     {
      "label": "Today",
-     "path": "assets/swarm/biomorph_walk_s.png"
+     "path": "art_src/previous/swarm/biomorph_walk_s.png"
     }
    ],
-   "note": "Our own design, walks towards you. Matches queen A. Not in the game yet.",
-   "reviewed_at": "2026-12-16 01:58 PM"
+   "note": "In the game now.",
+   "art_approved": true,
+   "art_rejected": false,
+   "art_reviewed_at": "2026-12-16 01:58 PM"
   }
  }
 }

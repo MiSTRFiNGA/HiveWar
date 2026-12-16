@@ -137,7 +137,7 @@
       const size = e.r * ENEMY_SIZE, x = insideLane(laneX(e.x, e.y), size * 0.35), y = laneY(e.y);
       if (y < FAR_Y) return;                                   // still inside the hive
       const ring = e.horde ? RING.enemy : RING.tough;
-      const a = animSheet(e.kind, animFace(e));
+      const a = animSheet(e.kind, animFace(e), e._pi);
       if (a && a.img && a.img.ok) {
         const frames = Math.max(1, a.frames || 4), f = Math.floor(e.t * (a.fps || 8)) % frames;
         if (sheetLine(out, a.img, f, x, y, size, false, e.t * 6, justHit(e), ring)) return;

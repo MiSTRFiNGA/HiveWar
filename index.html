@@ -1465,9 +1465,9 @@ function damageEnemy(e, dmg, x, y) {
       AUDIO.sample(enemyRow(e.kind).sfxDie || 'xenohit'); }   // FORGE-assignable per-enemy death cue
     gore(e.x, e.y, e.kind);
     const dieA = XANIM[e.kind+':Die'];                // FORGE-authored death anim (optional)
-    if (dieA && dieA.img.ok && deathFx.length < 40) deathFx.push({ x:e.x, y:e.y, kind:e.kind, r:e.r, t:0 });
+    if (dieA && dieA.img.ok && deathFx.length < 40) deathFx.push({ x:e.x, y:e.y, kind:e.kind, r:e.r, pi:e._pi, t:0 });
     // Shatter: with a Die strip it fires when that strip FINISHES (see drawDeathFx), otherwise now.
-    else shatter(e.x, e.y, e.kind, e.r);
+    else shatter(e.x, e.y, e.kind, e.r, e._pi);
     if (e.kind === 2) queueBlast(e.x, e.y, 55, 6);    // cyber-mutant explodes (queued: chains iterate, never recurse)
     if (rng() < (e.horde ? 0.025 : 0.20)) { const p = pickups.alloc(); if (p) { p.x = e.x; p.y = e.y; p.kind = rng() < 0.5 ? 0 : 1; } }  // 50% money orbs (coin sfx audible)
     enemies.release(e);
@@ -1559,12 +1559,12 @@ function gore(x, y, kind) {
 // Sampling needs getImageData, which THROWS on a tainted canvas (see the file:// trap in
 // reference_hivewar_dev_traps) — hence the try/catch and the flat-colour fallback.
 const SHATTER_COLS = {};                       // kind -> sampled palette, built once per enemy kind
-function shatterPalette(kind) {
-  if (SHATTER_COLS[kind]) return SHATTER_COLS[kind];
+function shatterPalette(kind, pi) {
+  const key = kind + (pi % 2 && ANIM[kind] && ANIM[kind].alt ? ':alt' : '');
+  if (SHATTER_COLS[key]) return SHATTER_COLS[key];
   const fallback = kind === 0 ? ['#4f5','#7fa','#2c3'] : ['#9ab','#cde','#68a','#456'];
   let pal = fallback;
-  const w = XANIM[kind+':Walk'], raw = ANIM[kind];
-  const a = (w && w.img && w.img.ok) ? w : (raw && raw.img ? raw : (raw && raw.s));
+  const a = animSheet(kind, 's', pi);
   if (a && a.img && a.img.ok) {
     try {
       const cs = a.img.height, c = document.createElement('canvas');
@@ -1579,10 +1579,10 @@ function shatterPalette(kind) {
       if (out.length >= 3) pal = out;
     } catch (e) { /* tainted canvas (file://) — keep the fallback palette */ }
   }
-  SHATTER_COLS[kind] = pal;
+  SHATTER_COLS[key] = pal;
   return pal;
 }
-function shatter(x, y, kind, r) {
+function shatter(x, y, kind, r, pi = 0) {
   const pal = shatterPalette(kind), n = Math.min(26, 12 + Math.round((r || 16) * 0.5));
   for (let i = 0; i < n; i++) {
     const s = splats.alloc(); if (!s) return;
@@ -2334,7 +2334,7 @@ const ART={};
 // build.py inlines these as data URIs for the single-file portal builds
 const IMGS={};
 (function(){
-  const files={bio:'assets/biomorph_a.png',bio2:'assets/biomorph_b.png',eld:'assets/eldritch.png',
+  const files={eld:'assets/eldritch.png',
                cyb:'assets/cyber_a.png',cyb2:'assets/cyber_b.png',div:'assets/winged.png',
                bur:'assets/burrower.png',praet:'assets/praetorian.png',psychoid:'assets/psychoid.png',
                soldier:'assets/soldier_front.png',tank:'assets/tank_front.png'};
@@ -2344,7 +2344,7 @@ const IMGS={};
 // ---------- animated enemy sprite strips (sliced by slice_enemies.py, 128px square cells) ----------
 const ANIM={};
 (function(){
-  const V='?v=15';                                // bump to bust the browser cache when sprites change
+  const V='?v=16';                                // bump to bust the browser cache when sprites change
   const load=(src,frames,fps)=>{const im=new Image();im.onload=()=>im.ok=true;im.onerror=()=>im.ok=false;im.src=src+V;return {img:im,frames,fps};};
   const load3=(stem,frames,fps)=>({
     s: load('assets/swarm/'+stem+'_walk_s.png', frames, fps),
@@ -2352,7 +2352,8 @@ const ANIM={};
     sw:load('assets/swarm/'+stem+'_walk_sw.png',frames, fps),
     frames, fps
   });
-  ANIM[0]=load3('biomorph',4,8);                  // xenoid — Swarm biomorph SW/S/SE
+  ANIM[0]=load('assets/swarm/xeno_mantis_walk_s.png',4,8);       // xenoid — our own designs, drawn walking towards you:
+  ANIM[0].alt=load('assets/swarm/xeno_beetle_walk_s.png',4,8);   // half the crowd are mantises, half are beetles
   ANIM[1]=load('assets/eldritch_ooze.png',4,4);   // eldritch sponge — unique War ooze
   ANIM[2]=load3('cyber_mutant',4,6);              // cyber-mutant walk (was idle-only)
   ANIM[3]=load('assets/xenoptera_fly.png',4,9);   // xenoptera (winged) — flight loop
@@ -2366,6 +2367,7 @@ const ANIM={};
   ANIM[11]=load3('necro_node',4,5);
   ANIM[12]=load3('mutant_enforcer',4,8);
   ANIM[13]=load3('zombie_colossus',4,5);
+  for(const face of['s','se','sw'])ANIM[13][face].plain=true;   // bone-white already: opening its shadows washes it out
   ANIM[14]=load3('slime',3,5);
   ANIM[15]=load3('node_spawn',4,8);
   ANIM[16]=load3('rotter',4,7);
@@ -2577,12 +2579,13 @@ function animFace(e){
   if (!Number.isFinite(lane) || Math.abs(lane) < 0.16) return 's';
   return lane < 0 ? 'sw' : 'se';
 }
-function animSheet(kind, face){
+function animSheet(kind, face, pi){          // pi = the enemy's slot: picks between two looks of one kind
   const w = XANIM[kind+':Walk'];
   if (w && w.img && w.img.ok) return w;
   const a = ANIM[kind];
   if (!a) return null;
-  if (a.img) return a;                          // legacy single strip (eldritch / xenoptera / subterra)
+  if (pi % 2 && a.alt && a.alt.img.ok) return a.alt;
+  if (a.img) return a;                          // single strip (xenoid / eldritch / xenoptera / subterra)
   const d = a[face] || a.s;
   return (d && d.img && d.img.ok) ? d : (a.s || null);
 }
@@ -2618,13 +2621,13 @@ function litSheet(img){
   return img._lit = c;
 }
 function drawEnemyAnim(e,px,py,size){          // draw current animated frame; returns true if drawn
-  const a = animSheet(e.kind, animFace(e));
+  const a = animSheet(e.kind, animFace(e), e._pi);
   if (!a || !a.img || !a.img.ok) return false;
   const cs=a.img.height, frames=Math.max(1, a.frames || 4);
   const f=Math.floor(e.t*(a.fps||8))%frames;
   const u=sheetUnion(a.img);
   const sc=size/Math.max(u.w,u.h,1), dw=u.w*sc, dh=u.h*sc;
-  cx.drawImage(litSheet(a.img), f*cs+u.x, u.y, u.w, u.h, px-dw/2, py-dh/2, dw, dh);
+  cx.drawImage(a.plain ? a.img : litSheet(a.img), f*cs+u.x, u.y, u.w, u.h, px-dw/2, py-dh/2, dw, dh);
   return true;
 }
 function drawDeathFx(dt){                      // FORGE 'Die' anims: play once, then vanish
@@ -2633,13 +2636,13 @@ function drawDeathFx(dt){                      // FORGE 'Die' anims: play once, 
     if (!a || !a.img.ok) { deathFx.splice(i, 1); continue; }
     d.t += dt;
     const f = Math.floor(d.t * a.fps);
-    if (f >= a.frames) { shatter(d.x, d.y, d.kind, d.r); deathFx.splice(i, 1); continue; }
+    if (f >= a.frames) { shatter(d.x, d.y, d.kind, d.r, d.pi); deathFx.splice(i, 1); continue; }
     const cs = a.img.height, size = d.r * 3.0;
     cx.drawImage(a.img, f*cs, 0, cs, cs, d.x - size/2, d.y - size/2, size, size);
   }
 }
 function enemyImg(kind,pi){
-  if(kind===0)return (pi%2?IMGS.bio2:IMGS.bio);
+  if(kind===0)return null;                      // no still picture: the drawn stand-in shows until the strip has loaded
   if(kind===1)return IMGS.eld;
   if(kind===2)return (pi%2?IMGS.cyb2:IMGS.cyb);
   if(kind===3)return IMGS.div;
@@ -3725,7 +3728,7 @@ function drawCodex(){
     cx.drawImage(up,CFG.W/2-pw/2,150,pw,ph);}
   else{
     const m=/^enemy:(\d+)$/.exec(c.link||''), kind=m?Number(m[1]):-1;
-    if(kind>=0){const anim=ANIM[kind];
+    if(kind>=0){const anim=animSheet(kind,'s');
       if(anim&&anim.img.ok){const cs=anim.img.height;cx.drawImage(anim.img,0,0,cs,cs,CFG.W/2-100,150,200,200);}
       else{const pic=enemyImg(kind,0);
         if(pic&&pic.ok){const ph=180,pw=ph*(pic.width/pic.height);cx.drawImage(pic,CFG.W/2-pw/2,150,pw,ph);}
@@ -3882,6 +3885,7 @@ const REG = [
   { key:'subterraA',cat:'ENEMIES', unit:'Subterra',        action:'Attack', h: null, cell:128, xkind:4 },
   { key:'subterraD',cat:'ENEMIES', unit:'Subterra',        action:'Die',    h: null, cell:128, xkind:4 },
   { key:'xenoid',   cat:'ENEMIES', unit:'Xenoid',          action:'Walk',   h: wrapAnim(ANIM[0]) },
+  { key:'xenoidB',  cat:'ENEMIES', unit:'Xenoid (beetle)', action:'Walk',   h: wrapAnim(ANIM[0].alt) },
   { key:'xenoidI',  cat:'ENEMIES', unit:'Xenoid',          action:'Idle',   h: null, cell:128, xkind:0 },
   { key:'xenoidA',  cat:'ENEMIES', unit:'Xenoid',          action:'Attack', h: null, cell:128, xkind:0 },
   { key:'xenoidD',  cat:'ENEMIES', unit:'Xenoid',          action:'Die',    h: null, cell:128, xkind:0 },

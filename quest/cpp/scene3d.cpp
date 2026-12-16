@@ -83,7 +83,8 @@ void main() {
   if (vPos.x < uClip.x || vPos.z < uClip.y || vPos.x > uClip.z || vPos.z > uClip.w) discard;
   vec4 c;
   c = texture(uTex, vUv) * vColor;
-  c.rgb = mix(c.rgb, pow(c.rgb, vec3(0.62)), vFx.z);
+  float dark = 1.0 - max(c.r, max(c.g, c.b));  // only the dark tones: light ones keep their own colour
+  c.rgb = mix(c.rgb, pow(c.rgb, vec3(0.62)), vFx.z * dark);
   if (vFx.w < 0.5 && c.a < 0.5) discard;
   vec3 light = vec3(1.02, 0.98, 1.16);  // dark hive, brightly lit: the art's own colours, a little cool
   for (int i = 0; i < 12; ++i) {

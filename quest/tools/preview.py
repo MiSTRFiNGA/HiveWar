@@ -3,7 +3,7 @@
 Plays index.html headless with a simple bot, captures what quest_scene.js would send the headset, and draws it with
 the app's own C++ renderer (preview.cpp, through ANGLE).
 
-    python quest/tools/preview.py [--level 3] [--times 6,20] [--boss]
+    python quest/tools/preview.py [--level 3] [--times 6,20] [--boss] [--js "page code run just before each picture, to stage a scene"]
 
 Pictures land in quest/build/preview/ (gitignored): <n>_flat.png, <n>_chase.png (+ _wide, _side, _back), <n>_table.png, <n>_fp.png.
 Needs: Visual Studio 2022 Build Tools, the Android NDK, Playwright with its Chromium.
@@ -112,7 +112,7 @@ def font_sheet():
     sheet.save(WORK / "font.png")
 
 
-def capture(level, times, boss):
+def capture(level, times, boss, stage):
     class Quiet(http.server.SimpleHTTPRequestHandler):
         def log_message(self, *args):
             pass
@@ -132,6 +132,9 @@ def capture(level, times, boss):
         was = 0
         for n, t in enumerate(times):
             got = page.evaluate(BOT, t - was)
+            if stage:
+                page.evaluate(stage)
+                got = page.evaluate(BOT, 0)
             was = t
             (WORK / "world.txt").write_text(got["world"])
             (WORK / f"frame_{n}.txt").write_text(got["frame"])
@@ -145,13 +148,14 @@ def main():
     a.add_argument("--level", type=int, default=1)
     a.add_argument("--times", default="6,20")
     a.add_argument("--boss", action="store_true")
+    a.add_argument("--js", default="", help="page code run just before each picture")
     a.add_argument("--keep", action="store_true", help="draw the last capture again (after a C++ change)")
     o = a.parse_args()
     WORK.mkdir(parents=True, exist_ok=True)
     times = [float(t) for t in o.times.split(",")]
     font_sheet()
     if not o.keep:
-        capture(o.level, times, o.boss)
+        capture(o.level, times, o.boss, o.js)
     exe = build()
     for n in range(len(times)):
         subprocess.run([str(exe), str(ROOT / "assets"), str(WORK), str(n), str(WORK)], check=True, cwd=WORK)
