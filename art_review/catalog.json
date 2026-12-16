@@ -670,9 +670,10 @@
    "art_reject_reason": "missing the legs from the knees down",
    "art_reviewed_at": "2026-12-16 11:26 AM",
    "concept": "art_review/concepts/soldier_fire.png",
-   "approved": false,
+   "approved": true,
    "rejected": false,
-   "note": "Re-cut from your original soldier sheet: knees, boots and rifle are back. Not in the game yet."
+   "note": "Re-cut from your original soldier sheet: knees, boots and rifle are back. Not in the game yet.",
+   "reviewed_at": "2026-12-16 01:58 PM"
   },
   "assets/soldier_front": {
    "name": "Soldier Front",
@@ -768,9 +769,10 @@
     "art_review/concepts/cyber_mutant_walk_w.png",
     "art_review/concepts/cyber_mutant_walk_sw.png"
    ],
-   "approved": false,
+   "approved": true,
    "rejected": false,
-   "note": "Redrawn for HiVE SWARM to match, walks towards you. You approved today's one; it stays unless you approve this. Not in the game yet."
+   "note": "Redrawn for HiVE SWARM to match, walks towards you. You approved today's one; it stays unless you approve this. Not in the game yet.",
+   "reviewed_at": "2026-12-16 01:58 PM"
   },
   "assets/swarm/mutant_enforcer_walk": {
    "name": "Mutant Enforcer Walk",
@@ -794,9 +796,10 @@
     "art_review/concepts/mutant_enforcer_walk_w.png",
     "art_review/concepts/mutant_enforcer_walk_sw.png"
    ],
-   "approved": false,
+   "approved": true,
    "rejected": false,
-   "note": "Redrawn for HiVE SWARM: hands and legs are complete (today's have pieces missing). Today's one stays unless you approve this. Not in the game yet."
+   "note": "Redrawn for HiVE SWARM: hands and legs are complete (today's have pieces missing). Today's one stays unless you approve this. Not in the game yet.",
+   "reviewed_at": "2026-12-16 01:58 PM"
   },
   "assets/swarm/necro_node_walk": {
    "name": "Necro Node Walk",
@@ -912,9 +915,10 @@
     "art_review/concepts/zombie_colossus_walk_w.png",
     "art_review/concepts/zombie_colossus_walk_sw.png"
    ],
-   "approved": false,
+   "approved": true,
    "rejected": false,
-   "note": "Redrawn for HiVE SWARM: his skull is complete. Turns all the way round. Not in the game yet."
+   "note": "Redrawn for HiVE SWARM: his skull is complete. Turns all the way round. Not in the game yet.",
+   "reviewed_at": "2026-12-16 01:59 PM"
   },
   "assets/tank_front": {
    "name": "Tank Front",
@@ -964,8 +968,8 @@
    "used": false,
    "art_approved": false,
    "art_rejected": true,
-   "art_reject_reason": "you cannot see his feet",
-   "art_reviewed_at": "2026-12-16 11:28 AM",
+   "art_reject_reason": "there is alot of blur in between limbs and around",
+   "art_reviewed_at": "2026-12-16 02:00 PM",
    "note": "Yours to keep: looks like the film creature, so it stays out of the game you sell. See the new designs.",
    "kept": [
     {
@@ -992,14 +996,16 @@
    "used": false,
    "concept": "art_review/concepts/queen_bee.png",
    "approved": false,
-   "rejected": false,
+   "rejected": true,
    "kept": [
     {
      "label": "Today",
      "path": "assets/queen_hero.png"
     }
    ],
-   "note": "Our own design, matches Xeno A. Approve the one you want; not in the game yet."
+   "note": "Our own design, matches Xeno A. Approve the one you want; not in the game yet.",
+   "reject_reason": "more like the one i had, this is goofy and silly. this is a huge scary alien queen, feared by all",
+   "reviewed_at": "2026-12-16 01:59 PM"
   },
   "new/queen_moth": {
    "name": "New queen B: moth",
@@ -1009,14 +1015,16 @@
    "used": false,
    "concept": "art_review/concepts/queen_moth.png",
    "approved": false,
-   "rejected": false,
+   "rejected": true,
    "kept": [
     {
      "label": "Today",
      "path": "assets/queen_hero.png"
     }
    ],
-   "note": "Our own design, matches Xeno B. Approve the one you want; not in the game yet."
+   "note": "Our own design, matches Xeno B. Approve the one you want; not in the game yet.",
+   "reject_reason": "silly, I want her scary looking",
+   "reviewed_at": "2026-12-16 01:59 PM"
   },
   "new/xeno_beetle": {
    "name": "New Xeno B: beetle",
@@ -1025,7 +1033,7 @@
    "others": [],
    "used": false,
    "concept": "art_review/concepts/xeno_beetle_walk_s.png",
-   "approved": false,
+   "approved": true,
    "rejected": false,
    "kept": [
     {
@@ -1033,7 +1041,8 @@
      "path": "assets/swarm/biomorph_walk_s.png"
     }
    ],
-   "note": "Our own design, walks towards you. Matches queen B. Not in the game yet."
+   "note": "Our own design, walks towards you. Matches queen B. Not in the game yet.",
+   "reviewed_at": "2026-12-16 01:58 PM"
   },
   "new/xeno_mantis": {
    "name": "New Xeno A: mantis",
@@ -1042,7 +1051,7 @@
    "others": [],
    "used": false,
    "concept": "art_review/concepts/xeno_mantis_walk_s.png",
-   "approved": false,
+   "approved": true,
    "rejected": false,
    "kept": [
     {
@@ -1050,7 +1059,8 @@
      "path": "assets/swarm/biomorph_walk_s.png"
     }
    ],
-   "note": "Our own design, walks towards you. Matches queen A. Not in the game yet."
+   "note": "Our own design, walks towards you. Matches queen A. Not in the game yet.",
+   "reviewed_at": "2026-12-16 01:58 PM"
   }
  }
 }

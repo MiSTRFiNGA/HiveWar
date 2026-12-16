@@ -87,3 +87,12 @@
 {"at": "2026-12-16 11:28 AM", "key": "assets/praetorian_hero", "name": "Praetorian Hero", "target": "art", "decision": "approve", "reason": "", "file": "assets/praetorian_hero.png"}
 {"at": "2026-12-16 11:28 AM", "key": "assets/psychoid_swim", "name": "Psychoid Swim", "target": "art", "decision": "approve", "reason": "", "file": "assets/psychoid_swim.png"}
 {"at": "2026-12-16 11:28 AM", "key": "assets/xeno_walk", "name": "Xeno Walk", "target": "art", "decision": "reject", "reason": "you cannot see his feet", "file": "assets/xeno_walk.png"}
+{"at": "2026-12-16 01:58 PM", "key": "assets/soldier_fire", "name": "Soldier Fire", "target": "concept", "decision": "approve", "reason": "", "file": "art_review/concepts/soldier_fire.png"}
+{"at": "2026-12-16 01:58 PM", "key": "assets/swarm/cyber_mutant_walk", "name": "Cyber Mutant Walk", "target": "concept", "decision": "approve", "reason": "", "file": "art_review/concepts/cyber_mutant_walk_s.png"}
+{"at": "2026-12-16 01:58 PM", "key": "assets/swarm/mutant_enforcer_walk", "name": "Mutant Enforcer Walk", "target": "concept", "decision": "approve", "reason": "", "file": "art_review/concepts/mutant_enforcer_walk_s.png"}
+{"at": "2026-12-16 01:58 PM", "key": "new/xeno_mantis", "name": "New Xeno A: mantis", "target": "concept", "decision": "approve", "reason": "", "file": "art_review/concepts/xeno_mantis_walk_s.png"}
+{"at": "2026-12-16 01:58 PM", "key": "new/xeno_beetle", "name": "New Xeno B: beetle", "target": "concept", "decision": "approve", "reason": "", "file": "art_review/concepts/xeno_beetle_walk_s.png"}
+{"at": "2026-12-16 01:59 PM", "key": "new/queen_bee", "name": "New queen A: bee", "target": "concept", "decision": "reject", "reason": "more like the one i had, this is goofy and silly. this is a huge scary alien queen, feared by all", "file": "art_review/concepts/queen_bee.png"}
+{"at": "2026-12-16 01:59 PM", "key": "new/queen_moth", "name": "New queen B: moth", "target": "concept", "decision": "reject", "reason": "silly, I want her scary looking", "file": "art_review/concepts/queen_moth.png"}
+{"at": "2026-12-16 01:59 PM", "key": "assets/swarm/zombie_colossus_walk", "name": "Zombie Colossus Walk", "target": "concept", "decision": "approve", "reason": "", "file": "art_review/concepts/zombie_colossus_walk_s.png"}
+{"at": "2026-12-16 02:00 PM", "key": "assets/xeno_walk", "name": "Xeno Walk", "target": "art", "decision": "reject", "reason": "there is alot of blur in between limbs and around", "file": "assets/xeno_walk.png"}
