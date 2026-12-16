@@ -21,6 +21,12 @@ SPECK = 60          # source pixels: smaller loose parts are dropped
 MOTION_LINE = 1500  # the Xenoid's walk has loose motion lines drawn around one pose: those go too
 RIM = 4             # source pixels from the edge where the sheet's green screen tints the outline
 
+CUT_ROW = 521       # where the Xenoid sheet slices the standing feet of its top row
+CLAWS = [(820, 3.2, -3), (828.5, 2.8, -2), (837.5, 3.8, -1), (851.5, 3.6, 0),        # pose 2, then pose 4: each foot's claws
+         (895.5, 3.8, 0), (911, 3.6, 1), (919, 2.8, 2), (926.5, 3.2, 3),
+         (1983, 3.2, -3), (1990.5, 2.8, -2), (1999.5, 3.6, -1), (2013.5, 3.6, 0),
+         (2058, 3.6, 0), (2072, 3.6, 1), (2081, 2.8, 2), (2088, 3.2, 3)]
+
 QUEEN_BODY_X = 383  # her body's middle in the cut-out: the game centres the picture, and shots, on it
 QUEEN_HEIGHT = 540  # the game fits this height to its boss size; the spare room on top keeps her tail on screen
 
@@ -39,7 +45,7 @@ def with_foot(sheet: np.ndarray, leg: tuple[int, int, int], foot: tuple[int, int
     """The sheet with a drawn foot joined to a leg the artist's page cut off at the ankle.
 
     leg: x0, x1 around it and the row where the join starts. foot: x0, x1 and the row that matches the join."""
-    blend, height = 10, 27                       # rows of cross-fade, rows from the join to the toes
+    blend, height = 10, 36                       # rows of cross-fade, rows from the join to the toes
     lx, _, ly = leg
     fx0, fx1, fy = foot
     out = sheet.astype(np.float32)
@@ -51,6 +57,36 @@ def with_foot(sheet: np.ndarray, leg: tuple[int, int, int], foot: tuple[int, int
     target[..., :3] = colour / np.maximum(alpha, 1)
     target[..., 3:] = alpha
     return out.round().astype(np.uint8)
+
+
+def with_claw_tips(sheet: np.ndarray, claws: list[tuple[float, float, float]]) -> np.ndarray:
+    """The sheet cuts every standing foot off in a straight line through its claws; this draws the missing tips.
+
+    claws: middle x at the cut, half width, sideways lean. Each tip carries on its claw: dark outline, teal-grey body, a
+    lit side, narrowing to a blunt point."""
+    fine = 8
+    top, length = CUT_ROW - 3, 12
+    out = sheet.copy()
+    for middle, half, lean in claws:
+        x0, width = int(middle) - 12, 25
+        rows, cols = np.mgrid[0:(length + 2) * fine, 0:width * fine] / fine
+        down = np.clip(rows / length, 0, 1)
+        centre = middle - x0 + lean * down ** 1.5
+        wide = half * np.sqrt(np.clip(1 - down ** 2.4, 0, 1))
+        side = (cols - centre) / np.maximum(wide, 1e-3)
+        inside = (np.abs(side) < 1) & (rows < length)
+        body = inside & (np.abs(cols - centre) < wide - 1.1) & (rows < length - 1.3)
+        light = np.exp(-((side + 0.25) / 0.45) ** 2) * (1 - 0.55 * down)
+        colour = np.where(body[..., None], np.array([46, 54, 58]) + light[..., None] * np.array([66, 88, 80]), np.array([10, 13, 16]))
+        shape = inside.reshape(length + 2, fine, width, fine).mean((1, 3))
+        mixed = (colour * inside[..., None]).reshape(length + 2, fine, width, fine, 3).mean((1, 3)) / np.maximum(shape, 1e-6)[..., None]
+        part = out[top:top + length + 2, x0:x0 + width].astype(float)
+        fade = np.clip(np.arange(length + 2) / 3, 0, 1)[:, None] * shape          # grows out of the drawn claw
+        alpha = fade + part[..., 3] / 255 * (1 - fade)
+        part[..., :3] = (mixed * fade[..., None] + part[..., :3] * (part[..., 3] / 255 * (1 - fade))[..., None]) / np.maximum(alpha, 1e-6)[..., None]
+        part[..., 3] = alpha * 255
+        out[top:top + length + 2, x0:x0 + width] = part.round().astype(np.uint8)
+    return out
 
 
 def without_motion_line(sheet: np.ndarray) -> np.ndarray:
@@ -108,12 +144,13 @@ def main() -> None:
     strip([cut(soldiers, p) for p in panels], centre=False).save(OUT / "soldier_fire.png")
 
     xenoid = load("Enemies/Xenoid.png")
-    xenoid[527:547, :, 3] = 0                    # room for the toes, above the captions
+    xenoid[CUT_ROW + 2:562, :, 3] = 0            # the captions, to make room for the toes
+    xenoid = with_claw_tips(xenoid, CLAWS)
     xenoid = without_motion_line(xenoid)
     xenoid = with_foot(xenoid, (235, 290, 511), (815, 870, 500))      # pose 1 gets pose 2's left foot
     xenoid = with_foot(xenoid, (1451, 1506, 511), (2040, 2095, 500))  # pose 3 gets pose 4's right foot
     xenoid = without_green_rim(xenoid)
-    poses = [(140, 203, 415, 540), (725, 203, 985, 540), (1298, 203, 1573, 540), (1886, 203, 2146, 540)]
+    poses = [(140, 203, 415, 556), (725, 203, 985, 556), (1298, 203, 1573, 556), (1886, 203, 2146, 556)]
     strip([cut(xenoid, p, MOTION_LINE) for p in poses], centre=True).save(OUT / "xeno_walk.png")
 
     queen = cut(without_green_rim(load("Enemies/Alien  Queen02.png")), (25, 66, 605, 486))

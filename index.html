@@ -330,7 +330,7 @@ function entityDefaults(){ return [
   {id:'enemy.nodeSpawn', class:'enemy', label:'Node Spawn', scale:1},
   {id:'enemy.rotter', class:'enemy', label:'Rotter', scale:1},
   {id:'boss.praetorian', class:'boss', label:'Praetorian', scale:1},
-  {id:'boss.alienQueen', class:'boss', label:'Alien Queen', scale:1},
+  {id:'boss.alienQueen', class:'boss', label:'Brood Queen', scale:1},
   {id:'hazard.rollerBreakable', class:'hazard', label:'Roller (Breakable)', scale:1},
   {id:'hazard.rollerArmored', class:'hazard', label:'Roller (Armored)', scale:1},
   // yOff = px UP the screen from the tank's default row (CFG.H-168). Positive = further up
@@ -467,6 +467,10 @@ function migrateForgeValues(saved) {
   if ((next.forgeEntityVersion || 0) < 5) {
     if (Array.isArray(next.weapons)) next.weapons.forEach(w => { if (w) delete w.sfx; });
   }
+  // The boss was called Alien Queen until 2026-12-16: pages and labels saved before that follow the new name.
+  entities.forEach(row => { if (row.id === 'boss.alienQueen' && row.label === 'Alien Queen') row.label = 'Brood Queen'; });
+  if (Array.isArray(next.codexPages))
+    next.codexPages = next.codexPages.map(p => p && p.link === 'boss:queen' && p.title === 'Alien Queen' ? Object.assign({}, p, { title:'Brood Queen' }) : p);
   // Preserve FORGE-authored entities (custom enemies/bosses) that the defaults don't know about.
   if (Array.isArray(saved.entities))
     saved.entities.forEach(row => { if (row && row.id && !entityById(entities, row.id)) entities.push(row); });
@@ -2344,7 +2348,7 @@ const IMGS={};
 // ---------- animated enemy sprite strips (sliced by slice_enemies.py, 128px square cells) ----------
 const ANIM={};
 (function(){
-  const V='?v=16';                                // bump to bust the browser cache when sprites change
+  const V='?v=17';                                // bump to bust the browser cache when sprites change
   const load=(src,frames,fps)=>{const im=new Image();im.onload=()=>im.ok=true;im.onerror=()=>im.ok=false;im.src=src+V;return {img:im,frames,fps};};
   const load3=(stem,frames,fps)=>({
     s: load('assets/swarm/'+stem+'_walk_s.png', frames, fps),
@@ -2372,7 +2376,9 @@ const ANIM={};
   ANIM[15]=load3('node_spawn',4,8);
   ANIM[16]=load3('rotter',4,7);
   const heroLoad=(src)=>{const im=new Image();im.onload=()=>im.ok=true;im.onerror=()=>im.ok=false;im.src=src+V;return im;};
-  IMGS.queen=heroLoad('assets/queen_hero.png');        // alien queen boss
+  IMGS.queen=heroLoad('assets/queen_widow.png');       // the Brood Queen, level 10
+  IMGS.queenMaw=heroLoad('assets/queen_maw.png');      // two more queens, only in the spawn tool for now
+  IMGS.queenReaper=heroLoad('assets/queen_reaper.png');
   IMGS.soldierAnim=heroLoad('assets/soldier_fire.png');// squad rear-view fire loop (4 frames)
   IMGS.perkIcons=heroLoad('assets/perk_icons.png');    // 5 square power-up icons (128px cells)
   IMGS.weaponIcons=heroLoad('assets/weapon_icons.png');// 14 gun icons (128px cells) — War 0-7 + Swarm ports 8-13
@@ -2406,7 +2412,7 @@ function codexDefaults() {
     pages.push({ id: 'cx' + (++n), cat, title, subtitle, body: bodyTxt, link: link || '' });
   CODEX.forEach((t, i) => mk('enemy', t.name, t.cls, t.tip, 'enemy:' + i));
   mk('boss', 'Hive Guardian', 'Level Boss', 'A guardian closes out every level. Splash damage and sustained fire both land on it; burst damage is capped, so a fight cannot be skipped by dumping one huge volley.', 'boss:guardian');
-  mk('boss', 'Alien Queen', 'Final Boss', 'Three phases, each with its own health pool. Kill her to unlock endless mode.', 'boss:queen');
+  mk('boss', 'Brood Queen', 'Final Boss', 'Three phases, each with its own health pool. Kill her to unlock endless mode.', 'boss:queen');
   WEAPONS.forEach((w, i) => mk('weapon', w.name, 'Weapon', '', 'weapon:' + i));
   mk('vehicle', 'Escort Tank', 'Vehicle', 'Flanks the squad and lobs shells that detonate at the front line.', 'vehicle:tank');
   mk('player', 'Squad Trooper', 'Player', 'Squad size drives coverage and survival. Damage from squad size is on a soft curve, so quality upgrades (soldier tier, weapon tier) matter at high counts.', '');
@@ -2792,7 +2798,7 @@ function drawHorizonBoss(){
   const progress = Math.min(1, G.levelT / levelDuration(G.level - 1));
   if (progress < 0.35) return;   // only once the boss is actually approaching
   cx.fillStyle = 'rgba(225,210,255,.75)'; cx.font = 'bold 12px Segoe UI'; cx.textAlign = 'center';
-  cx.fillText(G.level === CFG.levels ? 'ALIEN QUEEN APPROACHING' : 'HIVE GUARDIAN SIGNAL', CFG.W / 2, HORIZON_Y - 10);
+  cx.fillText(G.level === CFG.levels ? 'BROOD QUEEN APPROACHING' : 'HIVE GUARDIAN SIGNAL', CFG.W / 2, HORIZON_Y - 10);
 }
 function drawBossProgressBar(){
   // Top-of-screen distance-to-boss bar (task 5.1). Fills as levelT approaches waveSec.
@@ -3384,8 +3390,10 @@ function drawBossHud(B, topY){
   cx.fillRect(bx, by, bw * Math.max(0, B.hp / B.maxhp), 10);
   cx.strokeStyle = '#fff'; cx.strokeRect(bx, by, bw, 10);
   cx.fillStyle = '#fff'; cx.font = 'bold 14px Segoe UI'; cx.textAlign = 'center';
-  cx.fillText(B.queen ? '👑 ALIEN QUEEN' : 'HIVE GUARDIAN L' + G.level, bx + bw / 2, by - 8);
+  cx.fillText(B.queen ? '👑 BROOD QUEEN' : 'HIVE GUARDIAN L' + G.level, bx + bw / 2, by - 8);
 }
+// A boss dropped by the spawn tool can wear another picture (B.look).
+function bossPicture(B) { return B.look || (B.queen ? IMGS.queen : IMGS.praet); }
 function drawBoss() {
   const B = G.boss;
   const glow = (EDIT.bossGlow && EDIT.bossGlow[G.level - 1]) || (B.queen ? '#4f6' : '#a4f');   // per-level FORGE color, falls back to the old fixed constants
@@ -3405,7 +3413,7 @@ function drawBoss() {
   // Queen attack sprite (FORGE-authored, optional): swap in during her attack window if uploaded,
   // same idea as the Praetorian's PRAET.attack — otherwise she just keeps her idle art.
   const queenAtk = B.queen && B.attack && XBOSS.queenA && XBOSS.queenA.img.ok ? XBOSS.queenA.img : null;
-  const bossImg = queenAtk || (B.queen ? IMGS.queen : IMGS.praet);  // Alien Queen (final)
+  const bossImg = queenAtk || bossPicture(B);
   if (bossImg && bossImg.ok) {
     const breathe = 1 + 0.03 * Math.sin(B.t * 2);
     const ph = (B.queen ? 420 : 300) * ENT(B.queen ? 'boss.alienQueen' : 'boss.praetorian').scale * breathe;   // scale-ref sizes
@@ -3897,9 +3905,9 @@ const REG = [
   { key:'xenopteraA',cat:'ENEMIES',unit:'Xenoptera',       action:'Attack', h: null, cell:128, xkind:3 },
   { key:'xenopteraD',cat:'ENEMIES',unit:'Xenoptera',       action:'Die',    h: null, cell:128, xkind:3 },
   // BOSSES
-  { key:'queen',    cat:'BOSSES',  unit:'Alien Queen',     action:'Idle',   h: wrapImg(IMGS.queen, 1) },
-  { key:'queenA',   cat:'BOSSES',  unit:'Alien Queen',     action:'Attack', h: null, cell:256, xboss:'queenA' },
-  { key:'queenD',   cat:'BOSSES',  unit:'Alien Queen',     action:'Die',    h: null, cell:256 },   // not yet consumed anywhere — scope was attack only (see drawBoss)
+  { key:'queen',    cat:'BOSSES',  unit:'Brood Queen',     action:'Idle',   h: wrapImg(IMGS.queen, 1) },
+  { key:'queenA',   cat:'BOSSES',  unit:'Brood Queen',     action:'Attack', h: null, cell:256, xboss:'queenA' },
+  { key:'queenD',   cat:'BOSSES',  unit:'Brood Queen',     action:'Die',    h: null, cell:256 },   // not yet consumed anywhere — scope was attack only (see drawBoss)
   { key:'praetIdle',cat:'BOSSES',  unit:'Praetorian',      action:'Idle',   h: wrapAnim(PRAET.idle) },
   { key:'praetAtk', cat:'BOSSES',  unit:'Praetorian',      action:'Attack', h: wrapAnim(PRAET.attack) },
   { key:'praetDie', cat:'BOSSES',  unit:'Praetorian',      action:'Die',    h: wrapAnim(PRAET.death) },
@@ -4471,7 +4479,7 @@ function renderTab(){
     h+='</tr></table>';
     h += `<div class="hint">PLAYTEST — ▶ drops you into that level, ☠ drops you straight into its boss. Both start a real run, so balance/art/music all apply.</div>
       <div class="row" style="margin-top:10px">BOSS RANGE ${num('bossY',10)} <span class="hint">(560 = right above the squad)</span></div>
-      <div class="hint" style="margin-top:8px;color:#f4f">ALIEN QUEEN</div>
+      <div class="hint" style="margin-top:8px;color:#f4f">BROOD QUEEN</div>
       <div class="row">P1 ${num('queen.p1',1000)} P2 ${num('queen.p2',1000)} P3 ${num('queen.p3',1000)}</div>
       <div class="row">EGG INTERVAL ${num('queen.eggInt',0.2)} EGG HP ${num('queen.eggHp',10)} HATCH ${num('queen.hatch',1,36)}</div>
       <div class="row"><button id="fightQueen" style="border-color:#f4f;color:#f9f;font-weight:900">⚔ FIGHT QUEEN — LEVEL ${CFG.levels}</button></div>`;

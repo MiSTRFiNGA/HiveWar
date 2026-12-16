@@ -238,7 +238,7 @@ Formula fit: `bossHP ≈ 1600 * 1.38^L` (rounded to table).
 
 **Boss contact:** loses 3–8 units/s if stacked on boss body (encourage kiting with steer).
 
-### 2.6 Level 10 — Alien Queen
+### 2.6 Level 10 — Brood Queen
 
 | Phase | Name | HP | Duration budget | Mechanics |
 |-------|------|-----|-----------------|-----------|

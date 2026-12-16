@@ -12,7 +12,7 @@
 Aliens and eldritch horrors have invaded a neon cyberpunk world. You command an
 ever-growing swarm of soldiers auto-firing through **thousands** of enemies,
 steering through math gates that grow your army and upgrade your guns, fighting
-a screen-filling boss at the end of every level — until you reach the **Alien
+a screen-filling boss at the end of every level — until you reach the **Brood
 Queen's egg chamber** and kill her mid-lay to save the city.
 
 Genre: "count-gate auto-shooter swarm runner" (Swarmageddon-style).
@@ -75,7 +75,7 @@ steer swarm → shoot gates to buff them → pass gate (army/weapons grow)
 - **Bosses (end of each level):** screen-filling, multi-phase, weak-point based.
   Rotation examples: Biomorph Praetorian (blade rushes), Flesh Cathedral
   (tentacle sweeps + eye cores), Mutant Colossus (spawns exploders).
-- **Level 10 — THE ALIEN QUEEN:** egg chamber arena. Phases:
+- **Level 10 — THE BROOD QUEEN:** egg chamber arena. Phases:
   1. Egg-laying — destroy eggs before they hatch hatchling floods.
   2. Enrage — tail/claw sweep patterns, acid spit lanes.
   3. Exposed abdomen weak-point burn → kill → cinematic gib + WIN.

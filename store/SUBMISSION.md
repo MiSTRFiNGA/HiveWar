@@ -48,14 +48,14 @@ bullets gets better: bigger squad bonuses, fatter multipliers, heavier plasma we
 
 Grow from a lone blaster to a firing line of hundreds backed by hover-tanks. Rack up kill
 streaks in the hundreds as acid splatters the road. Then the horizon darkens: a Hive Guardian
-is coming — and behind ten of them, the Alien Queen is laying eggs in her chamber. Stop her
+is coming — and behind ten of them, the Brood Queen is laying eggs in her chamber. Stop her
 mid-lay to save the city, then take on the infinite Endless Hive.
 
 • One-finger controls: drag left/right — your squad fires automatically
 • Shootable gates: pump bullets into +squad / xmultiplier / weapon gates before you pass
 • Mutation perks mid-run: Chain Lightning, Orbital Laser, Drone Escort and more
 • 10 levels, each ending in a screen-filling boss with telegraphed attacks
-• The Alien Queen finale: destroy her eggs, survive the acid lanes, end the hive
+• The Brood Queen finale: destroy her eggs, survive the acid lanes, end the hive
 • Endless Hive mode + best-score chase after you beat the campaign
 • Permanent upgrades between runs: damage, starting squad, weapons, tank drops
 
@@ -100,7 +100,7 @@ CrazyGames expects **three** stills (same family of art, different crops). Poki 
 
 | File | Pixels | Aspect | What it must depict |
 |------|--------|--------|---------------------|
-| `store/cover_16x9.png` | **1920×1080** | 16:9 landscape | Hero shot: neon elevated highway to vanishing point; dense wall of eyeless chitinous aliens flooding forward under magenta/cyan city glow; small squad of glowing blue soldiers with cyan rings firing bright tracers; green acid splatter; huge Alien Queen silhouette on the horizon. Logo **“HiVE WAR”** chromed neon in the **right third**. Mobile-thumbnail readable. |
+| `store/cover_16x9.png` | **1920×1080** | 16:9 landscape | Hero shot: neon elevated highway to vanishing point; dense wall of eyeless chitinous aliens flooding forward under magenta/cyan city glow; small squad of glowing blue soldiers with cyan rings firing bright tracers; green acid splatter; huge Brood Queen silhouette on the horizon. Logo **“HiVE WAR”** chromed neon in the **right third**. Mobile-thumbnail readable. |
 | `store/cover_2x3_800x1200.png` | **800×1200** | 2:3 portrait | Same world, vertical crop. Logo **top third**. Squad lower-center firing upward/into depth; Queen or Guardian mass in upper half. No tiny UI chrome. |
 | `store/cover_1x1_800x800.png` | **800×800** | 1:1 square | **Queen face / head close-up** + logo; high contrast silhouette; works at 100px favicon scale. |
 

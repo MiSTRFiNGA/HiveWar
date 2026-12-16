@@ -59,7 +59,14 @@ def test_tools(page: Page) -> dict[str, bool]:
       out['nothing outside a level, upgrades kept'] = G.state === 'shop' && G.meta.dmg === 3 && G.credits === 777;
       G.state = 'play'; G.weapon = 9; G.perks = { Magnet: 2 }; HiveTest.give(1 << 4, 1 << 4); startRun('campaign'); HiveTest.give(0, 0);
       out['no leftovers in the next run'] = G.weapon === 0 && !G.perks.Magnet;
-      const still = IMGS.queen, strip = document.createElement('canvas'); strip.width = 400; strip.height = 100;
+      const old = migrateForgeValues({ codexPages: [{ link: 'boss:queen', title: 'Alien Queen', body: 'x' }, { link: 'enemy:0', title: 'Mine' }],
+        entities: [{ id: 'boss.alienQueen', label: 'Alien Queen', scale: 1.5 }] });
+      const row = old.entities.find(e => e.id === 'boss.alienQueen');
+      out['an old save shows the Brood Queen and keeps the rest'] = old.codexPages[0].title === 'Brood Queen' && old.codexPages[0].body === 'x'
+        && old.codexPages[1].title === 'Mine' && row.label === 'Brood Queen' && row.scale === 1.5;
+      d.boss(true, IMGS.queenMaw); out['the Maw can be dropped'] = bossPicture(G.boss) === IMGS.queenMaw; d.clear();
+      d.boss(true); out['the Brood Queen wears the Widow'] = bossPicture(G.boss) === IMGS.queen && IMGS.queen.src.includes('queen_widow'); d.clear();
+      const still = IMGS.praet, strip = document.createElement('canvas'); strip.width = 400; strip.height = 100;
       out['a moving boss picture is four frames, a still is one'] = stripFrames(strip) === 4 && stripFrames(still) === 1;
       HiveTest.open(true);
       const press = t => [...document.querySelectorAll('#spawnTool button')].find(b => b.textContent === t).click();

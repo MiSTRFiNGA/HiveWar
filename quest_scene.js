@@ -185,7 +185,7 @@
       else f = Math.floor(B.t * a.fps) % a.frames;
       if (sheetLine(out, a.img, f, x, y, ph, false, 0, false, RING.boss)) return;
     }
-    const img = B.queen ? IMGS.queen : IMGS.praet, path = artPath(img);
+    const img = bossPicture(B), path = artPath(img);
     if (!path || !img.width) return;
     const frames = stripFrames(img);
     if (frames > 1 && sheetLine(out, img, Math.floor(B.t * BOSS_FPS) % frames, x, y, ph, false, 0, false, RING.boss)) return;

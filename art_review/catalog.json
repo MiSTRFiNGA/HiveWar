@@ -31,12 +31,14 @@
    "used": true,
    "art_approved": true,
    "art_rejected": false,
-   "art_reviewed_at": "2026-12-14 12:18 PM",
-   "concept": "art_review/concepts/burrower.png",
-   "approved": true,
-   "rejected": false,
-   "note": "A big-clawed armoured burrower bursting out of the ground. Our own design. Not in the game yet.",
-   "reviewed_at": "2026-12-16 03:31 PM"
+   "art_reviewed_at": "2026-12-16 03:31 PM",
+   "note": "In the game now.",
+   "kept": [
+    {
+     "label": "Before",
+     "path": "art_src/eric_personal/burrower.png"
+    }
+   ]
   },
   "assets/cyber_a": {
    "name": "Cyber A",
@@ -96,7 +98,17 @@
    "used": true,
    "art_approved": true,
    "art_rejected": false,
-   "art_reviewed_at": "2026-12-14 12:19 PM"
+   "art_reviewed_at": "2026-12-14 12:19 PM",
+   "concept": "art_review/concepts/L10_bg.png",
+   "approved": false,
+   "rejected": false,
+   "note": "The old one shows the film queen. This one is ours: the hive's cracked stone heart, horns and wrecked tanks. Not in the game yet.",
+   "kept": [
+    {
+     "label": "In the level",
+     "path": "art_review/concepts/L10_bg_in_level.jpg"
+    }
+   ]
   },
   "assets/env/L10_path": {
    "name": "L10 Path",
@@ -116,7 +128,17 @@
    "used": true,
    "art_approved": true,
    "art_rejected": false,
-   "art_reviewed_at": "2026-12-14 12:19 PM"
+   "art_reviewed_at": "2026-12-14 12:19 PM",
+   "concept": "art_review/concepts/L10_side.png",
+   "approved": false,
+   "rejected": false,
+   "note": "Your original picture; only the star was lifted off, nothing else changed. Not in the game yet.",
+   "kept": [
+    {
+     "label": "In the level",
+     "path": "art_review/concepts/L10_side_in_level.jpg"
+    }
+   ]
   },
   "assets/env/L1_bg": {
    "name": "L1 Bg",
@@ -206,7 +228,17 @@
    "used": true,
    "art_approved": true,
    "art_rejected": false,
-   "art_reviewed_at": "2026-12-14 12:19 PM"
+   "art_reviewed_at": "2026-12-14 12:19 PM",
+   "concept": "art_review/concepts/L3_side.png",
+   "approved": false,
+   "rejected": false,
+   "note": "Your original picture; only the star was lifted off, nothing else changed. Not in the game yet.",
+   "kept": [
+    {
+     "label": "In the level",
+     "path": "art_review/concepts/L3_side_in_level.jpg"
+    }
+   ]
   },
   "assets/env/L4_bg": {
    "name": "L4 Bg",
@@ -236,7 +268,17 @@
    "used": true,
    "art_approved": true,
    "art_rejected": false,
-   "art_reviewed_at": "2026-12-14 12:19 PM"
+   "art_reviewed_at": "2026-12-14 12:19 PM",
+   "concept": "art_review/concepts/L4_side.png",
+   "approved": false,
+   "rejected": false,
+   "note": "Your original picture; only the star was lifted off, nothing else changed. Not in the game yet.",
+   "kept": [
+    {
+     "label": "In the level",
+     "path": "art_review/concepts/L4_side_in_level.jpg"
+    }
+   ]
   },
   "assets/env/L5_bg": {
    "name": "L5 Bg",
@@ -296,7 +338,17 @@
    "used": true,
    "art_approved": true,
    "art_rejected": false,
-   "art_reviewed_at": "2026-12-14 12:19 PM"
+   "art_reviewed_at": "2026-12-14 12:19 PM",
+   "concept": "art_review/concepts/L6_side.png",
+   "approved": false,
+   "rejected": false,
+   "note": "Your original picture; only the star was lifted off, nothing else changed. Not in the game yet.",
+   "kept": [
+    {
+     "label": "In the level",
+     "path": "art_review/concepts/L6_side_in_level.jpg"
+    }
+   ]
   },
   "assets/env/L7_bg": {
    "name": "L7 Bg",
@@ -356,7 +408,17 @@
    "used": true,
    "art_approved": true,
    "art_rejected": false,
-   "art_reviewed_at": "2026-12-14 12:19 PM"
+   "art_reviewed_at": "2026-12-14 12:19 PM",
+   "concept": "art_review/concepts/L8_side.png",
+   "approved": false,
+   "rejected": false,
+   "note": "Your original picture; only the star was lifted off, nothing else changed. Not in the game yet.",
+   "kept": [
+    {
+     "label": "In the level",
+     "path": "art_review/concepts/L8_side_in_level.jpg"
+    }
+   ]
   },
   "assets/env/L9_bg": {
    "name": "L9 Bg",
@@ -370,7 +432,7 @@
    "concept": "art_review/concepts/L9_bg.png",
    "approved": false,
    "rejected": true,
-   "note": "A torn paper-nest cave with roots and dripping slime. Our own design. Not in the game yet.",
+   "note": "Your original stays.",
    "kept": [
     {
      "label": "In the level",
@@ -401,16 +463,14 @@
    "art_reviewed_at": "2026-12-14 12:19 PM",
    "concept": "art_review/concepts/L9_side.png",
    "approved": false,
-   "rejected": true,
-   "note": "Layered nest wall with roots; no star mark. Our own design. Not in the game yet.",
+   "rejected": false,
+   "note": "Your original picture; only the star was lifted off, nothing else changed. Not in the game yet.",
    "kept": [
     {
      "label": "In the level",
      "path": "art_review/concepts/L9_side_in_level.jpg"
     }
-   ],
-   "reject_reason": "keep original remove star watermark",
-   "reviewed_at": "2026-12-16 03:32 PM"
+   ]
   },
   "assets/env/shared/Tile_Hive01": {
    "name": "Tile Hive01",
@@ -430,7 +490,11 @@
    "used": true,
    "art_approved": true,
    "art_rejected": false,
-   "art_reviewed_at": "2026-12-14 12:19 PM"
+   "art_reviewed_at": "2026-12-14 12:19 PM",
+   "concept": "art_review/concepts/Tile_cyber01.png",
+   "approved": false,
+   "rejected": false,
+   "note": "Your original picture; only the star was lifted off, nothing else changed. Not in the game yet."
   },
   "assets/env/shared/Wall_City01": {
    "name": "Wall City01",
@@ -674,15 +738,15 @@
   },
   "assets/queen_hero": {
    "name": "Queen Hero",
-   "category": "Bosses",
-   "current": "assets/queen_hero.png",
+   "category": "Unused (shipped, not referenced)",
+   "current": "art_src/eric_personal/queen_hero.png",
    "others": [],
-   "used": true,
+   "used": false,
    "art_approved": false,
    "art_rejected": true,
    "art_reject_reason": "this is a frame from her, but she is the aliewn queen from the series, there are several models for her in the art, this one is jsut not a good main one",
    "art_reviewed_at": "2026-12-16 11:28 AM",
-   "note": "Yours to keep: looks like the film creature, so it stays out of the game you sell. See the new designs.",
+   "note": "Out of the game; kept for your own use.",
    "kept": [
     {
      "label": "Personal copy",
@@ -725,18 +789,18 @@
    "used": true,
    "art_approved": true,
    "art_rejected": false,
-   "art_reviewed_at": "2026-12-16 11:27 AM",
-   "concept": "art_review/concepts/subterra_scan_s.png",
-   "approved": true,
-   "rejected": false,
-   "note": "The same burrower, moving: it heaves up and snaps its claws. Our own design. Not in the game yet.",
+   "art_reviewed_at": "2026-12-16 03:31 PM",
+   "note": "In the game now.",
    "kept": [
     {
      "label": "In the level",
      "path": "art_review/concepts/subterra_scan_in_level.jpg"
+    },
+    {
+     "label": "Before",
+     "path": "art_src/eric_personal/subterra_scan.png"
     }
-   ],
-   "reviewed_at": "2026-12-16 03:31 PM"
+   ]
   },
   "assets/swarm/armored_dead_walk": {
    "name": "Armored Dead Walk",
@@ -980,12 +1044,14 @@
    "used": true,
    "art_approved": true,
    "art_rejected": false,
-   "art_reviewed_at": "2026-12-14 12:19 PM",
-   "concept": "art_review/concepts/winged.png",
-   "approved": true,
-   "rejected": false,
-   "note": "A tattered winged horror with clawed limbs and a barbed tail. Our own design. Not in the game yet.",
-   "reviewed_at": "2026-12-16 03:31 PM"
+   "art_reviewed_at": "2026-12-16 03:31 PM",
+   "note": "In the game now.",
+   "kept": [
+    {
+     "label": "Before",
+     "path": "art_src/eric_personal/winged.png"
+    }
+   ]
   },
   "assets/xeno_walk": {
    "name": "Xeno Walk",
@@ -993,17 +1059,13 @@
    "current": "art_review/concepts/xeno_walk.png",
    "others": [],
    "used": false,
-   "note": "Cleaned: the blur between his limbs is gone. Your personal copy, not in the game you sell.",
+   "note": "His toes are whole now. Your own sheet cuts them off, so the missing claw tips were drawn on to match. Your personal copy, not in the game you sell.",
    "kept": [
     {
      "label": "Before",
      "path": "art_src/eric_personal/xeno_walk.png"
     }
-   ],
-   "art_approved": false,
-   "art_rejected": true,
-   "art_reject_reason": "his toes get cut off at the bottom",
-   "art_reviewed_at": "2026-12-16 03:32 PM"
+   ]
   },
   "assets/xenoptera_fly": {
    "name": "Xenoptera Fly",
@@ -1013,18 +1075,18 @@
    "used": true,
    "art_approved": true,
    "art_rejected": false,
-   "art_reviewed_at": "2026-12-16 11:27 AM",
-   "concept": "art_review/concepts/xenoptera_fly_s.png",
-   "approved": true,
-   "rejected": false,
-   "note": "The same winged horror, flapping. Our own design. Not in the game yet.",
+   "art_reviewed_at": "2026-12-16 03:31 PM",
+   "note": "In the game now.",
    "kept": [
     {
      "label": "In the level",
      "path": "art_review/concepts/xenoptera_fly_in_level.jpg"
+    },
+    {
+     "label": "Before",
+     "path": "art_src/eric_personal/xenoptera_fly.png"
     }
-   ],
-   "reviewed_at": "2026-12-16 03:31 PM"
+   ]
   },
   "new/queen_bee": {
    "name": "New queen A: bee",
@@ -1038,7 +1100,7 @@
    "kept": [
     {
      "label": "Today",
-     "path": "assets/queen_hero.png"
+     "path": "art_src/eric_personal/queen_hero.png"
     }
    ],
    "note": "Our own design, matches Xeno A. Approve the one you want; not in the game yet.",
@@ -1057,7 +1119,7 @@
    "kept": [
     {
      "label": "Today",
-     "path": "assets/queen_hero.png"
+     "path": "art_src/eric_personal/queen_hero.png"
     }
    ],
    "note": "Our own design, matches Xeno B. Approve the one you want; not in the game yet.",
@@ -1099,15 +1161,12 @@
    "art_reviewed_at": "2026-12-16 01:58 PM"
   },
   "new/queen_maw": {
-   "name": "New queen C: the Maw",
+   "name": "The Maw",
    "category": "Bosses",
-   "current": "",
+   "current": "assets/queen_maw.png",
    "others": [],
-   "used": false,
-   "concept": "art_review/concepts/queen_maw_idle_s.png",
+   "used": true,
    "fps": 6,
-   "approved": true,
-   "rejected": false,
    "kept": [
     {
      "label": "In level 10",
@@ -1115,22 +1174,21 @@
     },
     {
      "label": "Today",
-     "path": "assets/queen_hero.png"
+     "path": "art_src/eric_personal/queen_hero.png"
     }
    ],
-   "note": "A hulking armoured giant; her chest splits open into a second mouth full of fangs. Our own design. Not in the game yet.",
-   "reviewed_at": "2026-12-16 03:31 PM"
+   "note": "In the spawn tool's Bosses list; not in a level yet.",
+   "art_approved": true,
+   "art_rejected": false,
+   "art_reviewed_at": "2026-12-16 03:31 PM"
   },
   "new/queen_reaper": {
-   "name": "New queen D: the Reaper",
+   "name": "The Reaper",
    "category": "Bosses",
-   "current": "",
+   "current": "assets/queen_reaper.png",
    "others": [],
-   "used": false,
-   "concept": "art_review/concepts/queen_reaper_idle_s.png",
+   "used": true,
    "fps": 6,
-   "approved": true,
-   "rejected": false,
    "kept": [
     {
      "label": "In level 10",
@@ -1138,22 +1196,21 @@
     },
     {
      "label": "Today",
-     "path": "assets/queen_hero.png"
+     "path": "art_src/eric_personal/queen_hero.png"
     }
    ],
-   "note": "A towering armoured centipede with a horned war-mask face and rows of scythe arms. Our own design. Not in the game yet.",
-   "reviewed_at": "2026-12-16 03:31 PM"
+   "note": "In the spawn tool's Bosses list; not in a level yet.",
+   "art_approved": true,
+   "art_rejected": false,
+   "art_reviewed_at": "2026-12-16 03:31 PM"
   },
   "new/queen_widow": {
-   "name": "New queen E: the Widow",
+   "name": "Brood Queen (the Widow)",
    "category": "Bosses",
-   "current": "",
+   "current": "assets/queen_widow.png",
    "others": [],
-   "used": false,
-   "concept": "art_review/concepts/queen_widow_idle_s.png",
+   "used": true,
    "fps": 6,
-   "approved": true,
-   "rejected": false,
    "kept": [
     {
      "label": "In level 10",
@@ -1161,11 +1218,13 @@
     },
     {
      "label": "Today",
-     "path": "assets/queen_hero.png"
+     "path": "art_src/eric_personal/queen_hero.png"
     }
    ],
-   "note": "A giant spiked spider-beast with a cracked skull, tusks and hooked claws. Our own design. Not in the game yet.",
-   "reviewed_at": "2026-12-16 03:31 PM"
+   "note": "In the game now: the Brood Queen on level 10.",
+   "art_approved": true,
+   "art_rejected": false,
+   "art_reviewed_at": "2026-12-16 03:31 PM"
   }
  }
 }

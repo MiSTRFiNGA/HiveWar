@@ -72,16 +72,21 @@ Proposals go in `art_review/concepts` and the asset page. Once Eric approves one
 it in the game and moves the art it replaces to `art_src/eric_personal` (kept for Eric, never in a build). In the game now:
 the re-cut soldier, the redrawn Cyber Mutant, Mutant Enforcer and Zombie Colossus, and two Xenoids of our own design,
 mantis and beetle (`ANIM[0]` and `ANIM[0].alt`: half the crowd each). Renders in `art_src/original_creatures`, cut by
-`tools/cut_creatures.py`. The bee and moth queens were rejected as silly: the queen must be huge, scary and dark.
+`tools/cut_creatures.py`. Also ours now: the burrower and the winged one (`burrower`, `subterra_scan`, `winged`,
+`xenoptera_fly`) and the level 10 boss, renamed **Brood Queen** (`assets/queen_widow.png`, 8 moving frames). Inside the code
+and in saves she is still `boss.alienQueen` / `boss:queen`; `migrateForgeValues` renames old saved pages. Two more approved
+queens, the Maw and the Reaper, are only in the spawn tool (`IMGS.queenMaw`, `IMGS.queenReaper`) until Eric places them.
+Eric's taste: queens huge, scary and dark, never cute; for level art keep his original pictures and only take the star off.
+`tools/unstar.py` does that by subtracting the see-through star, so the painting under it comes back.
 To see art in a level without a headset: `python quest/tools/preview.py --level 5 --times 4 --js "HiveTest.drop.enemy(0, 3)"`.
-Still like the film creature: queen_hero, winged, burrower, subterra_scan, env/L10_bg; milder in the ribbed walls and
+Still like the film creature: env/L10_bg (a replacement is waiting on the page); milder in the ribbed walls and
 floors of levels 1, 2, 4, 7, 8, 10 and Wall_Hive01/Tile_Hive01.
 
 ### Test tools: give items, spawn anything
 
 `test_tools.js`. Computer/phone: **F4** or the **+** button above FORGE's. Headset: cheats menu -> **Open the SPAWN TOOL**,
 plus one on/off "Give" row for each of the 14 weapons and 7 power-ups. The squad carries one gun: the last one switched
-on is in hand; all off gives the old gun back. The screen drops weapons, items, all 17 enemies and both bosses;
+on is in hand; all off gives the old gun back. The screen drops weapons, items, all 17 enemies, the Praetorian and the three queens;
 "Only my drops" silences the level's own waves. No teleport row: HiVE WAR has no map. Needs FORGE on the page.
 Test: `python qa/quest_bridge_test.py`.
 
