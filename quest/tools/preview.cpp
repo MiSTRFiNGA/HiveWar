@@ -111,7 +111,10 @@ int main(int argc, char** argv)
   views::Views view;  // starts as a new install does; its save files go to the work folder
   std::remove((work + "/view_mode2").c_str());
   view.Load(work);
-  struct Shot { const char* name; float pitch, half_fov; } shots[] = {{"chase", -0.36f, 0.72f}, {"table", -0.62f, 0.5f}, {"fp", -0.08f, 0.8f}};
+  // wide, side, back: the chase view again, at headset width, then looking right and behind.
+  struct Shot { const char* name; float yaw, pitch, half_fov; bool last; } shots[] = {
+      {"chase", 0, -0.36f, 0.72f, false}, {"wide", 0, -0.1f, 0.85f, false}, {"side", -1.3f, -0.2f, 0.85f, false},
+      {"back", 3.1f, -0.2f, 0.85f, true}, {"table", 0, -0.62f, 0.5f, true}, {"fp", 0, -0.08f, 0.8f, true}};
   for (const Shot& shot : shots)
   {
     const bool table = view.mode() == views::Mode::Tabletop;
@@ -125,7 +128,7 @@ int main(int argc, char** argv)
     s.params.lights = lights;
     effects.Prepare(s.params.eye);
     const XrFovf fov{-shot.half_fov, shot.half_fov, shot.half_fov, -shot.half_fov};
-    const xm::Mat vp = xm::Mul(xm::Projection(fov), xm::InversePose({xm::YawPitch(0, shot.pitch), {0, 0, 0}}));
+    const xm::Mat vp = xm::Mul(xm::Projection(fov), xm::InversePose({xm::YawPitch(shot.yaw, shot.pitch), {0, 0, 0}}));
     glViewport(0, 0, kSize, kSize);
     glClearColor(0.18f, 0.16f, 0.14f, 0);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
@@ -143,7 +146,8 @@ int main(int argc, char** argv)
     for (int y = kSize - 1; y >= 0; --y)
       for (int x = 0; x < kSize; ++x)
         f.write(reinterpret_cast<const char*>(&px[(size_t(y) * kSize + x) * 4]), 3);
-    view.Cycle();
+    if (shot.last)
+      view.Cycle();
   }
   return 0;
 }

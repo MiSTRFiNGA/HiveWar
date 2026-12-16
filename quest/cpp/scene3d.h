@@ -176,7 +176,7 @@ private:
     GLsizei count;
   };
   using Batches = std::map<int, std::vector<Vertex>>;
-  enum Pass { kBase, kCorridor, kOpaque, kSoft, kBars, kText, kPassCount };
+  enum Pass { kBase, kCorridor, kOpaque, kLand, kSoft, kBars, kText, kPassCount };
   struct PassBuffer
   {
     GLuint vbo = 0;
@@ -197,6 +197,7 @@ private:
   void Upload(GLuint vbo, const Batches& b, std::vector<Range>& ranges);
   void BuildStandees(const Frame& frame, const DrawParams& p, Batches& opaque, Batches& soft);
   void BuildCorridor(float scroll, const DrawParams& p, Batches& b);
+  void BuildLand(float scroll, Batches& b);
   void BuildGate(const Gate& g, Batches& opaque, Batches& soft);
   void BuildTank(const Decal& d, Batches& opaque, Batches& soft);
   void BuildDot(const Dot& d, const DrawParams& p, Batches& opaque, Batches& soft);

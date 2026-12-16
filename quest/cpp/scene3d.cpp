@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <iterator>
 #include <sstream>
 
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, "HiveWarVR", __VA_ARGS__)
@@ -30,7 +31,16 @@ constexpr float kNeonWidthPx = 7;
 constexpr float kFullShotPx = 700;        // first person: shots this far off are drawn full size
 constexpr float kWallZoom = 2.2f;          // how much more of the panel a lowered wall shows than its height alone
 constexpr uint32_t kNeonLeft = 0xFFCC33FF, kNeonRight = 0xFFFFEE22;  // the flat game's #f3c and #2ef (0xAABBGGRR)
-constexpr float kBackdropWidthLanes = 2.2f; // one backdrop picture at the hive end, in lane widths
+// The level picture stands at the hive end: one large copy in the middle, dimmer ones behind it to the sides. Each
+// fades out on every edge, so they melt together (never mirrored: that showed as a kaleidoscope seam).
+struct Skyline { float at, width, light; };  // centre and width in lane widths, brightness; farthest first
+constexpr Skyline kSkyline[] = {{-7.4f, 4.2f, 0.45f}, {7.4f, 4.2f, 0.45f}, {-5.2f, 3.6f, 0.6f}, {5.2f, 3.6f, 0.6f},
+                                {-2.6f, 3.8f, 0.8f},  {2.6f, 3.8f, 0.8f},  {0.f, 3.4f, 1.f}};
+// The land around the lane, from its edge outwards and from behind you to past the skyline (game px).
+struct Fade { float at, light, alpha; };
+constexpr Fade kLandOut[] = {{0, 0.2f, 1}, {140, 0.5f, 1}, {1100, 0.45f, 1}, {3000, 0.4f, 0.85f}, {6500, 0.35f, 0}};
+constexpr float kLandBehindPx = 1500, kLandBeyondPx = 900;
+constexpr float kLandZoom = 2.5f;          // its tiles are this much larger than the lane's, so they repeat less
 const char* kShotNames[5] = {"hose", "soda", "disc", "blower", "citation"};
 const char* kKillNames[5] = {"goo", "acid", "psy", "cyber", "boss"};
 
@@ -439,22 +449,25 @@ void Scene3D::BuildWorld()
   {
     const int tex = TextureFor(c.backdrop);
     const Texture& t = m_textures[tex];
-    const float w = (c.x1 - c.x0) * kBackdropWidthLanes, h = w * t.height / std::max(1, t.width);
-    const float mid = LaneMidX(), y = FarY() - 4;
-    // Mirrored copies carry on around you, and every outer edge fades into the sky, so it never reads as a board.
-    const float below = h * 0.9f;
-    const float xs[4] = {-3.2f, -1.6f, 1.6f, 3.2f};                 // from the middle, in pictures
-    const float ys[4] = {-below, 0, h * 0.72f, h};
-    auto at = [&](int i, int j) {
-      const bool edge = i == 0 || i == 3 || j == 0 || j == 3;
-      Vertex out = V(mid + xs[i] * w, ys[j], y, xs[i] + 0.5f, std::max(0.004f, 1 - ys[j] / h), edge ? 0x00FFFFFFu : 0xFFFFFFFFu);
-      out.emit = 255;
-      out.soft = 255;
-      return out;
-    };
-    for (int i = 0; i < 3; ++i)
-      for (int j = 0; j < 3; ++j)
-        Quad(soft, tex, at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1));
+    const float lane = c.x1 - c.x0, y = FarY() - 4;
+    const float us[4] = {0, 0.3f, 0.7f, 1}, vs[4] = {0, 0.14f, 0.62f, 1};  // across and up the picture
+    int layer = 0;
+    for (const Skyline& s : kSkyline)
+    {
+      const float w = lane * s.width, h = w * t.height / std::max(1, t.width);
+      const float left = LaneMidX() + s.at * lane - w / 2, depth = y - 6.f * (int(std::size(kSkyline)) - 1 - layer++);
+      auto at = [&](int i, int j) {
+        const bool edge = i == 0 || i == 3 || j == 0 || j == 3;
+        Vertex out = V(left + us[i] * w, vs[j] * h, depth, us[i], std::max(0.004f, 1 - vs[j]),
+                       Shade(edge ? 0x00FFFFFFu : 0xFFFFFFFFu, s.light));
+        out.emit = 255;
+        out.soft = 255;
+        return out;
+      };
+      for (int i = 0; i < 3; ++i)
+        for (int j = 0; j < 3; ++j)
+          Quad(soft, tex, at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1));
+    }
   }
   Upload(m_static_vbo, b, m_static);
   Upload(m_static_soft_vbo, soft, m_static_soft);
@@ -503,6 +516,46 @@ void Scene3D::BuildCorridor(float scroll, const DrawParams& p, Batches& b)
     Quad(b, left, V(c.x0, 0, y, 0, 1, 0xFFA8A8A8), V(c.x1, 0, y, uw, 1, 0xFFA8A8A8), V(c.x1, wh, y, uw, vt, 0xFFA8A8A8),
          V(c.x0, wh, y, 0, vt, 0xFFA8A8A8));
   }
+}
+
+// The level's floor carries on outside the walls, all around you, and fades into the haze at the horizon. It rides
+// with the lane's scroll.
+void Scene3D::BuildLand(float scroll, Batches& b)
+{
+  const Corridor& c = m_corridor;
+  if (c.path.empty())
+    return;
+  const int tex = TextureFor(c.path);
+  const float y_far = FarY(), y_near = c.near_y + c.behind, base = c.density / 1.19f + scroll;
+  const float u_per_px = c.tiles_across / ((c.x1 - c.x0) * kLandZoom);
+  const Fade along[] = {{y_far - kLandBeyondPx, 0.6f, 0}, {y_far, 0.7f, 1}, {y_near, 1, 1}, {y_near + kLandBehindPx, 0.8f, 0}};
+  for (const float side : {-1.f, 1.f})
+  {
+    auto at = [&](const Fade& out, const Fade& f) {
+      const float x = (side < 0 ? c.x0 : c.x1) + side * out.at;
+      const uint32_t alpha = uint32_t(out.alpha * f.alpha * 255) << 24;
+      Vertex v = V(x, 0, f.at, out.at * u_per_px, -((c.near_y - f.at) / c.tile_len + base) / kLandZoom,
+                   Shade(0x00FFFFFFu, out.light * f.light) | alpha);
+      v.lift = kFloorLift;
+      v.soft = 255;
+      return v;
+    };
+    for (size_t i = 0; i + 1 < std::size(kLandOut); ++i)
+      for (size_t j = 0; j + 1 < std::size(along); ++j)
+        Quad(b, tex, at(kLandOut[i], along[j]), at(kLandOut[i + 1], along[j]), at(kLandOut[i + 1], along[j + 1]),
+             at(kLandOut[i], along[j + 1]));
+  }
+  // Past the hive end and behind you the lane's own strip has no floor: join the two sides.
+  const float u = c.tiles_across / kLandZoom;
+  auto end = [&](float x, float u_at, const Fade& f) {
+    Vertex v = V(x, 0, f.at, u_at, -((c.near_y - f.at) / c.tile_len + base) / kLandZoom,
+                 Shade(0x00FFFFFFu, f.light * kLandOut[1].light) | uint32_t(f.alpha * 255) << 24);
+    v.lift = kFloorLift;
+    v.soft = 255;
+    return v;
+  };
+  for (const size_t j : {size_t(0), size_t(2)})
+    Quad(b, tex, end(c.x0, 0, along[j]), end(c.x1, u, along[j]), end(c.x1, u, along[j + 1]), end(c.x0, 0, along[j + 1]));
 }
 
 Frame Scene3D::ParseFrame(const std::string& text)
@@ -871,7 +924,7 @@ void Scene3D::Prepare(const Frame& frame, const DrawParams& p)
     BuildWorld();
   if (!m_world_ready)
     return;
-  Batches base, corridor, dyn, soft, bars, text;
+  Batches base, corridor, land, dyn, soft, bars, text;
   if (p.board_base)
   {
     // The slab: four sides from the board's surface down, and a bottom (the ground tiles are its top).
@@ -882,6 +935,8 @@ void Scene3D::Prepare(const Frame& frame, const DrawParams& p)
           vx.y = -kBaseDepth;
   }
   BuildCorridor(frame.scroll, p, corridor);
+  if (!p.board_base)  // the tabletop board stands in your room
+    BuildLand(frame.scroll, land);
   BuildStandees(frame, p, dyn, soft);
   for (const Gate& g : frame.gates)
     BuildGate(g, dyn, soft);
@@ -895,7 +950,7 @@ void Scene3D::Prepare(const Frame& frame, const DrawParams& p)
     BuildText(GateLabel(g), p, text);
   for (const Label& l : frame.labels)
     BuildText(l, p, text);
-  const Batches* const built[kPassCount] = {&base, &corridor, &dyn, &soft, &bars, &text};
+  const Batches* const built[kPassCount] = {&base, &corridor, &dyn, &land, &soft, &bars, &text};
   for (int i = 0; i < kPassCount; ++i)
     Upload(m_passes[i].vbo, *built[i], m_passes[i].ranges);
 }
@@ -951,6 +1006,7 @@ void Scene3D::Draw(const xm::Mat& view_proj, const DrawParams& p)
   glEnable(GL_POLYGON_OFFSET_FILL);
   glPolygonOffset(-1.f, -4.f);
   glUniform4f(m_u_clip, p.clip[0], p.clip[1], p.clip[2], p.clip[3]);  // the backdrop is not part of the tabletop board
+  DrawPass(kLand);
   DrawBatches(m_static_soft_vbo, m_static_soft);
   glUniform4f(m_u_clip, -1e9f, -1e9f, 1e9f, 1e9f);
   DrawPass(kSoft);

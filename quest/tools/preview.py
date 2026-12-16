@@ -5,7 +5,7 @@ the app's own C++ renderer (preview.cpp, through ANGLE).
 
     python quest/tools/preview.py [--level 3] [--times 6,20] [--boss]
 
-Pictures land in quest/build/preview/ (gitignored): <n>_flat.png, <n>_chase.png, <n>_table.png, <n>_fp.png.
+Pictures land in quest/build/preview/ (gitignored): <n>_flat.png, <n>_chase.png (+ _wide, _side, _back), <n>_table.png, <n>_fp.png.
 Needs: Visual Studio 2022 Build Tools, the Android NDK, Playwright with its Chromium.
 """
 import argparse

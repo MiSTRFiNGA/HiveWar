@@ -166,8 +166,8 @@ struct Follower
 // QuestPad action rows, in this order (ids are the ini keys).
 enum Action { kMoveUp, kMoveDown, kMoveLeft, kMoveRight, kAimUp, kAimDown, kAimLeft, kAimRight,
               kFire, kSwap, kItem, kPause, kActionCount };
-// QuestPad settings rows: the room behind the table, then the cheats.
-enum Cheat { kPassthrough, kCheatLives, kCheatGod, kCheatAmmo, kCheatOneHit, kCheatKit, kCheatForge, kCheatCount };
+// QuestPad settings rows, in this order: FORGE first, the room behind the table, then the cheats.
+enum Cheat { kCheatForge, kPassthrough, kCheatLives, kCheatGod, kCheatAmmo, kCheatOneHit, kCheatKit, kCheatCount };
 
 void Check(XrResult r, const char* what)
 {
@@ -426,13 +426,13 @@ void Host::InitXr(JNIEnv* env)
              {"Swap", "Tap (second button)", kA},
              {"Item", "Back", kB, kX},
              {"Pause", "Pause", kY, kMenu}},
-            {{"Passthrough", "Passthrough on the tabletop (your room)", true},
+            {{"CheatForge", "Open HiVE FORGE (game editor)", false},
+             {"Passthrough", "Passthrough on the tabletop (your room)", true},
              {"CheatLives", "Cheat: Squad never below 10", false},
              {"CheatInvincible", "Cheat: Invincible", false},
              {"CheatAmmo", "Cheat: Squad of at least 60", false},
              {"CheatOneHit", "Cheat: One-hit enemies", false},
-             {"CheatKit", "Cheat: Unlimited credits (kept)", false},
-             {"CheatForge", "Open HiVE FORGE (game editor)", false}});
+             {"CheatKit", "Cheat: Unlimited credits (kept)", false}});
   if (!snap_.Init(session_, local_))
     LOGE("snapshot panel unavailable");
   if (!menu_.Init(session_, local_))

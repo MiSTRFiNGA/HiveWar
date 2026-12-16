@@ -98,7 +98,7 @@ void main() {
   float h = d.y;
   vec3 top = vec3(0.05, 0.04, 0.14), mid = vec3(0.12, 0.08, 0.26), hor = vec3(0.24, 0.17, 0.42);
   vec3 c = h > 0.0 ? mix(mix(hor, mid, smoothstep(0.0, 0.2, h)), top, smoothstep(0.15, 0.8, h))
-                   : mix(hor * 0.55, vec3(0.03, 0.02, 0.05), smoothstep(0.0, 0.2, -h));
+                   : mix(hor, vec3(0.09, 0.06, 0.17), smoothstep(0.0, 0.35, -h));
   vec3 g = d * 170.0;
   vec3 f = fract(g) - 0.5;
   float r = hash(floor(g));
