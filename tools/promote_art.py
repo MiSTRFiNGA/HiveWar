@@ -1,4 +1,4 @@
-"""Moves approved proposals into the game. The art they replace goes to art_src/previous/ (never packed into a build)
+"""Moves approved proposals into the game. The art they replace goes to art_src/eric_personal/ (never packed into a build)
 and stays on the asset page as "Before". Run once per batch, from the repo root:
 
     python tools/promote_art.py assets/soldier_fire assets/swarm/cyber_mutant_walk
@@ -12,7 +12,7 @@ import shutil
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 CATALOG = ROOT / "art_review" / "catalog.json"
-PREVIOUS = "art_src/previous"
+PREVIOUS = "art_src/eric_personal"
 CONCEPT_FIELDS = ("concept", "concept_others", "concept_frames", "approved", "rejected", "reject_reason", "reviewed_at",
                   "art_reject_reason")
 

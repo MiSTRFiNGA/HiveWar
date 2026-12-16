@@ -115,9 +115,13 @@
     kill();
     if (dropped && G.meta.endless !== endless) { G.meta.endless = endless; save(); }
   };
+  const forced = new Set();                          // FORGE_DBG switches turned on from this screen: they end with the run
+  function force(name) { FORGE_DBG[name] = !FORGE_DBG[name]; if (FORGE_DBG[name]) forced.add(name); else forced.delete(name); }
   startRun = function testStart(...a) {
     start(...a);
     kept = null;
+    for (const name of forced) FORGE_DBG[name] = false;
+    forced.clear();
     for (const name of perksOn.keys()) perksOn.set(name, 0);
   };
   levelStart = function testLevel() { onlyMine = false; note = ''; nextStart(); if (isOpen()) draw(); };
@@ -171,8 +175,8 @@
     acts = [];
     const scroll = panel.querySelector('.list') ? panel.querySelector('.list').scrollTop : 0;
     panel.innerHTML = `<header><b>Spawn tool</b>${btn('Only my drops', () => { onlyMine = !onlyMine; heldT = G.levelT; }, onlyMine)}` +
-      btn('Freeze', () => { FORGE_DBG.pause = !FORGE_DBG.pause; }, !!FORGE_DBG.pause) +
-      btn('Can’t die', () => { FORGE_DBG.invincible = !FORGE_DBG.invincible; }, !!FORGE_DBG.invincible) +
+      btn('Freeze', () => force('pause'), !!FORGE_DBG.pause) +
+      btn('Can’t die', () => force('invincible'), !!FORGE_DBG.invincible) +
       `${btn('Clear', drop.clear)}${btn('Close', () => open(false))}</header>` +
       `<nav>${TABS.map(t => btn(t, () => { tab = t; }, t === tab)).join('')}</nav>${note ? `<p role="status">${note}</p>` : ''}<div class="list">${LISTS[tab]().join('')}</div>`;
     panel.querySelector('.list').scrollTop = scroll;

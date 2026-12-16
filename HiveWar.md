@@ -69,7 +69,7 @@ SkullCrush 28d2079): don't edit them here, ask that project. HiVE WAR's settings
 ### New art and how it gets in (2026-12-16)
 
 Proposals go in `art_review/concepts` and the asset page. Once Eric approves one, `python tools/promote_art.py <key>` puts
-it in the game and moves the art it replaces to `art_src/previous` (kept for Eric, never in a build). In the game now:
+it in the game and moves the art it replaces to `art_src/eric_personal` (kept for Eric, never in a build). In the game now:
 the re-cut soldier, the redrawn Cyber Mutant, Mutant Enforcer and Zombie Colossus, and two Xenoids of our own design,
 mantis and beetle (`ANIM[0]` and `ANIM[0].alt`: half the crowd each). Renders in `art_src/original_creatures`, cut by
 `tools/cut_creatures.py`. The bee and moth queens were rejected as silly: the queen must be huge, scary and dark.

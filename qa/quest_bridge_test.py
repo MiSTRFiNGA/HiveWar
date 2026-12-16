@@ -58,7 +58,13 @@ def test_tools(page: Page) -> dict[str, bool]:
       G.state = 'shop'; G.meta.dmg = 3; G.credits = 777; d.enemy(0, 5); d.boss(true);
       out['nothing outside a level, upgrades kept'] = G.state === 'shop' && G.meta.dmg === 3 && G.credits === 777;
       G.state = 'play'; G.weapon = 9; G.perks = { Magnet: 2 }; HiveTest.give(1 << 4, 1 << 4); startRun('campaign'); HiveTest.give(0, 0);
-      out['no leftovers in the next run'] = G.weapon === 0 && !G.perks.Magnet; return out; }""")
+      out['no leftovers in the next run'] = G.weapon === 0 && !G.perks.Magnet;
+      HiveTest.open(true);
+      const press = t => [...document.querySelectorAll('#spawnTool button')].find(b => b.textContent === t).click();
+      FORGE_DBG.invincible = FORGE_DBG.pause = false; press('Can’t die'); press('Freeze'); const on = FORGE_DBG.invincible && FORGE_DBG.pause; startRun('campaign');
+      out['can not die and freeze end with the run'] = on && !FORGE_DBG.invincible && !FORGE_DBG.pause;
+      FORGE_DBG.invincible = true; startRun('campaign');
+      out["FORGE's own switch is left alone"] = FORGE_DBG.invincible; FORGE_DBG.invincible = false; HiveTest.open(false); return out; }""")
     return {
         "Give on: gun in hand and power-up at full rank": on == {"w": 4, "p": 3},
         "Give: the last gun switched on wins; a power-up switched off is gone": last == {"w": 11, "p": None},

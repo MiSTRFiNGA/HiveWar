@@ -4,7 +4,7 @@
   "assets/biomorph_a": {
    "name": "Biomorph A",
    "category": "Unused (shipped, not referenced)",
-   "current": "art_src/previous/biomorph_a.png",
+   "current": "art_src/eric_personal/biomorph_a.png",
    "others": [],
    "used": false,
    "art_approved": true,
@@ -15,7 +15,7 @@
   "assets/biomorph_b": {
    "name": "Biomorph B",
    "category": "Unused (shipped, not referenced)",
-   "current": "art_src/previous/biomorph_b.png",
+   "current": "art_src/eric_personal/biomorph_b.png",
    "others": [],
    "used": false,
    "art_approved": true,
@@ -674,7 +674,7 @@
    "kept": [
     {
      "label": "Before",
-     "path": "art_src/previous/soldier_fire.png"
+     "path": "art_src/eric_personal/soldier_fire.png"
     }
    ]
   },
@@ -714,10 +714,10 @@
   "assets/swarm/biomorph_walk": {
    "name": "Biomorph Walk",
    "category": "Unused (shipped, not referenced)",
-   "current": "art_src/previous/swarm/biomorph_walk_s.png",
+   "current": "art_src/eric_personal/swarm/biomorph_walk_s.png",
    "others": [
-    "art_src/previous/swarm/biomorph_walk_se.png",
-    "art_src/previous/swarm/biomorph_walk_sw.png"
+    "art_src/eric_personal/swarm/biomorph_walk_se.png",
+    "art_src/eric_personal/swarm/biomorph_walk_sw.png"
    ],
    "used": false,
    "art_approved": true,
@@ -767,7 +767,7 @@
    "kept": [
     {
      "label": "Before",
-     "path": "art_src/previous/swarm/cyber_mutant_walk_s.png"
+     "path": "art_src/eric_personal/swarm/cyber_mutant_walk_s.png"
     }
    ]
   },
@@ -787,7 +787,7 @@
    "kept": [
     {
      "label": "Before",
-     "path": "art_src/previous/swarm/mutant_enforcer_walk_s.png"
+     "path": "art_src/eric_personal/swarm/mutant_enforcer_walk_s.png"
     }
    ]
   },
@@ -898,7 +898,7 @@
    "kept": [
     {
      "label": "Before",
-     "path": "art_src/previous/swarm/zombie_colossus_walk_s.png"
+     "path": "art_src/eric_personal/swarm/zombie_colossus_walk_s.png"
     }
    ]
   },
@@ -952,7 +952,7 @@
    "kept": [
     {
      "label": "Before",
-     "path": "art_src/previous/xeno_walk.png"
+     "path": "art_src/eric_personal/xeno_walk.png"
     }
    ]
   },
@@ -1013,7 +1013,7 @@
    "kept": [
     {
      "label": "Today",
-     "path": "art_src/previous/swarm/biomorph_walk_s.png"
+     "path": "art_src/eric_personal/swarm/biomorph_walk_s.png"
     }
    ],
    "note": "In the game now.",
@@ -1030,7 +1030,7 @@
    "kept": [
     {
      "label": "Today",
-     "path": "art_src/previous/swarm/biomorph_walk_s.png"
+     "path": "art_src/eric_personal/swarm/biomorph_walk_s.png"
     }
    ],
    "note": "In the game now.",
