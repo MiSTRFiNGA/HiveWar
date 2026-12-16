@@ -7,6 +7,7 @@ every frame is the same creature and the loop never flickers.
 
     python tools/cut_creatures.py
 """
+from collections.abc import Callable
 from pathlib import Path
 
 import numpy as np
@@ -22,6 +23,9 @@ QUEEN_CELL, QUEEN_FRAMES = 512, 8
 BREATH = 0.018           # how far she rises and falls, as a part of her height
 SWAY = 0.016             # how far the ends of her limbs move, as a part of her height
 RIM_LIGHT = np.array([38, 120, 118])
+GREEN_RIM = np.array([95, 175, 60])
+SMALL_GAMMA = 0.55       # small enemies are opened up more than a boss: they must read from far away
+WING_JOINT = (0.07, 0.42)  # the winged one's shoulders: from the middle, from the top
 PULSE = 0.35             # how much her cold light brightens and dims
 CELL, MARGIN = 256, 6
 BACKGROUND = 70          # colour distance to the backdrop that still counts as backdrop
@@ -63,7 +67,7 @@ def cut_purple(path: Path) -> Image.Image:
     return Image.fromarray(out, "RGBA")
 
 
-def cold_light(figure: Image.Image) -> Image.Image:
+def cold_light(figure: Image.Image, colour: np.ndarray = RIM_LIGHT, gamma: float = 0.74) -> Image.Image:
     """Black armour in a black hive: opens the middle tones and runs a thin teal light along her outline, stronger
     towards the top, so her shape reads at game size."""
     rgba = np.asarray(figure).astype(float)
@@ -72,8 +76,8 @@ def cold_light(figure: Image.Image) -> Image.Image:
     rim = np.exp(-((depth - 2.5) / 3.5) ** 2) * (alpha > 0.5)
     high = np.linspace(1, 0.35, rgba.shape[0])[:, None]
     grain = 0.45 + np.clip(rgba[..., :3].max(2) / 70, 0, 1) * 0.55      # follows the painting, so it isn't a drawn line
-    open_tones = 255 * (rgba[..., :3] / 255) ** 0.74
-    lit = open_tones + (rim * high * grain)[..., None] * RIM_LIGHT
+    open_tones = 255 * (rgba[..., :3] / 255) ** gamma
+    lit = open_tones + (rim * high * grain)[..., None] * colour
     return Image.fromarray(np.dstack([np.clip(lit, 0, 255), rgba[..., 3]]).astype(np.uint8), "RGBA")
 
 
@@ -98,6 +102,63 @@ def walk(stand: Image.Image, step: Image.Image) -> Image.Image:
     return sheet
 
 
+def bend(figure: np.ndarray, rows: np.ndarray, cols: np.ndarray) -> np.ndarray:
+    """The figure with every pixel taken from (rows, cols) of the original."""
+    return np.dstack([ndimage.map_coordinates(figure[..., c], [rows, cols], order=1, mode="constant") for c in range(4)])
+
+
+def pulse(figure: np.ndarray, phase: float) -> np.ndarray:
+    """Her cold light, or a creature's green light, brightening and dimming."""
+    light = np.clip((figure[..., 1] - figure[..., 0] - 25) / 70, 0, 1)[..., None]
+    figure[..., :3] *= 1 + PULSE * light * np.sin(phase - 0.8)
+    return np.clip(figure, 0, 255)
+
+
+def lunge_frame(figure: np.ndarray, phase: float) -> np.ndarray:
+    """The burrower heaves up out of its hole and sinks back; the rubble around it lies still."""
+    height, width = figure.shape[:2]
+    rows, cols = np.mgrid[0:height, 0:width].astype(float)
+    top, floor = np.flatnonzero(figure[..., 3].max(1) > 20)[[0, -1]]
+    free = np.clip((top + 0.62 * (floor - top) - rows) / (0.3 * (floor - top)), 0, 1)
+    side = (cols - width / 2) / (width / 2)
+    heave = 0.045 * height * free * np.sin(phase)
+    snap = np.sign(side) * 0.035 * width * np.clip(np.abs(side) * 2 - 0.5, 0, 1) * free * np.sin(phase - 0.7)
+    return pulse(bend(figure, rows + heave, cols + snap), phase)
+
+
+def flap_frame(figure: np.ndarray, phase: float) -> np.ndarray:
+    """One moment of the wing beat: each wing turns around its shoulder, the body bobs against it."""
+    height, width = figure.shape[:2]
+    rows, cols = np.mgrid[0:height, 0:width].astype(float)
+    side = (cols - width / 2) / (width / 2)
+    wing = np.clip((np.abs(side) - 0.14) / 0.3, 0, 1)
+    angle = np.radians(-18 + 24 * np.cos(phase)) * wing * -np.sign(side)   # from a little above the drawing to well below it
+    py, px = WING_JOINT[1] * height, width / 2 + np.sign(side) * WING_JOINT[0] * width
+    dy, dx = rows - py, cols - px
+    bob = 0.025 * height * np.cos(phase)
+    turned_rows = py + dy * np.cos(angle) - dx * np.sin(angle) - bob
+    turned_cols = px + dx * np.cos(angle) + dy * np.sin(angle)
+    return pulse(bend(figure, turned_rows, turned_cols), phase)
+
+
+def loop(figure: Image.Image, cell: int, frames: int, moment: Callable[[np.ndarray, float], np.ndarray], part: float) -> Image.Image:
+    """A creature's loop in square cells; the figure fills `part` of a cell, the rest is room to move."""
+    small = shrink(figure, cell * part / max(figure.size))
+    square = Image.new("RGBA", (cell, cell))
+    square.paste(small, ((cell - small.width) // 2, (cell - small.height) // 2))
+    pixels = np.asarray(square.convert("RGBa")).astype(float)
+    sheet = Image.new("RGBA", (cell * frames, cell))
+    for i in range(frames):
+        sheet.paste(as_picture(moment(pixels, 2 * np.pi * i / frames)), (i * cell, 0))
+    return sheet
+
+
+def as_picture(premultiplied: np.ndarray) -> Image.Image:
+    whole = premultiplied.round().astype(np.uint8)
+    whole[..., :3] = np.minimum(whole[..., :3], whole[..., 3:])
+    return Image.frombytes("RGBa", (whole.shape[1], whole.shape[0]), whole.tobytes()).convert("RGBA")
+
+
 def idle_frame(figure: np.ndarray, phase: float) -> np.ndarray:
     """The figure (premultiplied RGBA floats, feet on the bottom row) at one moment of its idle loop."""
     height, width = figure.shape[:2]
@@ -108,12 +169,7 @@ def idle_frame(figure: np.ndarray, phase: float) -> np.ndarray:
     loose = np.clip(out * 1.4 - 0.35, 0, 1) * np.clip(above * 3, 0, 1)   # limbs swing, her body does not
     up = BREATH * height * above * np.sin(phase) + SWAY * height * loose * np.sin(phase - 1.1 - 2.2 * out + 0.5 * np.sign(side))
     wide = np.sign(side) * SWAY * 0.6 * height * loose * np.sin(phase - 0.6) + 0.004 * width * side * above * np.sin(phase)
-    where = [rows + up, cols - wide]
-    bent = np.dstack([ndimage.map_coordinates(figure[..., c], where, order=1, mode="constant") for c in range(4)])
-    red, green, blue = bent[..., 0], bent[..., 1], bent[..., 2]
-    light = np.clip((np.minimum(green, blue) - red - 25) / 70, 0, 1)[..., None]  # only the teal glow
-    bent[..., :3] *= 1 + PULSE * light * np.sin(phase - 0.8)
-    return np.clip(bent, 0, 255)
+    return pulse(bend(figure, rows + up, cols - wide), phase)
 
 
 def idle(queen: Image.Image) -> Image.Image:
@@ -125,9 +181,7 @@ def idle(queen: Image.Image) -> Image.Image:
     figure = np.asarray(cell.convert("RGBa")).astype(float)[:QUEEN_CELL - MARGIN]
     sheet = Image.new("RGBA", (QUEEN_CELL * QUEEN_FRAMES, QUEEN_CELL))
     for i in range(QUEEN_FRAMES):
-        bent = idle_frame(figure, 2 * np.pi * i / QUEEN_FRAMES).round().astype(np.uint8)
-        bent[..., :3] = np.minimum(bent[..., :3], bent[..., 3:])
-        sheet.paste(Image.frombytes("RGBa", (bent.shape[1], bent.shape[0]), bent.tobytes()).convert("RGBA"), (i * QUEEN_CELL, 0))
+        sheet.paste(as_picture(idle_frame(figure, 2 * np.pi * i / QUEEN_FRAMES)), (i * QUEEN_CELL, 0))
     return sheet
 
 
@@ -135,7 +189,13 @@ def main() -> None:
     for name in QUEENS:
         queen = cold_light(cut_purple(SOURCE / f"{name}.png"))
         queen = queen.crop(queen.getchannel("A").getbbox())
-        idle(queen).save(OUT / f"{name}_idle.png")
+        idle(queen).save(OUT / f"{name}_idle_s.png")
+    for name, strip, frames, moment, part in (("burrower", "subterra_scan", 5, lunge_frame, 0.9),
+                                               ("winged", "xenoptera_fly", 4, flap_frame, 0.84)):
+        creature = cold_light(cut_purple(SOURCE / f"{name}.png"), GREEN_RIM, SMALL_GAMMA)
+        creature = creature.crop(creature.getchannel("A").getbbox())
+        shrink(creature, CELL * 2 / max(creature.size)).save(OUT / f"{name}.png")
+        loop(creature, CELL, frames, moment, part).save(OUT / f"{strip}_s.png")
     for name in XENOS:
         step = SOURCE / f"{name}_step.png"
         if not step.is_file():
