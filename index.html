@@ -2593,6 +2593,16 @@ function sheetUnion(img){
   } catch (e) { img._union = {x: 0, y: 0, w: cs, h: cs, cs}; }
   return img._union;
 }
+// The enemy art is dark on a dark road. Screening each sheet over itself once, on first use, opens the
+// shadows so the horde reads; the source art files stay as they are.
+function litSheet(img){
+  if (img._lit) return img._lit;
+  const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+  const g = c.getContext('2d');
+  g.drawImage(img, 0, 0);
+  g.globalCompositeOperation = 'screen'; g.drawImage(img, 0, 0);
+  return img._lit = c;
+}
 function drawEnemyAnim(e,px,py,size){          // draw current animated frame; returns true if drawn
   const a = animSheet(e.kind, animFace(e));
   if (!a || !a.img || !a.img.ok) return false;
@@ -2600,7 +2610,7 @@ function drawEnemyAnim(e,px,py,size){          // draw current animated frame; r
   const f=Math.floor(e.t*(a.fps||8))%frames;
   const u=sheetUnion(a.img);
   const sc=size/Math.max(u.w,u.h,1), dw=u.w*sc, dh=u.h*sc;
-  cx.drawImage(a.img, f*cs+u.x, u.y, u.w, u.h, px-dw/2, py-dh/2, dw, dh);
+  cx.drawImage(litSheet(a.img), f*cs+u.x, u.y, u.w, u.h, px-dw/2, py-dh/2, dw, dh);
   return true;
 }
 function drawDeathFx(dt){                      // FORGE 'Die' anims: play once, then vanish
@@ -2711,11 +2721,12 @@ function drawPerspectiveRoad(){
   if(env.path.ok){ try{
     let pc=env.path._pc;
     if(!pc){                                           // seamless: every copy is mirrored against its neighbours
-      const tw=env.path.width, th=env.path.height, wide=tw/th>=2;
-      const across=wide?2:4, down=wide?2:1;             // wide strips: 2 across, 2 rows per tile, so the art keeps its shape
-      pc=env.path._pc=document.createElement('canvas'); pc.width=tw*across; pc.height=th*down*2;
+      const tw=env.path.width, th=env.path.height;
+      const across=tw/th>=2?1:2;                        // wide art spans the road, squarer art goes twice across
+      pc=env.path._pc=document.createElement('canvas'); pc.width=tw*across; pc.height=th*4;
+      pc._len=2*4*th/(tw*across);                       // a row and its mirror, in vAt units (a quarter road width)
       const g=pc.getContext('2d');
-      for(let r=0;r<down*2;r++) for(let c4=0;c4<across;c4++){
+      for(let r=0;r<4;r++) for(let c4=0;c4<across;c4++){
         g.save(); g.translate(c4*tw+(c4&1?tw:0), r*th+(r&1?th:0)); g.scale(c4&1?-1:1, r&1?-1:1);
         g.drawImage(env.path,0,0); g.restore(); } }
     const TH=pc.height/2, PW=pc.width;
@@ -2727,7 +2738,7 @@ function drawPerspectiveRoad(){
     for(let i=0;i<slices;i++){
       const y1=HORIZON_Y+span*i/slices, y2=HORIZON_Y+span*(i+1)/slices+0.6;
       const z1=zAt(y1), z2=zAt(y2);
-      const v1=vAt(z1), v2=vAt(z2);                   // v1 > v2 (more tiles toward the horizon)
+      const v1=vAt(z1)/pc._len, v2=vAt(z2)/pc._len;   // v1 > v2 (more tiles toward the horizon)
       const dv=Math.min(0.98, v1-v2);
       const t2=TH+(1-((v2%1)+1)%1)*TH;                // sample window inside the doubled strip (never wraps)
       const hw2=roadHalfWidthAtY(y2)+2;               // span the DRAWN road so tiles meet both edges
@@ -2941,8 +2952,8 @@ function draw() {
       cx.save(); cx.globalCompositeOperation = 'lighter'; cx.globalAlpha = 0.25;
       cx.fillStyle = '#b6f'; cx.beginPath(); cx.arc(e.x, e.y, e.r * 1.2, 0, 7); cx.fill(); cx.restore();
     }
-    // ground shadow
-    cx.fillStyle = 'rgba(0,0,10,.35)'; cx.beginPath(); cx.ellipse(e.x, e.y + e.r * 0.8, e.r * 0.9, e.r * 0.32, 0, 0, 7); cx.fill();
+    // red ground marker: threats read against the floor at a glance
+    cx.fillStyle = 'rgba(255,50,40,.38)'; cx.beginPath(); cx.ellipse(e.x, e.y + e.r * 1.2, e.r, e.r * 0.36, 0, 0, 7); cx.fill();
     // slight scuttle bob
     const bob = Math.sin(e.t * 11 + e._pi) * e.r * 0.06;
     if (drawEnemyAnim(e, e.x, e.y + bob, e.r * 3.0)) {   // size = r (from scale-reference sheet) × 3

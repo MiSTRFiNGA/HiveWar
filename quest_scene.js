@@ -73,8 +73,9 @@
   function laneX(x, y) { return MID + (x - CFG.W / 2) / roadHalfWidthAtY(y) * MID; }
 
   // The flat squad may stand on the road's edge; in the lane it (and everything placed around it) stays off the walls.
-  const SQUAD_EDGE = 112, TANK_EDGE = 62, TANK_DROP = 130;
-  function squadLaneX() { return Math.max(SQUAD_EDGE, Math.min(LANE_W - SQUAD_EDGE, laneX(G.px, playerY()))); }
+  const SQUAD_EDGE = 112, TANK_EDGE = 62, TANK_DROP = 130, BOSS_EDGE = 130;
+  function insideLane(x, edge) { return Math.max(edge, Math.min(LANE_W - edge, x)); }
+  function squadLaneX() { return insideLane(laneX(G.px, playerY()), SQUAD_EDGE); }
 
   // ---- events: the game's own functions are wrapped; they still run unchanged ----
   function note(line) { if (events.length < MAX_EVENTS) events.push(line); }
@@ -122,7 +123,7 @@
   function enemyLines(out) {
     enemies.each(e => {
       if (e.mode === 1) return;                                // burrowed / telegraph ring only
-      const x = laneX(e.x, e.y), y = laneY(e.y), size = e.r * ENEMY_SIZE;
+      const size = e.r * ENEMY_SIZE, x = insideLane(laneX(e.x, e.y), size * 0.35), y = laneY(e.y);
       if (y < FAR_Y) return;                                   // still inside the hive
       const ring = e.horde ? RING.enemy : RING.tough;
       const a = animSheet(e.kind, animFace(e));
@@ -161,7 +162,7 @@
     if (!B) return;
     const scale = ENT(B.queen ? 'boss.alienQueen' : 'boss.praetorian').scale;
     const ph = 300 * scale, feetY = B.y + ph * 0.45;
-    const x = laneX(B.x, feetY), y = Math.max(FAR_Y + 20, laneY(feetY));
+    const x = insideLane(laneX(B.x, feetY), BOSS_EDGE), y = Math.max(FAR_Y + 20, laneY(feetY));
     if (!B.dead && B.maxhp > 0) {
       out.push(`H ff3040 ${r1(x)} ${r1(y)} ${r1(ph + 46)} 260 ${Math.max(0, B.hp / B.maxhp).toFixed(3)}`);
       out.push(`T ffffff ${r1(x)} ${r1(y)} ${r1(ph + 84)} 40 ${Math.max(0, Math.ceil(B.hp)).toLocaleString('en-US')}`);

@@ -439,11 +439,14 @@ void Scene3D::BuildWorld()
     const float w = (c.x1 - c.x0) * kBackdropWidthLanes, h = w * t.height / std::max(1, t.width);
     const float mid = LaneMidX(), y = FarY() - 4;
     const float hw = w * 1.5f;
-    const float below = h * 0.8f;  // carries on (mirrored) under the lane's end, so no gap shows beneath it
-    Vertex q[4] = {V(mid - hw, -below, y, -1, 1.8f), V(mid + hw, -below, y, 2, 1.8f), V(mid + hw, h, y, 2, 0.004f), V(mid - hw, h, y, -1, 0.004f)};
+    const float below = h * 0.9f;  // carries on (mirrored) under the lane's end and fades out, so no edge shows beneath it
+    const uint32_t dark = 0xFF000000;
+    Vertex q[8] = {V(mid - hw, 0, y, -1, 1), V(mid + hw, 0, y, 2, 1), V(mid + hw, h, y, 2, 0.004f), V(mid - hw, h, y, -1, 0.004f),
+                   V(mid - hw, -below, y, -1, 1.9f, dark), V(mid + hw, -below, y, 2, 1.9f, dark), V(mid + hw, 0, y, 2, 1), V(mid - hw, 0, y, -1, 1)};
     for (Vertex& v : q)
       v.emit = 255;
     Quad(b, tex, q[0], q[1], q[2], q[3]);
+    Quad(b, tex, q[4], q[5], q[6], q[7]);
   }
   Upload(m_static_vbo, b, m_static);
   Upload(m_static_soft_vbo, soft, m_static_soft);
