@@ -1,4 +1,14 @@
-"""HiVE WAR art review page: http://127.0.0.1:3466  (stdlib only; same idea as the Zelda II page)
+"""Asset review page (stdlib only; same idea as the Zelda II page).
+
+SHARED by Skull Crush, HiVE WAR and HiVE SWARM: this file and tools/asset_viewer.js are the same in all three. What
+differs per game is art_review/page.json:
+  title, port, sections (category order)                 required
+  game_files  regex of the game's files /game/ may serve  optional, with:
+  links       [[tab text, url], ...]  extra tabs          optional
+  effect_url + effects {art file name: id}                optional, adds "Watch its blast"
+  stills      regex of pictures that are never animations  optional (icon strips)
+  turnarounds {"files": regex, "cells": ["e","s","w","n"]} optional: sheets of drawn sides, not frames, in this order
+  fps_from    {"file": game source, "rules": [[regex with (name) and (fps), key with {}], ...]}  optional: the game's speeds
 
 One row per game asset: CURRENT (the art the game uses now, or what the Quest draws in its place) | CONCEPT
 (the proposed new look) | 3D (a model preview / GLB for the Quest) | notes. Eric clicks Approve or Disapprove
@@ -17,26 +27,40 @@ catalog.json: {"entries": {key: {name, category, current, concept, preview, glb,
                                  art_approved, art_rejected, art_reject_reason, art_reviewed_at}}}
 Paths are relative to the repo root (or absolute). Missing files show as empty slots, never as errors.
 usage: pythonw tools/art_review.py
+
+Page order (Eric's rule for every game, 2026-12-16): section tabs, the game's graphics, "Awaiting approval" (the tab
+jumps there), playtest marks last. Everything opens large in asset_viewer.js. An animation sheet is a picture of square
+frames side by side (found by its shape; "frames", "concept_frames" and "fps" on a catalog entry override that, 1 = a still). The
+files in "others" ("concept_others") ending in _s _se _e ... are the same asset seen from other directions, and the viewer turns through them.
+"kept": [{path, label}] on an entry adds older versions to compare in the viewer.
 """
+import functools
+import html
 import json
 import mimetypes
 import os
+import re
+import struct
 import threading
 import time
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-import art_views
 import marks  # Playtest marks, same module as the Cul-de-Sac page
 
-PORT = 3466  # claimed in D:/Drive/AI/_shared/port_registry.json
 ROOT = Path(__file__).resolve().parent.parent
+PAGE_CONFIG = ROOT / "art_review" / "page.json"
+CONFIG = json.loads(PAGE_CONFIG.read_text(encoding="utf-8"))
+PORT = CONFIG["port"]  # claimed in D:/Drive/AI/_shared/port_registry.json
 CATALOG = ROOT / "art_review" / "catalog.json"
 FEEDBACK = ROOT / "art_review" / "feedback.jsonl"
 SERVE_ROOTS = [ROOT, Path(r"D:\Tests").resolve()]
-CATEGORY_ORDER = ["Player and squad", "Enemies", "Bosses", "Weapons and perks", "Levels", "Props",
-                  "Title and icons", "Other", "Unused (shipped, not referenced)"]
+CATEGORY_ORDER = CONFIG["sections"]
+SHOWN_TYPES = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".glb"}  # the only files /f hands out
+DIRECTION = re.compile(r"_(s|se|e|ne|n|nw|w|sw)$")
+NOT_A_SHEET = re.compile(r"(^|/)env/|icon|title|logo|parallax", re.I)  # wide pictures that are not animations
+DEFAULT_FPS = 8
 REASON_MAX = 2000
 TARGETS = {"art": "art_", "concept": "", "model": "model_"}
 _lock = threading.Lock()
@@ -64,7 +88,7 @@ def resolve(p):
 def exists(p):
     try:
         return bool(p) and resolve(p).is_file()
-    except OSError:
+    except (OSError, TypeError, ValueError):  # one odd catalog entry must not take the page down
         return False
 
 
@@ -81,6 +105,84 @@ def safe_file(raw, roots=None):
     except (OSError, ValueError):
         return None
     return p if p.is_file() and any(p.is_relative_to(r) for r in (roots or SERVE_ROOTS)) else None
+
+
+def game_file(rel, root=ROOT, config=CONFIG):
+    """A file of the game (page, its scripts, art, sounds) for /game/..., else None."""
+    if not config.get("game_files") or not re.fullmatch(config["game_files"], rel):
+        return None
+    return safe_file(str(root / rel), roots=[root])
+
+
+@functools.lru_cache(maxsize=4096)
+def _png_size(path, _mtime):
+    with open(path, "rb") as f:
+        head = f.read(24)
+    return struct.unpack(">II", head[16:24]) if head[:8] == b"\x89PNG\r\n\x1a\n" and len(head) == 24 else None
+
+
+def frame_count(e, picture="current", said="frames", config=CONFIG):
+    """How many animation frames an asset's picture holds; 1 = a still."""
+    if isinstance(e.get(said), int) and e[said] > 0:
+        return e[said]
+    p = resolve(e.get(picture))
+    name = str(e.get(picture)).replace("\\", "/")
+    if not p or NOT_A_SHEET.search(name) or (config.get("stills") and re.search(config["stills"], name)):
+        return 1
+    try:
+        size = _png_size(str(p), p.stat().st_mtime)
+    except OSError:
+        return 1
+    return size[0] // size[1] if size and size[1] and size[0] % size[1] == 0 else 1
+
+
+def directions(files):
+    """{"s": url, "se": url, ...} for pictures of one asset from several sides; "" is one that names no direction."""
+    found = {}
+    for f in files:
+        url = url_for(f)
+        if url:
+            m = DIRECTION.search(Path(f).stem)
+            found.setdefault(m.group(1) if m else "", url)
+    return found
+
+
+@functools.lru_cache(maxsize=4)
+def _speeds(source, _mtime, rules):
+    text = Path(source).read_text(encoding="utf-8", errors="replace")
+    return {key.format(name): int(fps) for rule, key in rules for name, fps in re.findall(rule, text)}
+
+
+def game_speeds(config=CONFIG, root=ROOT):
+    """{asset key: frames per second the game plays it at}, read from the game's own code."""
+    said = config.get("fps_from")
+    if not said:
+        return {}
+    source = root / said["file"]
+    try:
+        return _speeds(str(source), source.stat().st_mtime, tuple(map(tuple, said["rules"])))
+    except OSError:
+        return {}
+
+
+def versions(key, e, config=CONFIG):
+    """What the viewer can show of an asset: the game's art, the concept, and any kept older ones."""
+    said = e.get("fps")
+    fps = said if isinstance(said, (int, float)) and said > 0 else game_speeds(config).get(key) or DEFAULT_FPS
+    kept = [k for k in e.get("kept") or [] if isinstance(k, dict)]
+    wanted = [("current", "In the game", [e.get("current"), *(e.get("others") or [])], "frames"),
+              ("concept", "New version", [e.get("concept"), *(e.get("concept_others") or [])], "concept_frames")]
+    wanted += [(f"kept{i}", k.get("label") or "Older version", [k.get("path")], "") for i, k in enumerate(kept)]
+    out = []
+    for slot, label, files, said in wanted:
+        if not exists(files[0]):
+            continue
+        sides = config.get("turnarounds")
+        cells = sides["cells"] if sides and re.search(sides["files"], str(files[0]).replace("\\", "/")) else None
+        frames = 1 if cells else frame_count({**e, "shown": files[0]}, "shown", said, config)
+        out.append({"slot": slot, "label": label, "url": url_for(files[0]), "dirs": directions(files),
+                    "frames": frames, "fps": fps, "cells": cells})
+    return out
 
 
 def verdict(e, prefix=""):
@@ -115,22 +217,13 @@ def stage(e):
     return "needs-concept"
 
 
-def versions(key, e):
-    """Every picture of an asset the large viewer can switch between: the game's art, a proposal, kept originals, 3D."""
-    out = [art_views.spec(key, [e.get("current"), *(e.get("others") or [])], url_for, "In the game"),
-           art_views.spec(key, [e.get("concept"), *(e.get("concept_others") or [])], url_for, "New version")]
-    out += [art_views.spec(key, [a.get("path")], url_for, a.get("label") or "Kept original") for a in e.get("kept") or []]
-    if exists(e.get("glb")):
-        preview = art_views.spec(key, [e.get("preview")], url_for) or {}
-        out.append({**preview, "label": "3D model", "model": url_for(e["glb"])})
-    return [v for v in out if v]
-
-
-def row(key, e):
+def row(key, e, effects=CONFIG.get("effects", {})):
     has_concept, has_model = exists(e.get("concept")), exists(e.get("preview")) or exists(e.get("glb"))
     has_art = exists(e.get("current"))
     return {
-        "key": key, "name": e.get("name") or key, "category": e.get("category") or "Other",
+        "key": key, "effect": effects.get(Path(e.get("current") or "").name),
+        "versions": versions(key, e),
+        "name": e.get("name") or key, "category": e.get("category") or "Other",
         "current": url_for(e.get("current")), "concept": url_for(e.get("concept")),
         "preview": url_for(e.get("preview")), "glb": url_for(e.get("glb")),
         "work": e.get("work") or "", "note": e.get("note") or "", "stage": stage(e),
@@ -140,7 +233,6 @@ def row(key, e):
         "art_review": verdict(e, "art_") if has_art and not has_concept and not has_model else None,
         "art_reject_reason": e.get("art_reject_reason") or "",
         "has_current": has_art, "has_concept": has_concept, "has_model": has_model,
-        "versions": versions(key, e),
     }
 
 
@@ -236,8 +328,128 @@ def apply_review(key, decision, reason="", target="concept", path=CATALOG, feedb
     return True, "approved" if decision == "approve" else "disapproved"
 
 
-PAGE = Path(__file__).with_name("art_review.html")  # read on every request, so a layout change needs no restart
-SCRIPTS = ("/marks.js", "/asset_viewer.js")
+PAGE = r"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>__TITLE__ assets</title>
+<script type="module" src="https://unpkg.com/@google/model-viewer/dist/model-viewer.min.js"></script>
+<style>
+body{margin:0;background:#1d1c1a;color:#eee;font:15px/1.4 Segoe UI,sans-serif}
+header{position:sticky;top:0;z-index:5;background:#1d1c1a;padding:12px 28px;display:flex;gap:24px;align-items:baseline;flex-wrap:wrap;border-bottom:1px solid #333}
+h1{margin:0;font-size:24px} h2{margin:22px 28px 10px;font-size:19px;color:#e0a030} h3{margin:16px 28px 6px;font-size:15px;color:#ccc} .dim{color:#999}
+nav a{color:#bbb;margin-right:12px;text-decoration:none} nav a:hover{color:#fff}
+.sum{display:flex;gap:10px;padding:10px 28px 8px;flex-wrap:wrap}.sum div{background:#2a2926;border-radius:6px;padding:6px 14px}.sum b{font-size:20px;display:block}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(860px,1fr));gap:8px;padding:0 28px}
+.row{display:grid;grid-template-columns:140px 130px 130px 1fr;gap:8px;align-items:center;background:#2a2926;border-radius:6px;padding:6px}
+.og{width:128px;height:128px;object-fit:contain;background:#555;border-radius:4px}
+.nw{width:128px;height:128px;object-fit:contain;background:#bdbdbd;border-radius:4px}
+model-viewer{width:128px;height:128px;background:#bdbdbd}
+.none{width:128px;height:96px;display:flex;align-items:center;justify-content:center;background:#3a2222;color:#d88;border-radius:4px;font-size:12px;text-align:center}
+.small{font-size:12px;color:#aaa} .pill{display:inline-block;font-size:11px;padding:1px 8px;border-radius:9px;margin-left:6px}
+.done{background:#2f6b33;color:#dfd}.art-to-review,.concept-to-review,.model-to-review{background:#b08800;color:#fff7cc;font-weight:bold}
+.art-approved,.concept-approved{background:#2f4f6b;color:#def}.redo-art,.redo-concept{background:#6b5a2f;color:#fed}.needs-concept{background:#6b2f2f;color:#fdd}
+.rv{margin-top:6px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.rv button{border:0;border-radius:5px;padding:6px 14px;font-weight:600;cursor:pointer;font-size:13px}
+.rv .ap{background:#2f6b33;color:#dfd}.rv .ap:hover{background:#3d8a43}.rv .rj{background:#7a2c2c;color:#fdd}.rv .rj:hover{background:#9a3838}
+.rv .ok{color:#7fd17f;font-weight:600}.rv .no{color:#f08a8a;font-weight:600}.rv .wait{color:#f0c040;font-weight:600}
+.rv textarea{width:100%;min-height:60px;background:#1d1c1a;color:#eee;border:1px solid #666;border-radius:5px;padding:6px;font:13px Segoe UI,sans-serif}
+.rv .vt{color:#d8c9a3;margin-right:4px}.why{width:100%;font-size:12px;color:#f0b0b0;font-style:italic}.rv .msg{font-size:12px;color:#f0c040}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(520px,1fr));gap:8px;padding:0 28px}
+.card{display:grid;grid-template-columns:130px 1fr;gap:8px;align-items:start;background:#2a2926;border-radius:6px;padding:6px}
+.warn{margin:8px 28px;padding:8px 12px;background:#4a3a1a;border-radius:6px}.err{background:#742727}
+.row img,.card img,[data-glb]{cursor:zoom-in}
+h2,h3,.card,#playtest-marks{scroll-margin-top:130px}
+nav{display:flex;flex-wrap:wrap;gap:6px;width:100%}nav a{background:#2a2926;border:1px solid #444;border-radius:5px;padding:5px 14px;margin:0;color:#ddd}
+nav a:hover,nav a:focus-visible{border-color:#e0a030}nav a.todo{background:#e0a030;color:#111;font-weight:600;border-color:#e0a030}
+.fx{background:#2a3d52;color:#def;border:0;border-radius:5px;padding:6px 14px;margin-top:6px;font-weight:600;cursor:pointer}.fx:hover{background:#38536f}
+.rv a{color:#f0c040}
+.sheet{width:128px;height:128px;border-radius:4px;background-color:#555;background-repeat:no-repeat;background-size:calc(var(--n)*100%) 100%;animation:sheet var(--t) steps(var(--n),jump-none) infinite;cursor:zoom-in;border:0;padding:0}
+@keyframes sheet{from{background-position-x:0}to{background-position-x:100%}}
+.ang{font-size:12px;color:#aaa;margin-top:4px}
+@media (max-width:920px){header{padding:8px 12px;gap:6px 14px}h1{font-size:18px}nav{flex-wrap:nowrap;overflow-x:auto}nav a{white-space:nowrap;padding:8px 12px}nav a.todo{order:-1}
+h2{margin:18px 12px 8px}.sum,.grid,.cards{padding-left:12px;padding-right:12px}.grid,.cards{grid-template-columns:1fr}.row{grid-template-columns:repeat(3,minmax(0,128px))}.row>div:last-child{grid-column:1/-1}
+.og,.nw,.sheet{width:100%;height:auto;aspect-ratio:1}.none{width:100%}.card{grid-template-columns:110px 1fr}.rv button,.fx{padding:10px 16px}}
+</style></head><body>
+<header><span id="fresh" role="status">Waiting for data</span><h1>__TITLE__ assets</h1><nav id="nav" aria-label="Sections"></nav></header>
+<div id="warn"></div><div class="sum" id="sum"></div>
+<div id="rows"></div><div id="todo"></div>
+<section id="playtest-marks" aria-label="Playtest marks" style="padding:0 28px"></section>
+<div style="height:40px"></div>
+<script src="/asset_viewer.js"></script>
+<script>
+const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const C=__CONFIG__;
+let D=null,serverAt=0,failed=false;const OPEN={},TXT={},MSG={};let held=false;
+const LABEL={'art-to-review':'awaiting approval','art-approved':'look approved · 3D next','redo-art':'being redrawn','needs-concept':'no art yet','concept-to-review':'concept awaiting approval','redo-concept':'concept being redrawn','concept-approved':'concept approved · 3D next','model-to-review':'3D awaiting approval','done':'done'};
+const TLABEL={art:'Game art',concept:'Concept art',model:'3D model'};
+const PH={art:'Why? What would you want instead? (colour, shape, mood, funnier, scarier, more 3D...)',concept:'Why? What would you want instead? (colour, shape, pose, mood...)',model:'What is wrong with the 3D model? (shape, proportions, texture, how it moves...)'};
+const SAVED={art:'Saved: approved. The 3D model will be built from this look.',concept:'Saved: concept approved. The art session will build it.',model:'Saved: model approved.'};
+setInterval(()=>{const s=serverAt?Math.max(0,Math.floor(Date.now()/1000-serverAt)):999;
+ document.getElementById('fresh').textContent=serverAt?'updated '+s+'s ago'+(failed?' · fetch failed':''):'Waiting for data';
+ document.querySelector('header').style.background=failed||s>15?'#742727':'#1d1c1a'},1000);
+const states=r=>[['art',r.art_review,r.art_reject_reason],['concept',r.review,r.reject_reason],['model',r.model_review,r.model_reject_reason]].filter(x=>x[1]);
+const pending=r=>states(r).some(x=>x[1]==='pending');
+function verdictHtml(k,t,state,reason){const id=k+'|'+t,ek=esc(k);
+ const st=state==='approved'?'<span class="ok">✓ Approved</span>':state==='rejected'?'<span class="no">✗ Disapproved</span>':'<span class="wait">Awaiting your review</span>';
+ const why=state==='rejected'&&reason?`<div class="why">Your reason: ${esc(reason)}</div>`:'';
+ const box=OPEN[id]?`<textarea data-txt="${esc(id)}" placeholder="${PH[t]}">${esc(TXT[id]||'')}</textarea><button class="rj" data-send="${ek}" data-t="${t}">Send disapproval</button><button data-cancel="${esc(id)}">Cancel</button>`:'';
+ const btns=OPEN[id]?'':`${state!=='approved'?`<button class="ap" data-ap="${ek}" data-t="${t}">Approve</button>`:''}<button class="rj" data-rj="${ek}" data-t="${t}">${state==='rejected'?'Change reason':'Disapprove'}</button>`;
+ return `<div class="rv"><b class="vt">${TLABEL[t]}:</b> ${st}${btns}${box}${why}${MSG[id]?`<div class="msg">${esc(MSG[id])}</div>`:''}</div>`}
+const reviewHtml=r=>states(r).map(([t,s,why])=>verdictHtml(r.key,t,s,why)).join('');
+// What still waits is decided in one place, the Awaiting approval section; the asset's own row links there.
+const rowReview=r=>pending(r)?`<div class="rv"><a href="#a-${esc(r.key)}">Awaiting approval: decide</a></div>`:reviewHtml(r);
+const fxHtml=r=>r.effect?`<button class="fx" data-fx="${esc(r.effect)}">Watch its blast</button>`:'';
+async function sendReview(k,t,decision,reason){const id=k+'|'+t;MSG[id]='Saving…';held=false;draw();
+ try{const res=await fetch('/api/review',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({key:k,target:t,decision,reason})});
+  const j=await res.json();if(j.ok){delete OPEN[id];delete TXT[id];MSG[id]=decision==='approve'?SAVED[t]:'Saved: disapproved. Your reason goes to the art session.';tick.k=null;await tick()}else{MSG[id]=j.message||'Not saved'}}
+ catch(e){MSG[id]='Not saved: '+e}draw()}
+document.addEventListener('click',e=>{const t=e.target;if(!(t instanceof HTMLElement))return;const tg=t.dataset.t||'art';
+ if(t.dataset.ap){sendReview(t.dataset.ap,tg,'approve','')}
+ else if(t.dataset.rj){const id=t.dataset.rj+'|'+tg;OPEN[id]=true;draw();const a=document.querySelector(`textarea[data-txt="${CSS.escape(id)}"]`);if(a)a.focus()}
+ else if(t.dataset.cancel){delete OPEN[t.dataset.cancel];draw()}
+ else if(t.dataset.send){const id=t.dataset.send+'|'+tg;if(!(TXT[id]||'').trim()){MSG[id]='Please type why first.';draw();return}sendReview(t.dataset.send,tg,'reject',TXT[id])}});
+document.addEventListener('click',e=>{const t=e.target;if(!(t instanceof HTMLElement)||!t.closest('#rows,#todo'))return;
+ const name=t.closest('.row,.card')?.querySelector('b')?.textContent||'';
+ if(t.dataset.fx)AssetViewer.open({title:name+': blast',effect:C.effect_url+encodeURIComponent(t.dataset.fx)});
+ else if(t.dataset.glb)AssetViewer.open({title:name,glb:t.dataset.glb});
+ else if(t.dataset.art){const r=D.rows.find(x=>x.key===t.dataset.art);AssetViewer.open({title:name,versions:r.versions,start:r.versions.findIndex(v=>v.slot===t.dataset.slot)})}
+ else if(t instanceof HTMLImageElement)AssetViewer.open({title:name,image:t.src})});
+document.addEventListener('input',e=>{const t=e.target;if(t instanceof HTMLTextAreaElement&&t.dataset.txt)TXT[t.dataset.txt]=t.value});
+document.addEventListener('focusout',()=>{if(held){held=false;setTimeout(draw,0)}});
+const img=(c,u)=>u?`<img class="${c}" src="${u}" loading="lazy" alt="">`:'';
+// The game's own art: an animation sheet plays in place; one drawn from several sides says which it has.
+const ver=(r,slot)=>r.versions.find(v=>v.slot===slot);
+function play(c,r,slot){const v=ver(r,slot),open=`data-art="${esc(r.key)}" data-slot="${slot}"`,n=v.cells?v.cells.length:v.frames;
+ if(n<2)return `<img class="${c}" src="${v.url}" loading="lazy" alt="" ${open}>`;
+ const still=v.cells?`animation:none;background-position-x:${Math.max(0,v.cells.indexOf('s'))/(n-1)*100}%;`:'';
+ return `<button class="sheet" aria-label="Open ${esc(r.name)}" ${open} style="--n:${n};--t:${n/v.fps}s;${still}background-image:url('${v.url}')"></button>`}
+const art=(c,r)=>play(c,r,'current'),concept=r=>play('nw',r,'concept');
+const angles=r=>{const v=ver(r,'current');if(!v)return '';const d=v.cells||Object.keys(v.dirs).filter(Boolean);
+ return d.length||v.frames>1?`<div class="ang">${v.frames>1?`${v.frames} frames at ${v.fps} a second. `:''}${d.length?'Angles: '+AssetViewer.COMPASS.filter(x=>d.includes(x)).join(', '):'One angle only'}</div>`:''};
+function model(r){return r.preview?`<img class="nw" src="${r.preview}" ${r.glb?`data-glb="${r.glb}" title="Click to turn it and play its animations"`:''}>`:r.glb?`<div class="nw" data-glb="${r.glb}" style="display:flex;align-items:center;justify-content:center;font-size:12px;cursor:pointer">click: 3D</div>`:'<div class="none">no 3D model</div>'}
+const pill=r=>`<span class="pill ${r.stage}">${LABEL[r.stage]||r.stage}</span>`;
+const notes=r=>[r.work?'<b>Work:</b> '+esc(r.work):'',r.note?esc(r.note):''].filter(Boolean).join('<br>');
+function rowHtml(r){return `<div class="row">${r.current?art('og',r):'<div class="none">no game art yet</div>'}${r.concept?concept(r):'<div class="none">no concept</div>'}${model(r)}<div><b>${esc(r.name)}</b>${pill(r)}<div class="small" style="white-space:normal">${notes(r)}</div>${angles(r)}${fxHtml(r)}${rowReview(r)}</div></div>`}
+function cardHtml(r){const pic=r.preview;return `<div class="card" id="a-${esc(r.key)}">${r.glb?model(r):pic?img('nw',pic):r.concept?concept(r):r.current?art('nw',r):'<div class="none">no picture</div>'}<div><b>${esc(r.name)}</b>${pill(r)}<div class="small" style="white-space:normal">${notes(r)}</div>${angles(r)}${fxHtml(r)}${reviewHtml(r)}</div></div>`}
+function draw(){if(!D)return;
+ if(document.activeElement instanceof HTMLTextAreaElement){held=true;return}
+ document.getElementById('warn').innerHTML=(D.waiting?'<div class="warn">Waiting for data: art_review/catalog.json not written yet.</div>':'')+D.errors.map(e=>`<div class="warn err">Read error: ${esc(e)}</div>`).join('');
+ const s=D.summary||{};
+ document.getElementById('sum').innerHTML=`<div><b>${s.total}</b>assets</div><div><b>${s.have_current}</b>have game art</div><div><b>${s.missing_current}</b>no game art yet</div><div><b>${s.have_concept}</b>concepts</div><div><b>${s.have_model}</b>3D models</div><div><b>${s.approved}</b><span class="pill done" style="margin:0">approved</span></div><div><b>${s.disapproved}</b><span class="pill redo-art" style="margin:0">disapproved</span></div><div style="background:#4a3a10"><b>${s.awaiting}</b>awaiting your review</div>`;
+ const g={};for(const r of D.rows)(g[r.category]=g[r.category]||[]).push(r);
+ const todo=D.rows.filter(pending);
+ document.getElementById('nav').innerHTML=D.categories.map(k=>`<a href="#c-${esc(k)}">${esc(k)}</a>`).join('')+`<a href="#s-todo" class="${todo.length?'todo':''}">Awaiting approval (${todo.length})</a><a href="#playtest-marks">Playtest marks</a>`+C.links.map(([text,url])=>`<a href="${esc(url)}" target="_blank">${esc(text)}</a>`).join('');
+ document.getElementById('rows').innerHTML=D.categories.map(k=>`<h2 id="c-${esc(k)}">${esc(k)} (${g[k].length})</h2><div class="grid">${g[k].map(rowHtml).join('')}</div>`).join('')||'<div class="dim" style="padding:0 28px">No assets to show.</div>';
+ document.getElementById('todo').innerHTML=todo.length?`<h2 id="s-todo">Awaiting approval (${todo.length})</h2><div class="cards">${todo.map(cardHtml).join('')}</div>`:'<h2 id="s-todo" style="color:#7fd17f">Nothing waiting for your approval</h2>'}
+async function tick(){try{const res=await fetch('/api/data',{signal:AbortSignal.timeout(3500)});if(!res.ok)throw Error(res.status);D=await res.json();serverAt=D.timestamp;failed=false;
+ const k=JSON.stringify([D.rows,D.errors]);if(k!==tick.k){tick.k=k;draw()}else if(held&&!(document.activeElement instanceof HTMLTextAreaElement)){held=false;draw()}}catch(e){failed=true}}
+tick();setInterval(tick,4000);
+</script>
+<script src="/marks.js"></script>
+<script>PlaytestMarks.mount(document.getElementById('playtest-marks'))</script></body></html>"""
+
+
+def page_html(config=CONFIG):
+    shown = {"links": config.get("links", []), "effect_url": config.get("effect_url", "")}
+    return (PAGE.replace("__TITLE__", html.escape(config["title"]))
+            .replace("__CONFIG__", json.dumps(shown).replace("<", "\\u003c")))
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -248,7 +460,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(code)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-store" if ctype.startswith(("application/json", "text/html", "text/javascript")) else "max-age=60")
+        self.send_header("Cache-Control", "no-store" if ctype.startswith(("application/json", "text/html")) else "max-age=60")
         self.end_headers()
         self.wfile.write(body)
 
@@ -256,6 +468,8 @@ class Handler(BaseHTTPRequestHandler):
         route = urllib.parse.urlparse(self.path).path
         if route not in ("/api/review", "/api/mark"):
             return self.send(404, b"not found", "text/plain")
+        if self.headers.get_content_type() != "application/json":  # another web site cannot send this without asking
+            return self.send(415, b'{"ok":false,"message":"send JSON"}', "application/json")
         try:
             n = int(self.headers.get("Content-Length") or 0)
             if n <= 0 or n > 16384:
@@ -277,11 +491,17 @@ class Handler(BaseHTTPRequestHandler):
         u = urllib.parse.urlparse(self.path)
         try:
             if u.path in ("/", "/index.html"):
-                return self.send(200, PAGE.read_bytes(), "text/html; charset=utf-8")
+                return self.send(200, page_html().encode(), "text/html; charset=utf-8")
             if u.path == "/api/data":
                 return self.send(200, json.dumps(build_payload()).encode(), "application/json")
-            if u.path in SCRIPTS:
+            if u.path in ("/marks.js", "/asset_viewer.js"):
                 return self.send(200, (ROOT / "tools" / u.path[1:]).read_bytes(), "text/javascript; charset=utf-8")
+            if u.path.startswith("/game/"):
+                p = game_file(urllib.parse.unquote(u.path[len("/game/"):]))
+                if p is None:
+                    return self.send(404, b"not found", "text/plain")
+                ctype = "text/javascript" if p.suffix == ".js" else mimetypes.guess_type(p.name)[0] or "application/octet-stream"
+                return self.send(200, p.read_bytes(), ctype)
             if u.path == "/api/marks":
                 return self.send(200, json.dumps(marks.BOARD.shots()).encode(), "application/json")
             if u.path == "/api/marks/img":
@@ -292,7 +512,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200, p.read_bytes(), "image/png")
             if u.path == "/f":
                 p = safe_file(urllib.parse.parse_qs(u.query).get("p", [""])[0])
-                if p is None:
+                if p is None or p.suffix.lower() not in SHOWN_TYPES:
                     return self.send(404, b"not found", "text/plain")
                 ctype = "model/gltf-binary" if p.suffix == ".glb" else (mimetypes.guess_type(p.name)[0] or "application/octet-stream")
                 return self.send(200, p.read_bytes(), ctype)

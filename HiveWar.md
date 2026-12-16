@@ -60,11 +60,11 @@ Verdicts are saved in `art_review/catalog.json` and the history in `art_review/f
 removed art is marked missing). Shipped images the code never names are listed under "Unused".
 Tests: `python -m pytest tools/test_art_review.py tools/test_build_art_catalog.py`.
 
-Layout (Eric's rule for every game, 2026-12-16): art first in sections with tabs, a "Waiting for approval" link that
-jumps to its section, headset screenshots last. Every picture plays live; click it for the large viewer (drag turns,
-wheel zooms, step/speed, background). Layout = `tools/art_review.html`, viewer = `tools/asset_viewer.js` (self-contained,
-copy it to other games), frame rates come from `index.html` via `tools/art_views.py`. The characters are drawings, so
-turning shows the drawn sides and then turns the flat picture; a true all-round view needs a 3D model.
+Layout (Eric's rule for every game, 2026-12-16): section tabs, art first, an "Awaiting approval" tab that jumps there,
+playtest marks last. Click any picture to open it large: animations play, drag turns through the drawn directions (the
+undrawn ones are named), wheel or pinch zooms. The characters are drawings; a true all-round view needs a 3D model.
+`tools/art_review.py`, `asset_viewer.js` and `test_art_review.py` are SHARED with Skull Crush and HiVE SWARM (taken from
+SkullCrush 1422016): don't edit them here, ask that project. HiVE WAR's settings are in `art_review/page.json`.
 
 ### Our own queen and Xeno (2026-12-16, waiting for approval)
 

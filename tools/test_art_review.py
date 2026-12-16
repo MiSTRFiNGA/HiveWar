@@ -1,5 +1,6 @@
 """Tests for tools/art_review.py: python -m pytest tools/test_art_review.py"""
 import json
+import struct
 import sys
 from pathlib import Path
 
@@ -102,20 +103,58 @@ def test_summary_counts_have_and_missing(tmp_path):
     assert s["total"] == 2 and s["missing_current"] == 2 and s["have_current"] == 0 and s["awaiting"] == 0
 
 
-def test_versions_list_game_art_then_proposal_then_kept_originals(tmp_path):
-    pic = str(tmp_path / "c.png")
-    Path(pic).write_bytes(b"png")
-    e = {"current": pic, "concept": pic, "kept": [{"label": "Personal copy", "path": pic}, {"path": "gone.png"}]}
-    assert [v["label"] for v in ar.versions("gnome", e)] == ["In the game", "New version", "Personal copy"]
+def png(path, w, h):
+    path.write_bytes(b"\x89PNG\r\n\x1a\n" + struct.pack(">I4sII", 13, b"IHDR", w, h))
+    return str(path)
 
 
-def test_viewer_speeds_come_from_the_game():
-    assert ar.art_views.speeds()["assets/swarm/runner_walk"] == 10
-    assert ar.art_views.speeds()["assets/xenoptera_fly"] == 9
+def test_square_frames_side_by_side_are_an_animation(tmp_path):
+    sheet, still, wall = png(tmp_path / "bug_walk_s.png", 1024, 256), png(tmp_path / "a.png", 200, 130), png(tmp_path / "icons.png", 512, 128)
+    assert [ar.frame_count({"current": c}) for c in (sheet, still, wall, "gone.png")] == [4, 1, 1, 1]
+    assert ar.frame_count({"current": sheet, "frames": 1}) == 1 and ar.frame_count({}) == 1
+    shown = ar.row("bug", {"current": still, "concept": sheet, "kept": [{"path": sheet, "label": "First"}]})["versions"]
+    assert [(v["label"], v["frames"]) for v in shown] == [("In the game", 1), ("New version", 4), ("First", 4)]
 
 
-def test_direction_strips_become_angles_and_turnarounds_are_not_animation():
-    spec = ar.art_views.spec("k", ["a/x_s.png", "a/x_se.png", "a/x_sw.png"], lambda p: p)
-    assert [v["angle"] for v in spec["views"]] == [0, 45, -45]
-    assert ar.art_views.kind("assets/hive_brute_walk.png") == "turn"
-    assert ar.art_views.kind("assets/weapon_icons.png") == "set"
+def test_directions_come_from_the_file_names(tmp_path):
+    f = {d: png(tmp_path / f"bug_walk{d}.png", 512, 128) for d in ("_s", "_se", "")}
+    found = ar.directions([f["_s"], f["_se"], f[""], str(tmp_path / "bug_walk_n.png")])
+    assert set(found) == {"s", "se", ""}
+
+
+def test_page_order_graphics_then_approval_then_marks():
+    at = [ar.PAGE.index(x) for x in ('id="nav"', 'id="rows"', 'id="todo"', 'id="playtest-marks"')]
+    assert at == sorted(at)
+
+
+def test_page_takes_its_name_and_tabs_from_the_settings():
+    text = ar.page_html({"title": "A & B", "links": [["</script>", "/x"]]})
+    assert "<h1>A &amp; B assets</h1>" in text and '[["\\u003c/script>"' in text and "__" not in text.split("<style>")[0]
+
+
+def test_game_route_is_off_unless_the_game_asks_for_it():
+    assert ar.game_file("index.html", config={}) is None
+
+
+def test_a_sheet_of_drawn_sides_turns_instead_of_playing(tmp_path):
+    e = {"current": png(tmp_path / "hive_bug_walk.png", 512, 128)}
+    v, = ar.versions("bug", e, {"turnarounds": {"files": r"/hive_\w+_walk\.png$", "cells": ["e", "s", "w", "n"]}})
+    assert v["cells"] == ["e", "s", "w", "n"] and v["frames"] == 1
+    v, = ar.versions("bug", e, {})
+    assert v["cells"] is None and v["frames"] == 4
+    assert ar.versions("bug", e, {"stills": "hive_"})[0]["frames"] == 1
+
+
+def test_an_odd_catalog_entry_does_not_break_the_page(tmp_path):
+    sheet = png(tmp_path / "w.png", 512, 128)
+    odd = {"current": sheet, "others": [5, None, {"path": "x"}, "a\0b"], "kept": ["old.png", None], "fps": "<b>"}
+    v, = ar.row("bug", odd)["versions"]
+    assert v["fps"] == 8 and v["frames"] == 4
+
+
+def test_frame_rate_comes_from_the_game_unless_the_entry_says(tmp_path):
+    (tmp_path / "game.js").write_text("load3('bug',4,11)", encoding="utf-8")
+    config = {"fps_from": {"file": str(tmp_path / "game.js"), "rules": [[r"load3\('(\w+)',\d+,(\d+)\)", "a/{}_walk"]]}}
+    sheet = png(tmp_path / "w.png", 512, 128)
+    fps = lambda key, **e: ar.versions(key, {"current": sheet, **e}, config)[0]["fps"]  # noqa: E731
+    assert [fps("a/bug_walk"), fps("a/other"), fps("a/bug_walk", fps=3)] == [11, 8, 3]

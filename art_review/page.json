@@ -1,0 +1,8 @@
+{
+ "title": "HiVE WAR",
+ "port": 3466,
+ "sections": ["Player and squad", "Enemies", "Bosses", "Weapons and perks", "Levels", "Props", "Title and icons", "Other", "Unused (shipped, not referenced)"],
+ "stills": "(^|/)(perk|weapon)_icons\\.png$",
+ "turnarounds": {"files": "(^|/)hive_[a-z_]+_walk\\.png$", "cells": ["e", "s", "w", "n"]},
+ "fps_from": {"file": "index.html", "rules": [["load3\\('(\\w+)',\\d+,(\\d+)\\)", "assets/swarm/{}_walk"], ["'(assets/[\\w/]+)\\.png'\\s*,\\s*\\d+\\s*,\\s*(\\d+)", "{}"]]}
+}

@@ -73,7 +73,7 @@ def main() -> None:
         if not step.is_file():
             print(f"{name}: no walking pose yet")
             continue
-        walk(cut(SOURCE / f"{name}.png"), cut(step)).save(OUT / f"{name}_walk.png")
+        walk(cut(SOURCE / f"{name}.png"), cut(step)).save(OUT / f"{name}_walk_s.png")
 
 
 if __name__ == "__main__":
