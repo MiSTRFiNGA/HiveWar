@@ -1,7 +1,9 @@
 """Cuts our own queen and Xeno designs out of their plain blue renders into art_review/concepts/ (proposals only).
 
 Renders: art_src/original_creatures/<name>.png, plus <name>_step.png for a Xeno's walking pose (local Qwen Image).
-The designs are symmetric, so the other step is the same picture mirrored: standing, step, standing, other step.
+The Xenos are symmetric, so the other step is the same picture mirrored: standing, step, standing, other step.
+A queen is one picture bent a little differently in each frame (she breathes, her limbs shift, her light pulses), so
+every frame is the same creature and the loop never flickers.
 
     python tools/cut_creatures.py
 """
@@ -14,9 +16,12 @@ from scipy import ndimage
 ROOT = Path(__file__).resolve().parent.parent
 SOURCE = ROOT / "art_src" / "original_creatures"
 OUT = ROOT / "art_review" / "concepts"
-QUEENS = ("queen_bee", "queen_moth")
+QUEENS: tuple[str, ...] = ()   # names of the renders to animate
 XENOS = ("xeno_mantis", "xeno_beetle")
-QUEEN_HEIGHT = 540       # the game fits this height to its boss size
+QUEEN_CELL, QUEEN_FRAMES = 512, 8
+BREATH = 0.018           # how far she rises and falls, as a part of her height
+SWAY = 0.016             # how far the ends of her limbs move, as a part of her height
+PULSE = 0.35             # how much her cold light brightens and dims
 CELL, MARGIN = 256, 6
 BACKGROUND = 70          # colour distance to the backdrop that still counts as backdrop
 SOLID = 190              # an outline pixel this far from the backdrop is fully solid
@@ -63,11 +68,44 @@ def walk(stand: Image.Image, step: Image.Image) -> Image.Image:
     return sheet
 
 
+def idle_frame(figure: np.ndarray, phase: float) -> np.ndarray:
+    """The figure (premultiplied RGBA floats, feet on the bottom row) at one moment of its idle loop."""
+    height, width = figure.shape[:2]
+    rows, cols = np.mgrid[0:height, 0:width].astype(float)
+    above = 1 - rows / height                                  # 0 at the feet, 1 at the top: the feet stay planted
+    side = (cols - width / 2) / (width / 2)                    # -1 .. 1 across her
+    out = np.abs(side)
+    loose = np.clip(out * 1.4 - 0.35, 0, 1) * np.clip(above * 3, 0, 1)   # limbs swing, her body does not
+    up = BREATH * height * above * np.sin(phase) + SWAY * height * loose * np.sin(phase - 1.1 - 2.2 * out + 0.5 * np.sign(side))
+    wide = np.sign(side) * SWAY * 0.6 * height * loose * np.sin(phase - 0.6) + 0.004 * width * side * above * np.sin(phase)
+    where = [rows + up, cols - wide]
+    bent = np.dstack([ndimage.map_coordinates(figure[..., c], where, order=1, mode="constant") for c in range(4)])
+    red, green, blue = bent[..., 0], bent[..., 1], bent[..., 2]
+    light = np.clip((np.minimum(green, blue) - red - 25) / 70, 0, 1)[..., None]  # only the teal glow
+    bent[..., :3] *= 1 + PULSE * light * np.sin(phase - 0.8)
+    return np.clip(bent, 0, 255)
+
+
+def idle(queen: Image.Image) -> Image.Image:
+    """Her idle loop in square cells side by side, feet on one line."""
+    room = QUEEN_CELL * 0.93 - 2 * MARGIN                      # the rest is what her movement needs
+    small = shrink(queen, room / max(queen.size))
+    cell = Image.new("RGBA", (QUEEN_CELL, QUEEN_CELL))
+    cell.paste(small, ((QUEEN_CELL - small.width) // 2, QUEEN_CELL - MARGIN - small.height))
+    figure = np.asarray(cell.convert("RGBa")).astype(float)[:QUEEN_CELL - MARGIN]
+    sheet = Image.new("RGBA", (QUEEN_CELL * QUEEN_FRAMES, QUEEN_CELL))
+    for i in range(QUEEN_FRAMES):
+        bent = idle_frame(figure, 2 * np.pi * i / QUEEN_FRAMES).round().astype(np.uint8)
+        bent[..., :3] = np.minimum(bent[..., :3], bent[..., 3:])
+        sheet.paste(Image.frombytes("RGBa", (bent.shape[1], bent.shape[0]), bent.tobytes()).convert("RGBA"), (i * QUEEN_CELL, 0))
+    return sheet
+
+
 def main() -> None:
     for name in QUEENS:
         queen = cut(SOURCE / f"{name}.png")
         queen = queen.crop(queen.getchannel("A").getbbox())
-        shrink(queen, QUEEN_HEIGHT / queen.height).save(OUT / f"{name}.png")
+        idle(queen).save(OUT / f"{name}_idle.png")
     for name in XENOS:
         step = SOURCE / f"{name}_step.png"
         if not step.is_file():
