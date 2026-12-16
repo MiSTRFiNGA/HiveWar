@@ -52,9 +52,6 @@ function close(outcome) {
 for (let step = 0; step < 30 * 60 * 25; step++) {
   screens();
   if (H.state === 'play' || H.state === 'boss') steer();
-  // The boss fight is not what this measures (its latching minions beat this simple bot with or without
-  // the horde), so the bot is invincible there and the run carries on into the next level.
-  globalThis.FORGE_DBG.invincible = H.state === 'boss';
   if (H.state === 'boss' && !reachedBoss[level]) reachedBoss[level] = H.G.squad;
   H.update(DT);
   if (H.state === 'debrief' || H.state === 'shop') { if (samples && !stats[level]) close('cleared'); }
