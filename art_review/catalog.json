@@ -650,7 +650,11 @@
    "art_approved": false,
    "art_rejected": true,
    "art_reject_reason": "this is a frame from her, but she is the aliewn queen from the series, there are several models for her in the art, this one is jsut not a good main one",
-   "art_reviewed_at": "2026-12-16 11:28 AM"
+   "art_reviewed_at": "2026-12-16 11:28 AM",
+   "concept": "art_review/concepts/queen_hero.png",
+   "approved": false,
+   "rejected": false,
+   "note": "The full front view from your queen sheet, instead of only the egg sac. Not in the game yet."
   },
   "assets/soldier_fire": {
    "name": "Soldier Fire",
@@ -661,7 +665,11 @@
    "art_approved": false,
    "art_rejected": true,
    "art_reject_reason": "missing the legs from the knees down",
-   "art_reviewed_at": "2026-12-16 11:26 AM"
+   "art_reviewed_at": "2026-12-16 11:26 AM",
+   "concept": "art_review/concepts/soldier_fire.png",
+   "approved": false,
+   "rejected": false,
+   "note": "Re-cut from your original soldier sheet: knees, boots and rifle are back. Not in the game yet."
   },
   "assets/soldier_front": {
    "name": "Soldier Front",
@@ -915,7 +923,11 @@
    "art_approved": false,
    "art_rejected": true,
    "art_reject_reason": "you cannot see his feet",
-   "art_reviewed_at": "2026-12-16 11:28 AM"
+   "art_reviewed_at": "2026-12-16 11:28 AM",
+   "concept": "art_review/concepts/xeno_walk.png",
+   "approved": false,
+   "rejected": false,
+   "note": "Re-cut from your Xenoid sheet. The sheet itself cut the standing foot in poses 1 and 3, so those use the feet from poses 2 and 4."
   },
   "assets/xenoptera_fly": {
    "name": "Xenoptera Fly",
