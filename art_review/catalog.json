@@ -31,7 +31,11 @@
    "used": true,
    "art_approved": true,
    "art_rejected": false,
-   "art_reviewed_at": "2026-12-14 12:18 PM"
+   "art_reviewed_at": "2026-12-14 12:18 PM",
+   "concept": "art_review/concepts/burrower.png",
+   "approved": false,
+   "rejected": false,
+   "note": "A big-clawed armoured burrower bursting out of the ground. Our own design. Not in the game yet."
   },
   "assets/cyber_a": {
    "name": "Cyber A",
@@ -361,7 +365,17 @@
    "used": true,
    "art_approved": true,
    "art_rejected": false,
-   "art_reviewed_at": "2026-12-14 12:19 PM"
+   "art_reviewed_at": "2026-12-14 12:19 PM",
+   "concept": "art_review/concepts/L9_bg.png",
+   "approved": false,
+   "rejected": false,
+   "note": "A torn paper-nest cave with roots and dripping slime. Our own design. Not in the game yet.",
+   "kept": [
+    {
+     "label": "In the level",
+     "path": "art_review/concepts/L9_bg_in_level.jpg"
+    }
+   ]
   },
   "assets/env/L9_path": {
    "name": "L9 Path",
@@ -381,7 +395,17 @@
    "used": true,
    "art_approved": true,
    "art_rejected": false,
-   "art_reviewed_at": "2026-12-14 12:19 PM"
+   "art_reviewed_at": "2026-12-14 12:19 PM",
+   "concept": "art_review/concepts/L9_side.png",
+   "approved": false,
+   "rejected": false,
+   "note": "Layered nest wall with roots; no star mark. Our own design. Not in the game yet.",
+   "kept": [
+    {
+     "label": "In the level",
+     "path": "art_review/concepts/L9_side_in_level.jpg"
+    }
+   ]
   },
   "assets/env/shared/Tile_Hive01": {
    "name": "Tile Hive01",
@@ -696,7 +720,17 @@
    "used": true,
    "art_approved": true,
    "art_rejected": false,
-   "art_reviewed_at": "2026-12-16 11:27 AM"
+   "art_reviewed_at": "2026-12-16 11:27 AM",
+   "concept": "art_review/concepts/subterra_scan_s.png",
+   "approved": false,
+   "rejected": false,
+   "note": "The same burrower, moving: it heaves up and snaps its claws. Our own design. Not in the game yet.",
+   "kept": [
+    {
+     "label": "In the level",
+     "path": "art_review/concepts/subterra_scan_in_level.jpg"
+    }
+   ]
   },
   "assets/swarm/armored_dead_walk": {
    "name": "Armored Dead Walk",
@@ -940,7 +974,11 @@
    "used": true,
    "art_approved": true,
    "art_rejected": false,
-   "art_reviewed_at": "2026-12-14 12:19 PM"
+   "art_reviewed_at": "2026-12-14 12:19 PM",
+   "concept": "art_review/concepts/winged.png",
+   "approved": false,
+   "rejected": false,
+   "note": "A tattered winged horror with clawed limbs and a barbed tail. Our own design. Not in the game yet."
   },
   "assets/xeno_walk": {
    "name": "Xeno Walk",
@@ -964,7 +1002,17 @@
    "used": true,
    "art_approved": true,
    "art_rejected": false,
-   "art_reviewed_at": "2026-12-16 11:27 AM"
+   "art_reviewed_at": "2026-12-16 11:27 AM",
+   "concept": "art_review/concepts/xenoptera_fly_s.png",
+   "approved": false,
+   "rejected": false,
+   "note": "The same winged horror, flapping. Our own design. Not in the game yet.",
+   "kept": [
+    {
+     "label": "In the level",
+     "path": "art_review/concepts/xenoptera_fly_in_level.jpg"
+    }
+   ]
   },
   "new/queen_bee": {
    "name": "New queen A: bee",
