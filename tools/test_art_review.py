@@ -13,6 +13,13 @@ sys.path.insert(0, str(Path(__file__).parent))
 import art_review as ar  # noqa: E402
 
 
+@pytest.fixture(autouse=True)
+def no_game_rules(monkeypatch):
+    """The same tests run in every game, so that game's own page.json must not decide them."""
+    for rule in ("stills", "turnarounds", "fps_from", "models"):
+        monkeypatch.delitem(ar.CONFIG, rule, raising=False)
+
+
 def make_catalog(tmp_path, **entry):
     concept = tmp_path / "c.png"
     concept.write_bytes(b"png")
