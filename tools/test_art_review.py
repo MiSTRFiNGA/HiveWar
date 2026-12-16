@@ -100,3 +100,22 @@ def test_summary_counts_have_and_missing(tmp_path):
     cat = make_plain(tmp_path, current=False)
     s = ar.build_payload(cat)["summary"]
     assert s["total"] == 2 and s["missing_current"] == 2 and s["have_current"] == 0 and s["awaiting"] == 0
+
+
+def test_versions_list_game_art_then_proposal_then_kept_originals(tmp_path):
+    pic = str(tmp_path / "c.png")
+    Path(pic).write_bytes(b"png")
+    e = {"current": pic, "concept": pic, "kept": [{"label": "Personal copy", "path": pic}, {"path": "gone.png"}]}
+    assert [v["label"] for v in ar.versions("gnome", e)] == ["In the game", "New version", "Personal copy"]
+
+
+def test_viewer_speeds_come_from_the_game():
+    assert ar.art_views.speeds()["assets/swarm/runner_walk"] == 10
+    assert ar.art_views.speeds()["assets/xenoptera_fly"] == 9
+
+
+def test_direction_strips_become_angles_and_turnarounds_are_not_animation():
+    spec = ar.art_views.spec("k", ["a/x_s.png", "a/x_se.png", "a/x_sw.png"], lambda p: p)
+    assert [v["angle"] for v in spec["views"]] == [0, 45, -45]
+    assert ar.art_views.kind("assets/hive_brute_walk.png") == "turn"
+    assert ar.art_views.kind("assets/weapon_icons.png") == "set"

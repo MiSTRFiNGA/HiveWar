@@ -35,12 +35,45 @@ def step(page: Page, change: str) -> dict:
     return page.evaluate("() => ({ draws: __draws, scenes: __scenes })") | page.evaluate(FORGE)
 
 
+def test_tools(page: Page) -> dict[str, bool]:
+    """The QuestPad "Give" switches and every drop of the spawn tool, in a quiet level."""
+    page.evaluate("() => { G.weapon = 1; G.perks = {}; __pad.give = { weapons: 1 << 4, perks: 1 << 6 }; }")
+    page.wait_for_timeout(300)
+    on = page.evaluate("() => ({ w: G.weapon, p: G.perks['Shield Matrix'] })")
+    page.evaluate("() => { __pad.give = { weapons: (1 << 4) | (1 << 11), perks: 0 }; }")
+    page.wait_for_timeout(300)
+    last = page.evaluate("() => ({ w: G.weapon, p: G.perks['Shield Matrix'] })")
+    page.evaluate("() => { __pad.give = { weapons: 0, perks: 0 }; }")
+    page.wait_for_timeout(300)
+    off = page.evaluate("() => G.weapon")
+    drops = page.evaluate("""() => { const d = HiveTest.drop, out = {}; FORGE_DBG.pause = true; d.clear();
+      WEAPONS.forEach((w, i) => d.weapon(i)); out.weapons = gates.length === WEAPONS.length; d.clear();
+      out.enemies = CODEX.every((c, i) => { d.clear(); d.enemy(i, 5); let n = 0; enemies.each(e => { if (e.kind === i && Number.isFinite(e.x + e.y + e.hp + e.r)) n++; }); return n === 5; });
+      d.clear(); d.orbs(1, 3); let orbs = 0; pickups.each(() => orbs++); d.roller(true); out.items = orbs >= 3 && rollers.length === 1;
+      const level = G.level; d.boss(true); out.queen = !!G.boss && G.boss.queen && G.level === level;
+      d.boss(false); out.guardian = !!G.boss && !G.boss.queen; d.clear(); FORGE_DBG.pause = false;
+      d.weapon(4); const g = gates[gates.length - 1]; gatePass(g); out.gun = G.weapon === 4;
+      const rank = G.meta.vehicleDrop; d.tank(); update(0.05); update(0.05); out.tank = G.vehicleT > 0 && G.meta.vehicleDrop === rank;
+      G.meta.endless = false; d.boss(true); bossKill(); out['queen without unlocking endless'] = G.boss.dead && !G.meta.endless; d.clear();
+      G.state = 'shop'; G.meta.dmg = 3; G.credits = 777; d.enemy(0, 5); d.boss(true);
+      out['nothing outside a level, upgrades kept'] = G.state === 'shop' && G.meta.dmg === 3 && G.credits === 777;
+      G.state = 'play'; G.weapon = 9; G.perks = { Magnet: 2 }; HiveTest.give(1 << 4, 1 << 4); startRun('campaign'); HiveTest.give(0, 0);
+      out['no leftovers in the next run'] = G.weapon === 0 && !G.perks.Magnet; return out; }""")
+    return {
+        "Give on: gun in hand and power-up at full rank": on == {"w": 4, "p": 3},
+        "Give: the last gun switched on wins; a power-up switched off is gone": last == {"w": 11, "p": None},
+        "Give off: the old gun comes back": off == 1,
+    } | {f"spawn tool: {name}": bool(ok) for name, ok in drops.items()}
+
+
 def run(page: Page, shot: str | None) -> dict[str, bool]:
     chase, flat = step(page, "{ view: 3 }"), step(page, "{ view: 0 }")
     table, forge = step(page, "{ view: 1 }"), step(page, "{ cheats: { forge: 1 } }")
     if shot:
         page.screenshot(path=shot)
     closed = step(page, "{ cheats: {} }")
+    spawn = step(page, "{ view: 3, cheats: { spawn: 1 } }") | {"shown": page.evaluate("() => HiveTest.isOpen()")}
+    step(page, "{ cheats: {} }")
     return {
         "chase view: scene sent, flat picture skipped": chase["scenes"] > 0 and chase["draws"] == 0,
         "flat view: flat picture painted": flat["draws"] > 0,
@@ -48,7 +81,8 @@ def run(page: Page, shot: str | None) -> dict[str, bool]:
         "FORGE cheat opens the editor on the flat screen": forge["open"] and forge["draws"] > 0,
         "FORGE's X is on the screen": forge["fits"],
         "FORGE cheat off closes it and 3D returns": not closed["open"] and closed["draws"] == 0,
-    }
+        "SPAWN TOOL row opens it on the flat screen": spawn["shown"] and spawn["draws"] > 0,
+    } | test_tools(page)
 
 
 def main() -> int:

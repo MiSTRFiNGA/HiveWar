@@ -27,6 +27,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <iterator>
 #include <mutex>
 #include <stdexcept>
 #include <string>
@@ -166,8 +167,20 @@ struct Follower
 // QuestPad action rows, in this order (ids are the ini keys).
 enum Action { kMoveUp, kMoveDown, kMoveLeft, kMoveRight, kAimUp, kAimDown, kAimLeft, kAimRight,
               kFire, kSwap, kItem, kPause, kActionCount };
-// QuestPad settings rows, in this order: FORGE first, the room behind the table, then the cheats.
-enum Cheat { kCheatForge, kPassthrough, kCheatLives, kCheatGod, kCheatAmmo, kCheatOneHit, kCheatKit, kCheatCount };
+// QuestPad settings rows, in this order: FORGE first, the spawn tool, the room behind the table, the cheats, then one
+// "Give" row per weapon and per power-up (kGiveWeapons / kGivePerks, in the game's own order).
+enum Cheat { kCheatForge, kCheatSpawn, kPassthrough, kCheatLives, kCheatGod, kCheatAmmo, kCheatOneHit, kCheatKit, kCheatCount };
+constexpr const char* kGiveWeapons[][2] = {
+    {"GiveBlaster", "Give: Blaster"}, {"GiveTwinPlasma", "Give: Twin Plasma"}, {"GiveScatterRail", "Give: Scatter Rail"},
+    {"GiveHeavyPlasma", "Give: Heavy Plasma"}, {"GiveIonCannon", "Give: Ion Cannon"}, {"GiveFlamethrower", "Give: Flamethrower"},
+    {"GiveRailGun", "Give: Rail Gun"}, {"GiveRocketLauncher", "Give: Rocket Launcher"}, {"GivePulseCarbine", "Give: Pulse Carbine"},
+    {"GiveHeatSeeker", "Give: Heat Seeker"}, {"GiveBreachLaser", "Give: Breach Laser"}, {"GiveStormArc", "Give: Storm Arc"},
+    {"GiveNovaShell", "Give: Nova Shell"}, {"GiveToxinInjector", "Give: Toxin Injector"}};
+constexpr const char* kGivePerks[][2] = {
+    {"GiveChainLightning", "Give: Chain Lightning"}, {"GiveDroneEscort", "Give: Drone Escort"},
+    {"GiveOrbitalLaser", "Give: Orbital Laser"}, {"GiveAcidRounds", "Give: Acid Rounds"}, {"GiveMagnet", "Give: Magnet"},
+    {"GiveOverclock", "Give: Overclock"}, {"GiveShieldMatrix", "Give: Shield Matrix"}};
+constexpr int kWeaponRows = int(std::size(kGiveWeapons)), kPerkRows = int(std::size(kGivePerks));
 
 void Check(XrResult r, const char* what)
 {
@@ -413,6 +426,18 @@ void Host::InitXr(JNIEnv* env)
   InitInputs();
   using namespace questpad;
   pad_.SetLogger([](const std::string& s) { LOGI("[input] %s", s.c_str()); });
+  std::vector<SettingDef> rows{{"CheatForge", "Open HiVE FORGE (game editor)", false},
+                               {"CheatSpawn", "Open the SPAWN TOOL (drop anything)", false},
+                               {"Passthrough", "Passthrough on the tabletop (your room)", true},
+                               {"CheatLives", "Cheat: Squad never below 10", false},
+                               {"CheatInvincible", "Cheat: Invincible", false},
+                               {"CheatAmmo", "Cheat: Squad of at least 60", false},
+                               {"CheatOneHit", "Cheat: One-hit enemies", false},
+                               {"CheatKit", "Cheat: Unlimited credits (kept)", false}};
+  for (const auto& row : kGiveWeapons)
+    rows.push_back({row[0], row[1], false});
+  for (const auto& row : kGivePerks)
+    rows.push_back({row[0], row[1], false});
   pad_.Init(g.files + "/logs/questpad.ini", "HiVE WAR",
             {{"MoveUp", "Move up (3D views)", kLStickUp},
              {"MoveDown", "Move down (3D views)", kLStickDown},
@@ -426,13 +451,7 @@ void Host::InitXr(JNIEnv* env)
              {"Swap", "Tap (second button)", kA},
              {"Item", "Back", kB, kX},
              {"Pause", "Pause", kY, kMenu}},
-            {{"CheatForge", "Open HiVE FORGE (game editor)", false},
-             {"Passthrough", "Passthrough on the tabletop (your room)", true},
-             {"CheatLives", "Cheat: Squad never below 10", false},
-             {"CheatInvincible", "Cheat: Invincible", false},
-             {"CheatAmmo", "Cheat: Squad of at least 60", false},
-             {"CheatOneHit", "Cheat: One-hit enemies", false},
-             {"CheatKit", "Cheat: Unlimited credits (kept)", false}});
+            rows);
   if (!snap_.Init(session_, local_))
     LOGE("snapshot panel unavailable");
   if (!menu_.Init(session_, local_))
@@ -855,16 +874,23 @@ void Host::Publish(bool focused)
   float face_x = 0, face_y = 0;
   if (views_.mode() != views::Mode::Flat)
     views_.StickToGame(0, 1, head_yaw_, face_x, face_y);
-  char buf[600];
+  const auto mask = [&](int first, int count) {
+    unsigned bits = 0;
+    for (int i = 0; i < count; ++i)
+      bits |= unsigned(pad_.Setting(first + i)) << i;
+    return bits;
+  };
+  char buf[700];
   std::snprintf(buf, sizeof buf,
                 "{\"lx\":%.3f,\"ly\":%.3f,\"rx\":%.3f,\"ry\":%.3f,\"fire\":%d,\"swap\":%d,\"item\":%d,\"pause\":%d,"
                 "\"menu\":%d,\"focused\":%d,\"view\":%d,\"fx\":%.3f,\"fy\":%.3f,\"px\":%.4f,\"py\":%.4f,\"cheats\":{\"lives\":%d,\"god\":%d,\"ammo\":%d,\"onehit\":%d,"
-                "\"kit\":%d,\"forge\":%d}}",
+                "\"kit\":%d,\"forge\":%d,\"spawn\":%d},\"give\":{\"weapons\":%u,\"perks\":%u}}",
                 move_x_, move_y_, aim_x_, aim_y_, pad_.Pressed(kFire), pad_.Pressed(kSwap), pad_.Pressed(kItem),
                 pad_.Pressed(kPause), pad_.MenuOpen() || snap_.IsOpen(), focused, int(views_.mode()), face_x, face_y, point_valid_ ? point_u_ : -1.f,
                 point_valid_ ? point_v_ : -1.f, pad_.Setting(kCheatLives),
                 pad_.Setting(kCheatGod), pad_.Setting(kCheatAmmo), pad_.Setting(kCheatOneHit), pad_.Setting(kCheatKit),
-                pad_.Setting(kCheatForge));
+                pad_.Setting(kCheatForge), pad_.Setting(kCheatSpawn), mask(kCheatCount, kWeaponRows),
+                mask(kCheatCount + kWeaponRows, kPerkRows));
   std::lock_guard<std::mutex> lock(g.lock);
   g.pad_json = buf;
 }

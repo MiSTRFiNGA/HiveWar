@@ -1,0 +1,95 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>HiVE WAR assets</title>
+<style>
+:root{--bg:#1d1c1a;--panel:#2a2926;--line:#3b3934;--text:#eee;--dim:#aaa69c;--gold:#e0a030;--head:104px}
+html{scroll-behavior:smooth;scroll-padding-top:var(--head)}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.4 Segoe UI,sans-serif}
+header{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);padding:10px 24px 0}
+.top{display:flex;gap:8px 20px;align-items:baseline;flex-wrap:wrap}h1{margin:0;font-size:23px}
+.top .small{margin-left:auto}
+.todo{background:var(--gold);color:#1d1c1a;font-weight:700;border-radius:5px;padding:5px 14px;text-decoration:none}.todo:hover{background:#f3bb55}
+.todo.none{background:none;color:#7fd17f;padding:5px 0}
+nav{display:flex;gap:2px;overflow-x:auto;margin-top:8px}
+nav a{color:var(--dim);text-decoration:none;padding:7px 13px;white-space:nowrap;border-bottom:3px solid transparent}nav a:hover{color:#fff}
+nav a[aria-current=true]{color:#fff;border-color:var(--gold)}
+a:focus-visible,button:focus-visible,.tile:focus-visible{outline:2px solid #ffd27a;outline-offset:2px}
+section{padding:0 24px}h2{margin:26px 0 10px;font-size:20px;color:var(--gold)}h2 span{color:var(--dim);font-size:14px;font-weight:400}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(330px,100%),1fr));gap:12px}
+.card{background:var(--panel);border-radius:7px;overflow:hidden;display:flex;flex-direction:column}.card.wide{grid-column:span 2}
+.pics{display:flex;gap:2px;height:250px}.tile{flex:1;min-width:0;position:relative;border:0;padding:0;background:#bdbdbd;cursor:zoom-in}
+.tile canvas{width:100%;height:100%;display:block}.tile em{position:absolute;left:6px;top:6px;background:#000b;color:#fff;font:600 12px Segoe UI,sans-serif;padding:2px 8px;border-radius:3px}
+.info{padding:10px 12px 12px}.none{flex:1;display:flex;align-items:center;justify-content:center;background:#3a2222;color:#d88}
+.small{font-size:13px;color:var(--dim)} .pill{display:inline-block;font-size:12px;padding:1px 9px;border-radius:9px;margin-left:7px}
+.done{background:#2f6b33;color:#dfd}.art-to-review,.concept-to-review,.model-to-review{background:#b08800;color:#fff7cc;font-weight:bold}
+.art-approved,.concept-approved{background:#2f4f6b;color:#def}.redo-art,.redo-concept{background:#6b5a2f;color:#fed}.needs-concept{background:#6b2f2f;color:#fdd}
+.rv{margin-top:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.rv button{border:0;border-radius:5px;padding:7px 15px;font-weight:600;cursor:pointer;font-size:14px}
+.rv .ap{background:#2f6b33;color:#dfd}.rv .ap:hover{background:#3d8a43}.rv .rj{background:#7a2c2c;color:#fdd}.rv .rj:hover{background:#9a3838}
+.rv .ok{color:#7fd17f;font-weight:600}.rv .no{color:#f08a8a;font-weight:600}.rv .wait{color:#f0c040;font-weight:600}
+.rv textarea{width:100%;min-height:60px;background:var(--bg);color:#eee;border:1px solid #666;border-radius:5px;padding:6px;font:14px Segoe UI,sans-serif}
+.rv .vt{color:#d8c9a3}.why{width:100%;font-size:13px;color:#f0b0b0}.rv .msg{font-size:13px;color:#f0c040}
+.warn{margin:8px 24px;padding:8px 12px;background:#742727;border-radius:6px}
+@media (max-width:760px){.card.wide{grid-column:auto}.top .small{margin-left:0}section,header{padding-left:12px;padding-right:12px}}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+</style></head><body>
+<header><div class="top"><h1>HiVE WAR assets</h1><a id="todo-link" class="todo none" href="#waiting">Loading</a><span class="small" id="sum"></span><span class="small" id="fresh" role="status" style="margin-left:0">Waiting for data</span></div><nav id="nav" aria-label="Sections"></nav></header>
+<main><div id="warn"></div><div id="rows"></div><section id="waiting"></section>
+<section id="screenshots" aria-label="Screenshots"><h2>Screenshots <span>shots you marked on the headset</span></h2><div id="playtest-marks"></div></section></main>
+<div style="height:60vh"></div>
+<script src="/asset_viewer.js"></script>
+<script>
+const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const slug=x=>'s-'+String(x).toLowerCase().replace(/[^a-z0-9]+/g,'-');
+let D=null,serverAt=0,failed=false;const OPEN={},TXT={},MSG={};let held=false;
+const LABEL={'art-to-review':'waiting for approval','art-approved':'approved','redo-art':'being redrawn','needs-concept':'no art yet','concept-to-review':'new version waiting for approval','redo-concept':'being redrawn','concept-approved':'new version approved','model-to-review':'3D waiting for approval','done':'done'};
+const TLABEL={art:'Game art',concept:'New version',model:'3D model'};
+const PH={art:'Why? What would you want instead? (colour, shape, mood, funnier, scarier, more 3D...)',concept:'Why? What would you want instead? (colour, shape, pose, mood...)',model:'What is wrong with the 3D model? (shape, proportions, texture, how it moves...)'};
+const SAVED={art:'Saved: approved. The 3D model will be built from this look.',concept:'Saved: concept approved. The art session will build it.',model:'Saved: model approved.'};
+setInterval(()=>{const s=serverAt?Math.max(0,Math.floor(Date.now()/1000-serverAt)):999;
+ document.getElementById('fresh').textContent=serverAt?'updated '+s+'s ago'+(failed?' · fetch failed':''):'Waiting for data';
+ document.querySelector('header').style.background=failed||s>15?'#742727':''},1000);
+const states=r=>[['art',r.art_review,r.art_reject_reason],['concept',r.review,r.reject_reason],['model',r.model_review,r.model_reject_reason]].filter(x=>x[1]);
+const pending=r=>states(r).some(x=>x[1]==='pending');
+function verdictHtml(k,t,state,reason){const id=k+'|'+t,ek=esc(k);
+ const st=state==='approved'?'<span class="ok">✓ Approved</span>':state==='rejected'?'<span class="no">✗ Disapproved</span>':'<span class="wait">Awaiting your review</span>';
+ const why=state==='rejected'&&reason?`<div class="why">Your reason: ${esc(reason)}</div>`:'';
+ const box=OPEN[id]?`<textarea data-txt="${esc(id)}" placeholder="${PH[t]}">${esc(TXT[id]||'')}</textarea><button class="rj" data-send="${ek}" data-t="${t}">Send disapproval</button><button data-cancel="${esc(id)}">Cancel</button>`:'';
+ const btns=OPEN[id]?'':`${state!=='approved'?`<button class="ap" data-ap="${ek}" data-t="${t}">Approve</button>`:''}<button class="rj" data-rj="${ek}" data-t="${t}">${state==='rejected'?'Change reason':'Disapprove'}</button>`;
+ return `<div class="rv"><b class="vt">${TLABEL[t]}:</b> ${st}${btns}${box}${why}${MSG[id]?`<div class="msg">${esc(MSG[id])}</div>`:''}</div>`}
+const reviewHtml=r=>states(r).map(([t,s,why])=>verdictHtml(r.key,t,s,why)).join('');
+async function sendReview(k,t,decision,reason){const id=k+'|'+t;MSG[id]='Saving…';held=false;draw();
+ try{const res=await fetch('/api/review',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({key:k,target:t,decision,reason})});
+  const j=await res.json();if(j.ok){delete OPEN[id];delete TXT[id];MSG[id]=decision==='approve'?SAVED[t]:'Saved: disapproved. Your reason goes to the art session.';tick.k=null;await tick()}else{MSG[id]=j.message||'Not saved'}}
+ catch(e){MSG[id]='Not saved: '+e}draw()}
+document.addEventListener('click',e=>{const t=e.target;if(!(t instanceof HTMLElement))return;const tg=t.dataset.t||'art';
+ if(t.dataset.ap){sendReview(t.dataset.ap,tg,'approve','')}
+ else if(t.dataset.rj){const id=t.dataset.rj+'|'+tg;OPEN[id]=true;draw();const a=document.querySelector(`textarea[data-txt="${CSS.escape(id)}"]`);if(a)a.focus()}
+ else if(t.dataset.cancel){delete OPEN[t.dataset.cancel];draw()}
+ else if(t.dataset.send){const id=t.dataset.send+'|'+tg;if(!(TXT[id]||'').trim()){MSG[id]='Please type why first.';draw();return}sendReview(t.dataset.send,tg,'reject',TXT[id])}});
+document.addEventListener('click',e=>{const t=e.target instanceof Element&&e.target.closest('.tile');if(!t)return;
+ const r=D.rows.find(x=>x.key===t.dataset.key);if(r)AssetViewer.open({name:r.name,versions:r.versions,start:+t.dataset.i})});
+document.addEventListener('input',e=>{const t=e.target;if(t instanceof HTMLTextAreaElement&&t.dataset.txt)TXT[t.dataset.txt]=t.value});
+document.addEventListener('focusout',()=>{if(held){held=false;setTimeout(draw,0)}});
+const tile=(r,v,i)=>`<button type="button" class="tile" data-key="${esc(r.key)}" data-i="${i}" aria-label="Open ${esc(r.name)}, ${esc(v.label)}, large">${v.model&&!v.views?'':`<canvas data-spec="${esc(JSON.stringify(v))}"></canvas>`}${r.versions.length>1?`<em>${esc(v.label)}</em>`:''}</button>`;
+function card(r){const n=r.versions.length;return `<article class="card${n>1?' wide':''}"><div class="pics">${n?r.versions.map((v,i)=>tile(r,v,i)).join(''):'<div class="none">no game art yet</div>'}</div><div class="info"><b>${esc(r.name)}</b><span class="pill ${r.stage}">${LABEL[r.stage]||r.stage}</span>${r.note||r.work?`<div class="small">${esc(r.note||r.work)}</div>`:''}${reviewHtml(r)}</div></article>`}
+const section=(id,title,rows,empty)=>`<h2>${esc(title)} <span>${rows.length||''}</span></h2>${rows.length?`<div class="cards">${rows.map(card).join('')}</div>`:`<p class="small">${empty}</p>`}`;
+function draw(){if(!D)return;
+ if(document.activeElement instanceof HTMLTextAreaElement){held=true;return}
+ const s=D.summary||{},todo=D.rows.filter(pending),y=scrollY,link=document.getElementById('todo-link');
+ document.getElementById('warn').innerHTML=D.errors.map(e=>`<div class="warn">Read error: ${esc(e)}</div>`).join('');
+ document.getElementById('sum').textContent=`${s.total} assets · ${s.approved} approved · ${s.disapproved} disapproved`;
+ link.textContent=todo.length?`Waiting for approval (${todo.length})`:'Nothing waiting for approval';link.className='todo'+(todo.length?'':' none');
+ document.getElementById('nav').innerHTML=D.categories.map(c=>`<a href="#${slug(c)}">${esc(c)}</a>`).join('')+'<a href="#screenshots">Screenshots</a>';
+ document.getElementById('rows').innerHTML=D.categories.map(c=>`<section id="${slug(c)}">${section(slug(c),c,D.rows.filter(r=>r.category===c),'')}</section>`).join('');
+ document.getElementById('waiting').innerHTML=section('waiting','Waiting for approval',todo,'Nothing is waiting for you.');
+ AssetViewer.scan(document);scrollTo({top:y,behavior:'instant'});spy()}
+function spy(){const top=document.querySelector('header').offsetHeight+30;document.documentElement.style.setProperty('--head',top-20+'px');let on='';
+ document.querySelectorAll('main section[id]').forEach(x=>{if(x.getBoundingClientRect().top<=top)on=x.id});
+ document.querySelectorAll('nav a').forEach(a=>a.setAttribute('aria-current',String(a.hash==='#'+on)))}
+addEventListener('scroll',spy,{passive:true});addEventListener('resize',spy);
+async function tick(){try{const res=await fetch('/api/data',{signal:AbortSignal.timeout(3500)});if(!res.ok)throw Error(res.status);D=await res.json();serverAt=D.timestamp;failed=false;
+ const k=JSON.stringify([D.rows,D.errors]);if(k!==tick.k){tick.k=k;draw()}else if(held&&!(document.activeElement instanceof HTMLTextAreaElement)){held=false;draw()}}catch(e){failed=true}}
+tick();setInterval(tick,4000);
+if(location.hash)setTimeout(()=>document.querySelector(location.hash)?.scrollIntoView(),900);
+</script>
+<script src="/marks.js"></script>
+<script>PlaytestMarks.mount(document.getElementById('playtest-marks'))</script></body></html>

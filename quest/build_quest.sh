@@ -37,7 +37,7 @@ javac -source 1.8 -target 1.8 -bootclasspath "$(cygpath -w "$JAR")" -classpath "
   $(find "$work/classes" -name '*.class' -exec cygpath -w {} \;)
 
 echo "== package"
-cp "$GAME/index.html" "$GAME/quest.js" "$work/stage/assets/game/"
+cp "$GAME/index.html" "$GAME/quest.js" "$GAME/test_tools.js" "$work/stage/assets/game/"
 [ -f "$GAME/quest_scene.js" ] && cp "$GAME/quest_scene.js" "$work/stage/assets/game/"
 # the game's art and sounds, without the backup folders (assets/_bak_*)
 (cd "$GAME" && find assets -type f ! -path '*/_bak*' -print0 | while IFS= read -r -d '' f; do

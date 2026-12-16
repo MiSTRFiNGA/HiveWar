@@ -26,11 +26,12 @@
   const CHEAT_BIG_SQUAD = 60;
   const CHEAT_CREDITS = 999999;
   const NEUTRAL = Object.freeze({ lx: 0, ly: 0, rx: 0, ry: 0, fire: false, swap: false, item: false, pause: false,
-    menu: false, focused: true, view: 0, point: null, cheats: Object.freeze({}) });
+    menu: false, focused: true, view: 0, point: null, cheats: Object.freeze({}), give: Object.freeze({ weapons: 0, perks: 0 }) });
   let simState = null;
 
   // Native sends: {"lx":..,"ly":..,"rx":..,"ry":..,"fire":1,"swap":0,"item":0,"pause":0,"menu":0,"focused":1,
-  //   "view":0,"fx":0,"fy":0,"px":0.5,"py":0.3,"cheats":{"lives":0,"god":0,"ammo":0,"onehit":0,"kit":0,"forge":0}}
+  //   "view":0,"fx":0,"fy":0,"px":0.5,"py":0.3,"cheats":{"lives":0,"god":0,"ammo":0,"onehit":0,"kit":0,"forge":0,"spawn":0},
+  //   "give":{"weapons":0,"perks":0}}   (give: one bit per QuestPad "Give" row)
   // px/py: where the right controller points on the screen (0..1, y down), -1 when it misses.
   function readNative() {
     try {
@@ -43,12 +44,13 @@
         fire: !!j.fire, swap: !!j.swap, item: !!j.item, pause: !!j.pause, menu: !!j.menu, focused: j.focused !== 0,
         view: j.view >= 1 && j.view <= 3 ? j.view : 0,
         point: on(j.px) && on(j.py) ? { u: j.px, v: j.py } : null,
-        cheats: { lives: !!c.lives, god: !!c.god, ammo: !!c.ammo, onehit: !!c.onehit, kit: !!c.kit, forge: !!c.forge },
+        cheats: { lives: !!c.lives, god: !!c.god, ammo: !!c.ammo, onehit: !!c.onehit, kit: !!c.kit, forge: !!c.forge, spawn: !!c.spawn },
+        give: { weapons: (j.give && j.give.weapons) | 0, perks: (j.give && j.give.perks) | 0 },
       };
     } catch (e) { return NEUTRAL; }
   }
 
-  let ctl = NEUTRAL, prev = NEUTRAL, holdPaused = false, lastTs = 0, pressing = false, forgeInvincibleWas = null;
+  let ctl = NEUTRAL, prev = NEUTRAL, holdPaused = false, lastTs = 0, pressing = false, forgeInvincibleWas = null, spawnRow = false;
   const edge = k => ctl[k] && !prev[k];
   const blocked = () => ctl.menu || !ctl.focused;
   const inRun = () => G.state === 'play' || G.state === 'boss';
@@ -115,6 +117,11 @@
     // and closes it again when switched off. Only the switch's edges act, so FORGE's own X still works.
     const forgeWas = !!(prev.cheats && prev.cheats.forge);
     if (!!c.forge !== forgeWas) setForge(!!c.forge);
+    // Test tools (test_tools.js): the spawn screen opens on the flat screen too, and the "Give" rows are live switches.
+    if (window.HiveTest) {
+      if (!!c.spawn !== spawnRow) { spawnRow = !!c.spawn; HiveTest.open(spawnRow); }
+      HiveTest.give(ctl.give.weapons, ctl.give.perks);
+    }
   }
 
   function drawCursor() {

@@ -27,6 +27,7 @@ import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+import art_views
 import marks  # Playtest marks, same module as the Cul-de-Sac page
 
 PORT = 3466  # claimed in D:/Drive/AI/_shared/port_registry.json
@@ -114,6 +115,17 @@ def stage(e):
     return "needs-concept"
 
 
+def versions(key, e):
+    """Every picture of an asset the large viewer can switch between: the game's art, a proposal, kept originals, 3D."""
+    out = [art_views.spec(key, [e.get("current"), *(e.get("others") or [])], url_for, "In the game"),
+           art_views.spec(key, [e.get("concept"), *(e.get("concept_others") or [])], url_for, "New version")]
+    out += [art_views.spec(key, [a.get("path")], url_for, a.get("label") or "Kept original") for a in e.get("kept") or []]
+    if exists(e.get("glb")):
+        preview = art_views.spec(key, [e.get("preview")], url_for) or {}
+        out.append({**preview, "label": "3D model", "model": url_for(e["glb"])})
+    return [v for v in out if v]
+
+
 def row(key, e):
     has_concept, has_model = exists(e.get("concept")), exists(e.get("preview")) or exists(e.get("glb"))
     has_art = exists(e.get("current"))
@@ -128,6 +140,7 @@ def row(key, e):
         "art_review": verdict(e, "art_") if has_art and not has_concept and not has_model else None,
         "art_reject_reason": e.get("art_reject_reason") or "",
         "has_current": has_art, "has_concept": has_concept, "has_model": has_model,
+        "versions": versions(key, e),
     }
 
 
@@ -223,108 +236,8 @@ def apply_review(key, decision, reason="", target="concept", path=CATALOG, feedb
     return True, "approved" if decision == "approve" else "disapproved"
 
 
-PAGE = r"""<!doctype html><html lang="en"><head><meta charset="utf-8"><title>HiVE WAR assets</title>
-<script type="module" src="https://unpkg.com/@google/model-viewer/dist/model-viewer.min.js"></script>
-<style>
-body{margin:0;background:#1d1c1a;color:#eee;font:15px/1.4 Segoe UI,sans-serif}
-header{position:sticky;top:0;z-index:5;background:#1d1c1a;padding:12px 28px;display:flex;gap:24px;align-items:baseline;flex-wrap:wrap;border-bottom:1px solid #333}
-h1{margin:0;font-size:24px} h2{margin:22px 28px 10px;font-size:19px;color:#e0a030} h3{margin:16px 28px 6px;font-size:15px;color:#ccc} .dim{color:#999}
-nav a{color:#bbb;margin-right:12px;text-decoration:none} nav a:hover{color:#fff}
-.sum{display:flex;gap:10px;padding:10px 28px 8px;flex-wrap:wrap}.sum div{background:#2a2926;border-radius:6px;padding:6px 14px}.sum b{font-size:20px;display:block}
-.bar{padding:0 28px 8px}.bar button{background:#2a2926;color:#ccc;border:1px solid #444;border-radius:5px;padding:5px 12px;margin:0 6px 4px 0;cursor:pointer}
-.bar button.on{background:#e0a030;color:#111;border-color:#e0a030}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(860px,1fr));gap:8px;padding:0 28px}
-.row{display:grid;grid-template-columns:140px 130px 130px 1fr;gap:8px;align-items:center;background:#2a2926;border-radius:6px;padding:6px}
-.og{width:128px;height:128px;object-fit:contain;background:#555;border-radius:4px}
-.nw{width:128px;height:128px;object-fit:contain;background:#bdbdbd;border-radius:4px}
-model-viewer{width:128px;height:128px;background:#bdbdbd}
-.none{width:128px;height:96px;display:flex;align-items:center;justify-content:center;background:#3a2222;color:#d88;border-radius:4px;font-size:12px;text-align:center}
-.small{font-size:12px;color:#aaa} .pill{display:inline-block;font-size:11px;padding:1px 8px;border-radius:9px;margin-left:6px}
-.done{background:#2f6b33;color:#dfd}.art-to-review,.concept-to-review,.model-to-review{background:#b08800;color:#fff7cc;font-weight:bold}
-.art-approved,.concept-approved{background:#2f4f6b;color:#def}.redo-art,.redo-concept{background:#6b5a2f;color:#fed}.needs-concept{background:#6b2f2f;color:#fdd}
-.rv{margin-top:6px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-.rv button{border:0;border-radius:5px;padding:6px 14px;font-weight:600;cursor:pointer;font-size:13px}
-.rv .ap{background:#2f6b33;color:#dfd}.rv .ap:hover{background:#3d8a43}.rv .rj{background:#7a2c2c;color:#fdd}.rv .rj:hover{background:#9a3838}
-.rv .ok{color:#7fd17f;font-weight:600}.rv .no{color:#f08a8a;font-weight:600}.rv .wait{color:#f0c040;font-weight:600}
-.rv textarea{width:100%;min-height:60px;background:#1d1c1a;color:#eee;border:1px solid #666;border-radius:5px;padding:6px;font:13px Segoe UI,sans-serif}
-.rv .vt{color:#d8c9a3;margin-right:4px}.why{width:100%;font-size:12px;color:#f0b0b0;font-style:italic}.rv .msg{font-size:12px;color:#f0c040}
-.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(520px,1fr));gap:8px;padding:0 28px}
-.card{display:grid;grid-template-columns:130px 1fr;gap:8px;align-items:start;background:#2a2926;border-radius:6px;padding:6px}
-.warn{margin:8px 28px;padding:8px 12px;background:#4a3a1a;border-radius:6px}.err{background:#742727}
-#lb{position:fixed;inset:0;background:rgba(0,0,0,.92);display:none;align-items:center;justify-content:center;z-index:99;cursor:zoom-out;flex-direction:column}
-#lb.on{display:flex}#lb img{max-width:96vw;max-height:90vh;object-fit:contain;background:#111}
-#lb .cap{color:#ddd;margin-top:8px;font-size:15px}
-.row img:not([data-glb]),.card img:not([data-glb]){cursor:zoom-in}
-</style></head><body>
-<div id="lb" role="dialog" aria-label="Full-size picture"><img alt=""><div class="cap"></div></div>
-<header><span id="fresh" role="status">Waiting for data</span><h1>HiVE WAR assets</h1><nav id="nav"></nav></header>
-<section id="playtest-marks" aria-label="Playtest marks" style="padding:0 28px"></section>
-<div id="warn"></div><div class="sum" id="sum"></div>
-<div class="bar" id="bar"></div><div id="todo"></div><div id="rows"></div>
-<div style="height:40px"></div>
-<script>
-const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let D=null,F='all',serverAt=0,failed=false;const OPEN={},TXT={},MSG={};let held=false;
-const LABEL={'art-to-review':'awaiting approval','art-approved':'look approved · 3D next','redo-art':'being redrawn','needs-concept':'no art yet','concept-to-review':'concept awaiting approval','redo-concept':'concept being redrawn','concept-approved':'concept approved · 3D next','model-to-review':'3D awaiting approval','done':'done'};
-const TLABEL={art:'Game art',concept:'Concept art',model:'3D model'};
-const PH={art:'Why? What would you want instead? (colour, shape, mood, funnier, scarier, more 3D...)',concept:'Why? What would you want instead? (colour, shape, pose, mood...)',model:'What is wrong with the 3D model? (shape, proportions, texture, how it moves...)'};
-const SAVED={art:'Saved: approved. The 3D model will be built from this look.',concept:'Saved: concept approved. The art session will build it.',model:'Saved: model approved.'};
-setInterval(()=>{const s=serverAt?Math.max(0,Math.floor(Date.now()/1000-serverAt)):999;
- document.getElementById('fresh').textContent=serverAt?'updated '+s+'s ago'+(failed?' · fetch failed':''):'Waiting for data';
- document.querySelector('header').style.background=failed||s>15?'#742727':'#1d1c1a'},1000);
-const states=r=>[['art',r.art_review,r.art_reject_reason],['concept',r.review,r.reject_reason],['model',r.model_review,r.model_reject_reason]].filter(x=>x[1]);
-const pending=r=>states(r).some(x=>x[1]==='pending');
-function verdictHtml(k,t,state,reason){const id=k+'|'+t,ek=esc(k);
- const st=state==='approved'?'<span class="ok">✓ Approved</span>':state==='rejected'?'<span class="no">✗ Disapproved</span>':'<span class="wait">Awaiting your review</span>';
- const why=state==='rejected'&&reason?`<div class="why">Your reason: ${esc(reason)}</div>`:'';
- const box=OPEN[id]?`<textarea data-txt="${esc(id)}" placeholder="${PH[t]}">${esc(TXT[id]||'')}</textarea><button class="rj" data-send="${ek}" data-t="${t}">Send disapproval</button><button data-cancel="${esc(id)}">Cancel</button>`:'';
- const btns=OPEN[id]?'':`${state!=='approved'?`<button class="ap" data-ap="${ek}" data-t="${t}">Approve</button>`:''}<button class="rj" data-rj="${ek}" data-t="${t}">${state==='rejected'?'Change reason':'Disapprove'}</button>`;
- return `<div class="rv"><b class="vt">${TLABEL[t]}:</b> ${st}${btns}${box}${why}${MSG[id]?`<div class="msg">${esc(MSG[id])}</div>`:''}</div>`}
-const reviewHtml=r=>states(r).map(([t,s,why])=>verdictHtml(r.key,t,s,why)).join('');
-async function sendReview(k,t,decision,reason){const id=k+'|'+t;MSG[id]='Saving…';held=false;draw();
- try{const res=await fetch('/api/review',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({key:k,target:t,decision,reason})});
-  const j=await res.json();if(j.ok){delete OPEN[id];delete TXT[id];MSG[id]=decision==='approve'?SAVED[t]:'Saved: disapproved. Your reason goes to the art session.';tick.k=null;await tick()}else{MSG[id]=j.message||'Not saved'}}
- catch(e){MSG[id]='Not saved: '+e}draw()}
-document.addEventListener('click',e=>{const t=e.target;if(!(t instanceof HTMLElement))return;const tg=t.dataset.t||'art';
- if(t.dataset.ap){sendReview(t.dataset.ap,tg,'approve','')}
- else if(t.dataset.rj){const id=t.dataset.rj+'|'+tg;OPEN[id]=true;draw();const a=document.querySelector(`textarea[data-txt="${CSS.escape(id)}"]`);if(a)a.focus()}
- else if(t.dataset.cancel){delete OPEN[t.dataset.cancel];draw()}
- else if(t.dataset.send){const id=t.dataset.send+'|'+tg;if(!(TXT[id]||'').trim()){MSG[id]='Please type why first.';draw();return}sendReview(t.dataset.send,tg,'reject',TXT[id])}});
-document.addEventListener('click',e=>{const t=e.target;const lb=document.getElementById('lb');
- if(lb.classList.contains('on')){lb.classList.remove('on');e.stopPropagation();return}
- if(t instanceof HTMLImageElement&&!t.dataset.glb&&t.closest('#rows,#todo')){e.stopPropagation();
-  lb.querySelector('img').src=t.src;const row=t.closest('.row,.card');const b=row&&row.querySelector('b');
-  lb.querySelector('.cap').textContent=(b?b.textContent:'')+' (click or Esc to close)';lb.classList.add('on')}},true);
-document.addEventListener('keydown',e=>{if(e.key==='Escape')document.getElementById('lb').classList.remove('on')});
-document.addEventListener('input',e=>{const t=e.target;if(t instanceof HTMLTextAreaElement&&t.dataset.txt)TXT[t.dataset.txt]=t.value});
-document.addEventListener('focusout',()=>{if(held){held=false;setTimeout(draw,0)}});
-const img=(c,u)=>u?`<img class="${c}" src="${u}">`:'';
-function model(r){return r.preview?`<img class="nw" src="${r.preview}" ${r.glb?`data-glb="${r.glb}" title="Click to spin in 3D"`:''}>`:r.glb?`<div class="nw" data-glb="${r.glb}" style="display:flex;align-items:center;justify-content:center;font-size:12px;cursor:pointer">click: 3D</div>`:'<div class="none">no 3D model</div>'}
-const pill=r=>`<span class="pill ${r.stage}">${LABEL[r.stage]||r.stage}</span>`;
-const notes=r=>[r.work?'<b>Work:</b> '+esc(r.work):'',r.note?esc(r.note):''].filter(Boolean).join('<br>');
-function rowHtml(r){return `<div class="row">${r.current?img('og',r.current):'<div class="none">no game art yet</div>'}${r.concept?img('nw',r.concept):'<div class="none">no concept</div>'}${model(r)}<div><b>${esc(r.name)}</b>${pill(r)}<div class="small" style="white-space:normal">${notes(r)}</div>${reviewHtml(r)}</div></div>`}
-function cardHtml(r){const pic=r.preview||r.concept||r.current;return `<div class="card">${pic?img('nw',pic):'<div class="none">no picture</div>'}<div><b>${esc(r.name)}</b>${pill(r)}<div class="small" style="white-space:normal">${notes(r)}</div>${reviewHtml(r)}</div></div>`}
-function draw(){if(!D)return;
- if(document.activeElement instanceof HTMLTextAreaElement){held=true;return}
- document.getElementById('warn').innerHTML=(D.waiting?'<div class="warn">Waiting for data: art_review/catalog.json not written yet.</div>':'')+D.errors.map(e=>`<div class="warn err">Read error: ${esc(e)}</div>`).join('');
- const s=D.summary||{};
- document.getElementById('sum').innerHTML=`<div><b>${s.total}</b>assets</div><div><b>${s.have_current}</b>have game art</div><div><b>${s.missing_current}</b>no game art yet</div><div><b>${s.have_concept}</b>concepts</div><div><b>${s.have_model}</b>3D models</div><div><b>${s.approved}</b><span class="pill done" style="margin:0">approved</span></div><div><b>${s.disapproved}</b><span class="pill redo-art" style="margin:0">disapproved</span></div><div style="background:#4a3a10"><b>${s.awaiting}</b>awaiting your review</div>`;
- const cats=['all','review',...D.categories,'needed'];
- document.getElementById('bar').innerHTML=cats.map(c=>`<button data-f="${esc(c)}" class="${c===F?'on':''}">${c==='all'?'All':c==='needed'?'No game art yet':c==='review'?'Awaiting your review':esc(c)}</button>`).join('');
- document.querySelectorAll('#bar button').forEach(b=>b.onclick=()=>{F=b.dataset.f;draw()});
- const keep=r=>F==='all'||(F==='review'?pending(r):F==='needed'?!r.has_current:r.category===F);
- const g={};for(const r of D.rows){if(!keep(r))continue;(g[r.category]=g[r.category]||[]).push(r)}
- document.getElementById('nav').innerHTML=Object.keys(g).map(k=>`<a href="#c-${esc(k)}">${esc(k)}</a>`).join('');
- const todo=D.rows.filter(pending);
- document.getElementById('todo').innerHTML=todo.length&&F!=='review'?`<h2 id="s-todo">Needs your review (${todo.length})</h2><div class="cards">${todo.map(cardHtml).join('')}</div><h2>All assets</h2>`:todo.length?'':`<h2 id="s-todo" style="color:#7fd17f">Nothing waiting for your review</h2>`;
- document.getElementById('rows').innerHTML=D.categories.filter(k=>g[k]).map(k=>`<h3 id="c-${esc(k)}">${esc(k)} (${g[k].length})</h3><div class="grid">${g[k].map(rowHtml).join('')}</div>`).join('')||'<div class="dim" style="padding:0 28px">No assets to show.</div>';
- document.querySelectorAll('[data-glb]').forEach(e=>e.onclick=()=>{e.outerHTML=`<model-viewer src="${e.dataset.glb}" camera-controls shadow-intensity="1"></model-viewer>`})}
-async function tick(){try{const res=await fetch('/api/data',{signal:AbortSignal.timeout(3500)});if(!res.ok)throw Error(res.status);D=await res.json();serverAt=D.timestamp;failed=false;
- const k=JSON.stringify([D.rows,D.errors]);if(k!==tick.k){tick.k=k;draw()}else if(held&&!(document.activeElement instanceof HTMLTextAreaElement)){held=false;draw()}}catch(e){failed=true}}
-tick();setInterval(tick,4000);
-</script>
-<script src="/marks.js"></script>
-<script>PlaytestMarks.mount(document.getElementById('playtest-marks'))</script></body></html>"""
+PAGE = Path(__file__).with_name("art_review.html")  # read on every request, so a layout change needs no restart
+SCRIPTS = ("/marks.js", "/asset_viewer.js")
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -335,7 +248,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(code)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-store" if ctype.startswith(("application/json", "text/html")) else "max-age=60")
+        self.send_header("Cache-Control", "no-store" if ctype.startswith(("application/json", "text/html", "text/javascript")) else "max-age=60")
         self.end_headers()
         self.wfile.write(body)
 
@@ -364,11 +277,11 @@ class Handler(BaseHTTPRequestHandler):
         u = urllib.parse.urlparse(self.path)
         try:
             if u.path in ("/", "/index.html"):
-                return self.send(200, PAGE.encode(), "text/html; charset=utf-8")
+                return self.send(200, PAGE.read_bytes(), "text/html; charset=utf-8")
             if u.path == "/api/data":
                 return self.send(200, json.dumps(build_payload()).encode(), "application/json")
-            if u.path == "/marks.js":
-                return self.send(200, (ROOT / "tools" / "marks.js").read_bytes(), "text/javascript; charset=utf-8")
+            if u.path in SCRIPTS:
+                return self.send(200, (ROOT / "tools" / u.path[1:]).read_bytes(), "text/javascript; charset=utf-8")
             if u.path == "/api/marks":
                 return self.send(200, json.dumps(marks.BOARD.shots()).encode(), "application/json")
             if u.path == "/api/marks/img":

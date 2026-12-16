@@ -254,8 +254,8 @@
   // Whether a 3D view has the stage. The flat screen comes back for menus, the player's own pause and FORGE; not
   // while the Quest menu or a snapshot holds the game.
   function inPlay(held) {
-    const forge = document.getElementById('forge');
-    return (G.state === 'play' || G.state === 'boss') && (!G.paused || held) && !(forge && forge.classList.contains('open'));
+    const open = id => { const panel = document.getElementById(id); return !!panel && panel.classList.contains('open'); };
+    return (G.state === 'play' || G.state === 'boss') && (!G.paused || held) && !open('forge') && !open('spawnTool');
   }
 
   function frameLines(held) {
