@@ -206,6 +206,8 @@ bool Scene3D::Init(ImageLoader loader)
   glGenBuffers(1, &m_static_vbo);
   glGenBuffers(1, &m_static_soft_vbo);
   glGenBuffers(1, &m_dynamic_vbo);
+  for (PassBuffer& pass : m_passes)
+    glGenBuffers(1, &pass.vbo);
 
   Image white;
   white.width = white.height = 1;
@@ -406,7 +408,7 @@ void Scene3D::Upload(GLuint vbo, const Batches& b, std::vector<Range>& ranges)
   }
   glBindBuffer(GL_ARRAY_BUFFER, vbo);
   glBufferData(GL_ARRAY_BUFFER, GLsizeiptr(all.size() * sizeof(Vertex)), all.data(),
-               vbo == m_dynamic_vbo ? GL_STREAM_DRAW : GL_STATIC_DRAW);
+               vbo == m_static_vbo || vbo == m_static_soft_vbo ? GL_STATIC_DRAW : GL_STREAM_DRAW);
 }
 
 // The static part of the corridor: neon strips along both edges, lamp posts, and the level backdrop standing at
@@ -854,10 +856,49 @@ void Scene3D::BuildText(const Label& l, const DrawParams& p, Batches& soft)
   }
 }
 
-void Scene3D::Draw(const xm::Mat& view_proj, const Frame& frame, const DrawParams& p)
+void Scene3D::Prepare(const Frame& frame, const DrawParams& p)
 {
   if (m_world_dirty)
     BuildWorld();
+  if (!m_world_ready)
+    return;
+  Batches base, corridor, dyn, soft, bars, text;
+  if (p.board_base)
+  {
+    // The slab: four sides from the board's surface down, and a bottom (the ground tiles are its top).
+    Box(base, m_white, m_white, p.clip[0], p.clip[1], p.clip[2], p.clip[3], -1.f, 0xFF1A2430, 0xFF1A2430, 0);
+    for (auto& [tex, v] : base)
+      for (Vertex& vx : v)
+        if (vx.y < 0)
+          vx.y = -kBaseDepth;
+  }
+  BuildCorridor(frame.scroll, p, corridor);
+  BuildStandees(frame, p, dyn, soft);
+  for (const Gate& g : frame.gates)
+    BuildGate(g, dyn, soft);
+  for (const Decal& d : frame.decals)
+    BuildTank(d, dyn, soft);
+  for (const Dot& d : frame.dots)
+    BuildDot(d, p, dyn, soft);
+  for (const Bar& b : frame.bars)
+    BuildBar(b, p, bars);
+  for (const Gate& g : frame.gates)
+    BuildText(GateLabel(g), p, text);
+  for (const Label& l : frame.labels)
+    BuildText(l, p, text);
+  const Batches* const built[kPassCount] = {&base, &corridor, &dyn, &soft, &bars, &text};
+  for (int i = 0; i < kPassCount; ++i)
+    Upload(m_passes[i].vbo, *built[i], m_passes[i].ranges);
+}
+
+void Scene3D::DrawPass(Pass pass)
+{
+  if (!m_passes[pass].ranges.empty())
+    DrawBatches(m_passes[pass].vbo, m_passes[pass].ranges);
+}
+
+void Scene3D::Draw(const xm::Mat& view_proj, const DrawParams& p)
+{
   if (!m_world_ready)
     return;
   glUseProgram(m_program);
@@ -883,45 +924,16 @@ void Scene3D::Draw(const xm::Mat& view_proj, const Frame& frame, const DrawParam
   glDisable(GL_CULL_FACE);
   glDisable(GL_BLEND);
 
-  std::vector<Range> ranges;
-  if (p.board_base)
-  {
-    Batches base;
-    // The slab: four sides from the board's surface down, and a bottom (the ground tiles are its top).
-    Box(base, m_white, m_white, p.clip[0], p.clip[1], p.clip[2], p.clip[3], -1.f, 0xFF1A2430, 0xFF1A2430, 0);
-    for (auto& [tex, v] : base)
-      for (Vertex& vx : v)
-        if (vx.y < 0)
-          vx.y = -kBaseDepth;
-    Upload(m_dynamic_vbo, base, ranges);
-    glUniform4f(m_u_clip, -1e9f, -1e9f, 1e9f, 1e9f);
-    DrawBatches(m_dynamic_vbo, ranges);
-  }
+  glUniform4f(m_u_clip, -1e9f, -1e9f, 1e9f, 1e9f);
+  DrawPass(kBase);
   glUniform4f(m_u_clip, p.clip[0], p.clip[1], p.clip[2], p.clip[3]);
   DrawBatches(m_static_vbo, m_static);
-  {
-    Batches corridor;
-    BuildCorridor(frame.scroll, p, corridor);
-    Upload(m_dynamic_vbo, corridor, ranges);
-    DrawBatches(m_dynamic_vbo, ranges);
-  }
+  DrawPass(kCorridor);
 
   // Everything in play is already inside the lane; only the corridor is cut to the board (leaning cutouts may tip
   // over its edge).
   glUniform4f(m_u_clip, -1e9f, -1e9f, 1e9f, 1e9f);
-  Batches dyn, soft;
-  BuildStandees(frame, p, dyn, soft);
-  for (const Gate& g : frame.gates)
-    BuildGate(g, dyn, soft);
-  for (const Decal& d : frame.decals)
-    BuildTank(d, dyn, soft);
-  for (const Dot& d : frame.dots)
-    BuildDot(d, p, dyn, soft);
-  if (!dyn.empty())
-  {
-    Upload(m_dynamic_vbo, dyn, ranges);
-    DrawBatches(m_dynamic_vbo, ranges);
-  }
+  DrawPass(kOpaque);
 
   // Soft shadows last: blended over the ground, never writing depth, pulled forward so they never flicker.
   glEnable(GL_BLEND);
@@ -930,28 +942,10 @@ void Scene3D::Draw(const xm::Mat& view_proj, const Frame& frame, const DrawParam
   glEnable(GL_POLYGON_OFFSET_FILL);
   glPolygonOffset(-1.f, -4.f);
   DrawBatches(m_static_soft_vbo, m_static_soft);
-  if (!soft.empty())
-  {
-    Upload(m_dynamic_vbo, soft, ranges);
-    DrawBatches(m_dynamic_vbo, ranges);
-  }
-  Batches text;  // over the glows, so numbers stay crisp, and never hidden behind the crowd
-  auto flush = [&] {
-    if (text.empty())
-      return;
-    Upload(m_dynamic_vbo, text, ranges);
-    DrawBatches(m_dynamic_vbo, ranges);
-    text.clear();
-  };
-  glDisable(GL_DEPTH_TEST);
-  for (const Bar& b : frame.bars)
-    BuildBar(b, p, text);
-  flush();
-  for (const Gate& g : frame.gates)
-    BuildText(GateLabel(g), p, text);
-  for (const Label& l : frame.labels)
-    BuildText(l, p, text);
-  flush();
+  DrawPass(kSoft);
+  glDisable(GL_DEPTH_TEST);  // bars and numbers stay crisp over the glows, never hidden behind the crowd
+  DrawPass(kBars);
+  DrawPass(kText);
   glEnable(GL_DEPTH_TEST);
   glDisable(GL_POLYGON_OFFSET_FILL);
   glDepthMask(GL_TRUE);

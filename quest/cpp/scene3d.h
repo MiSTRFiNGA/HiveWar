@@ -150,7 +150,9 @@ public:
   const std::vector<std::pair<float, float>>& Crypts() const { return m_crypts; }
   std::vector<std::pair<float, float>> Chimneys() const;
   uint64_t WorldVersion() const { return m_world_version; }
-  void Draw(const xm::Mat& view_proj, const Frame& frame, const DrawParams& p);
+  // Once per frame: builds and uploads what is in play. Cutouts face the head, not each eye, so both eyes share it.
+  void Prepare(const Frame& frame, const DrawParams& p);
+  void Draw(const xm::Mat& view_proj, const DrawParams& p);  // once per eye, with Prepare's params
   // Grab handles: the logo picture standing at each point (stage metres), `height` metres tall, facing the head.
   void DrawMarkers(const xm::Mat& view_proj, const XrVector3f* at, int count, XrVector3f head, float height);
 
@@ -174,6 +176,14 @@ private:
     GLsizei count;
   };
   using Batches = std::map<int, std::vector<Vertex>>;
+  enum Pass { kBase, kCorridor, kOpaque, kSoft, kBars, kText, kPassCount };
+  struct PassBuffer
+  {
+    GLuint vbo = 0;
+    std::vector<Range> ranges;
+  };
+  PassBuffer m_passes[kPassCount];
+  void DrawPass(Pass pass);
 
   int TextureFor(const std::string& path);
   GLuint Upload(const Image& img, bool repeat);

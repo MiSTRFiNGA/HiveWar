@@ -131,7 +131,8 @@ int main(int argc, char** argv)
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     if (!table)
       effects.DrawSky(vp, {0, 0, 0}, {-0.45f, 0.6f, -0.66f});
-    world.Draw(vp, frame, s.params);
+    world.Prepare(frame, s.params);
+    world.Draw(vp, s.params);
     effects.Draw(xm::Mul(vp, s.params.model), s.params.clip, s.params.fog);
     std::vector<uint8_t> px(size_t(kSize) * kSize * 4);
     glReadPixels(0, 0, kSize, kSize, GL_RGBA, GL_UNSIGNED_BYTE, px.data());

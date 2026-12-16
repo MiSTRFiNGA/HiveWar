@@ -235,10 +235,10 @@ const BAL = {
   // damage carries into the next horde body, so a bigger squad mows a wider path. The lane fills
   // with the squad: rate = (rate[level] + perSoldier x squad) per second, capped.
   horde: { rate: [2.2,2.8,3.4,4.0,4.6,5.2,5.8,6.4,7.0,7.6], perSoldier: 0.10, maxRate: 14,
-           hp: 1, hpLvl: 0.25, speedMul: 0.6, bossMul: 0.4, pack: [3, 6], kinds: [0, 6], creditEvery: 6, carry: 5,
+           hp: 1, hpLvl: 0.25, speedMul: 0.6, pack: [3, 6], kinds: [0, 6], creditEvery: 6, carry: 5,
            // The horde takes soldiers one for one, so mowing it earns them back: one recruit per recruitEvery kills
-           // (per 1/lvl, so late hordes do not flood the squad). bossFrom: first level where it joins the boss fight.
-           recruitEvery: 10, bossFrom: 4 },
+           // x level, so late hordes do not flood the squad. The boss fight has no horde (it is spawned by waves).
+           recruitEvery: 10 },
   waveSec:   [75,78,82,86,90,94,98,102,106,60],
   mixEld:    [0,4,8,14,18,22,26,28,30,32],              // % eldritch — zeroed on L1
   mixCyb:    [0,0,3,8,12,16,20,23,25,27],               // % cyber-mutant — zeroed on L1-2
@@ -1350,9 +1350,8 @@ function spawnHorde(dt, mul) {
   const H = hordeCfg(), lvl = G.level;
   if (!(H.rate && H.rate.length)) return;
   const ramp = Math.min(1, 0.55 + G.levelT / 20);        // the lane is busy at once and full within 20 s
-  const bossEase = G.state !== 'boss' ? 1 : lvl < (Number(H.bossFrom) || 1) ? 0 : (Number(H.bossMul) || 0.4);   // the boss fight is the guardian's
-  hordeAcc += hordeRate(H, lvl, G.squad) * mul * ramp * bossEase * dt;
-  const pack = H.pack || [3, 6], kinds = (H.kinds || [0]).filter(k => enemyRow(k));
+  hordeAcc += hordeRate(H, lvl, G.squad) * mul * ramp * dt;
+  const pack = (H.pack || [3, 6]).map(v => Math.max(1, Number(v) || 1)), kinds = (H.kinds || [0]).filter(k => enemyRow(k));
   if (!kinds.length) return;
   while (hordeAcc >= pack[0]) {
     const n = Math.min(Math.floor(hordeAcc), Math.round(rr(pack[0], pack[1])));

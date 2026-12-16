@@ -550,8 +550,14 @@ void Host::UpdatePassthrough()
   {
     if (want)
     {
-      Check(pt_start_(passthrough_), "xrPassthroughStartFB");
-      Check(pt_layer_resume_(passthrough_layer_), "xrPassthroughLayerResumeFB");
+      if (XR_FAILED(pt_start_(passthrough_)) || XR_FAILED(pt_layer_resume_(passthrough_layer_)))
+      {
+        LOGE("passthrough would not start; the tabletop uses the sky");
+        pt_pause_(passthrough_);
+        passthrough_layer_ = XR_NULL_HANDLE;  // not tried again this session
+        passthrough_on_ = false;
+        return;
+      }
     }
     else
     {
@@ -892,6 +898,8 @@ void Host::RenderEyes(const XrView* views, XrCompositionLayerProjectionView* out
   else if (show_handles)
     handles = views_.BoardHandles(cam_.x, cam_.y, frame_.view_w, frame_.view_h);
 
+  if (draw_scene)
+    scene_.Prepare(frame_, params);
   for (int i = 0; i < 2; ++i)
   {
     Eye& e = eyes_[i];
@@ -915,7 +923,7 @@ void Host::RenderEyes(const XrView* views, XrCompositionLayerProjectionView* out
       effects_.DrawSky(vp, views[i].pose.position, moon);
     if (draw_scene)
     {
-      scene_.Draw(vp, frame_, params);
+      scene_.Draw(vp, params);
       effects_.Draw(xm::Mul(vp, params.model), params.clip, params.fog);
       if (mode == views::Mode::FirstPerson && right_aim_valid_)
         effects_.DrawGadget(vp, right_aim_, frame_.weapon, frame_.firing);  // the squad fires on its own
@@ -1146,9 +1154,8 @@ bool Host::Tick()
       projection.space = local_;
       projection.viewCount = 2;
       projection.views = eye_views;
-      if (passthrough_on_)  // the eyes' clear alpha 0 shows the room
-        projection.layerFlags =
-            XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT | XR_COMPOSITION_LAYER_UNPREMULTIPLIED_ALPHA_BIT;
+      if (passthrough_on_)  // the eyes' clear alpha 0 shows the room; blending onto it leaves premultiplied colour
+        projection.layerFlags = XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT;
       layers.push_back(reinterpret_cast<XrCompositionLayerBaseHeader*>(&projection));
     }
     // During a round the 3D views stand alone; the whole game screen comes back between rounds.
