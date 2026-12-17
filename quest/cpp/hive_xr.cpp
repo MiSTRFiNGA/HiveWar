@@ -36,6 +36,7 @@
 
 #include "questpad/questpad.h"
 #include "questpad/questpad_xr.h"
+#include "forge_link.h"
 #include "effects.h"
 #include "scene3d.h"
 #include "scene_setup.h"
@@ -167,20 +168,8 @@ struct Follower
 // QuestPad action rows, in this order (ids are the ini keys).
 enum Action { kMoveUp, kMoveDown, kMoveLeft, kMoveRight, kAimUp, kAimDown, kAimLeft, kAimRight,
               kFire, kSwap, kItem, kPause, kActionCount };
-// QuestPad settings rows, in this order: FORGE first, the spawn tool, the room behind the table, the cheats, then one
-// "Give" row per weapon and per power-up (kGiveWeapons / kGivePerks, in the game's own order).
-enum Cheat { kCheatForge, kCheatSpawn, kPassthrough, kCheatLives, kCheatGod, kCheatAmmo, kCheatOneHit, kCheatKit, kCheatCount };
-constexpr const char* kGiveWeapons[][2] = {
-    {"GiveBlaster", "Give: Blaster"}, {"GiveTwinPlasma", "Give: Twin Plasma"}, {"GiveScatterRail", "Give: Scatter Rail"},
-    {"GiveHeavyPlasma", "Give: Heavy Plasma"}, {"GiveIonCannon", "Give: Ion Cannon"}, {"GiveFlamethrower", "Give: Flamethrower"},
-    {"GiveRailGun", "Give: Rail Gun"}, {"GiveRocketLauncher", "Give: Rocket Launcher"}, {"GivePulseCarbine", "Give: Pulse Carbine"},
-    {"GiveHeatSeeker", "Give: Heat Seeker"}, {"GiveBreachLaser", "Give: Breach Laser"}, {"GiveStormArc", "Give: Storm Arc"},
-    {"GiveNovaShell", "Give: Nova Shell"}, {"GiveToxinInjector", "Give: Toxin Injector"}};
-constexpr const char* kGivePerks[][2] = {
-    {"GiveChainLightning", "Give: Chain Lightning"}, {"GiveDroneEscort", "Give: Drone Escort"},
-    {"GiveOrbitalLaser", "Give: Orbital Laser"}, {"GiveAcidRounds", "Give: Acid Rounds"}, {"GiveMagnet", "Give: Magnet"},
-    {"GiveOverclock", "Give: Overclock"}, {"GiveShieldMatrix", "Give: Shield Matrix"}};
-constexpr int kWeaponRows = int(std::size(kGiveWeapons)), kPerkRows = int(std::size(kGivePerks));
+// QuestPad settings rows. Cheats, items and spawning are on the page's Forge screen (test_tools.js).
+enum Setting { kPassthrough };
 
 void Check(XrResult r, const char* what)
 {
@@ -211,6 +200,7 @@ struct Shared
   std::mutex lock;             // guards the strings below
   std::string pad_json = "{}";
   std::string world_text, frame_text;
+  std::vector<std::string> forge_text;  // what the Forge screen asked for, oldest first
   uint64_t world_seq = 0, frame_seq = 0;
 } g;
 
@@ -322,6 +312,8 @@ private:
   XrSwapchain screen_ = XR_NULL_HANDLE;
   Eye eyes_[2];
   questpad::Mapper pad_;
+  forge::Link forge_;
+  bool trigger_ = false;  // either trigger, whatever the buttons are set to: the Forge screen's click
   questpad::MenuLayer menu_;
   // Snapshot markup (snapshot_host.h, from Zelda 1 via Cul-de-Sac): quick click of both sticks -> photo to draw on.
   snapshot::Chord chord_;
@@ -426,32 +418,24 @@ void Host::InitXr(JNIEnv* env)
   InitInputs();
   using namespace questpad;
   pad_.SetLogger([](const std::string& s) { LOGI("[input] %s", s.c_str()); });
-  std::vector<SettingDef> rows{{"CheatForge", "Open HiVE FORGE (game editor)", false},
-                               {"CheatSpawn", "Open the SPAWN TOOL (drop anything)", false},
-                               {"Passthrough", "Passthrough on the tabletop (your room)", true},
-                               {"CheatLives", "Cheat: Squad never below 10", false},
-                               {"CheatInvincible", "Cheat: Invincible", false},
-                               {"CheatAmmo", "Cheat: Squad of at least 60", false},
-                               {"CheatOneHit", "Cheat: One-hit enemies", false},
-                               {"CheatKit", "Cheat: Unlimited credits (kept)", false}};
-  for (const auto& row : kGiveWeapons)
-    rows.push_back({row[0], row[1], false});
-  for (const auto& row : kGivePerks)
-    rows.push_back({row[0], row[1], false});
-  pad_.Init(g.files + "/logs/questpad.ini", "HiVE WAR",
-            {{"MoveUp", "Move up (3D views)", kLStickUp},
-             {"MoveDown", "Move down (3D views)", kLStickDown},
-             {"MoveLeft", "Steer left", kLStickLeft},
-             {"MoveRight", "Steer right", kLStickRight},
-             {"AimUp", "Aim up (3D views)", kRStickUp},
-             {"AimDown", "Aim down (3D views)", kRStickDown},
-             {"AimLeft", "Aim left (first person: turn)", kRStickLeft},
-             {"AimRight", "Aim right (first person: turn)", kRStickRight},
-             {"Fire", "Tap where you point / start", kRTrigger, kLTrigger},
-             {"Swap", "Tap (second button)", kA},
-             {"Item", "Back", kB, kX},
-             {"Pause", "Pause", kY, kMenu}},
-            rows);
+  const std::vector<ActionDef> actions{{"MoveUp", "Move up (3D views)", kLStickUp},
+                                       {"MoveDown", "Move down (3D views)", kLStickDown},
+                                       {"MoveLeft", "Steer left", kLStickLeft},
+                                       {"MoveRight", "Steer right", kLStickRight},
+                                       {"AimUp", "Aim up (3D views)", kRStickUp},
+                                       {"AimDown", "Aim down (3D views)", kRStickDown},
+                                       {"AimLeft", "Aim left (first person: turn)", kRStickLeft},
+                                       {"AimRight", "Aim right (first person: turn)", kRStickRight},
+                                       {"Fire", "Tap where you point / start", kRTrigger, kLTrigger},
+                                       {"Swap", "Tap (second button)", kA},
+                                       {"Item", "Back", kB, kX},
+                                       {"Pause", "Pause", kY, kMenu}};
+  const std::string ini = g.files + "/logs/questpad.ini";
+  const auto load = [this, ini, actions] {
+    pad_.Init(ini, "HiVE WAR", actions, {{"Passthrough", "Passthrough on the tabletop (your room)", true}});
+  };
+  load();
+  forge_.Init(ini, actions, load);
   if (!snap_.Init(session_, local_))
     LOGE("snapshot panel unavailable");
   if (!menu_.Init(session_, local_))
@@ -789,9 +773,9 @@ void Host::UpdateView(const questpad::Touch& t, XrTime time, double now, float d
   if (t.r_click && !r_was_)
   {
     r_down_at_ = now;
-    click_spoiled_ = t.l_click || pad_.MenuOpen();
+    click_spoiled_ = t.l_click || pad_.MenuOpen() || forge_.IsOpen();
   }
-  if (t.r_click && (t.l_click || pad_.MenuOpen()))
+  if (t.r_click && (t.l_click || pad_.MenuOpen() || forge_.IsOpen()))
     click_spoiled_ = true;
   if (!t.r_click && r_was_ && !click_spoiled_ && now - r_down_at_ < kClickMaxSeconds && focused && k3DViewsReady)
     views_.Cycle();
@@ -874,25 +858,16 @@ void Host::Publish(bool focused)
   float face_x = 0, face_y = 0;
   if (views_.mode() != views::Mode::Flat)
     views_.StickToGame(0, 1, head_yaw_, face_x, face_y);
-  const auto mask = [&](int first, int count) {
-    unsigned bits = 0;
-    for (int i = 0; i < count; ++i)
-      bits |= unsigned(pad_.Setting(first + i)) << i;
-    return bits;
-  };
-  char buf[700];
+  char buf[500];
   std::snprintf(buf, sizeof buf,
                 "{\"lx\":%.3f,\"ly\":%.3f,\"rx\":%.3f,\"ry\":%.3f,\"fire\":%d,\"swap\":%d,\"item\":%d,\"pause\":%d,"
-                "\"menu\":%d,\"focused\":%d,\"view\":%d,\"fx\":%.3f,\"fy\":%.3f,\"px\":%.4f,\"py\":%.4f,\"cheats\":{\"lives\":%d,\"god\":%d,\"ammo\":%d,\"onehit\":%d,"
-                "\"kit\":%d,\"forge\":%d,\"spawn\":%d},\"give\":{\"weapons\":%u,\"perks\":%u}}",
+                "\"menu\":%d,\"focused\":%d,\"view\":%d,\"fx\":%.3f,\"fy\":%.3f,\"px\":%.4f,\"py\":%.4f,\"tap\":%d,\"room\":%d,",
                 move_x_, move_y_, aim_x_, aim_y_, pad_.Pressed(kFire), pad_.Pressed(kSwap), pad_.Pressed(kItem),
                 pad_.Pressed(kPause), pad_.MenuOpen() || snap_.IsOpen(), focused, int(views_.mode()), face_x, face_y, point_valid_ ? point_u_ : -1.f,
-                point_valid_ ? point_v_ : -1.f, pad_.Setting(kCheatLives),
-                pad_.Setting(kCheatGod), pad_.Setting(kCheatAmmo), pad_.Setting(kCheatOneHit), pad_.Setting(kCheatKit),
-                pad_.Setting(kCheatForge), pad_.Setting(kCheatSpawn), mask(kCheatCount, kWeaponRows),
-                mask(kCheatCount + kWeaponRows, kPerkRows));
+                point_valid_ ? point_v_ : -1.f, trigger_, pad_.Setting(kPassthrough));
+  const std::string json = buf + forge_.Json() + "}";
   std::lock_guard<std::mutex> lock(g.lock);
-  g.pad_json = buf;
+  g.pad_json = json;
 }
 
 void Host::RenderEyes(const XrView* views, XrCompositionLayerProjectionView* out)
@@ -1139,9 +1114,21 @@ bool Host::Tick()
   if (LocatePose(head_space_, time, head_))
     head_yaw_ = xm::Yaw(head_.orientation);
   TakeScene();
-  const questpad::Touch touch = UpdateSnapshot(focused ? ReadTouch() : questpad::Touch{}, time, now, dt);
+  const questpad::Touch raw = UpdateSnapshot(focused ? ReadTouch() : questpad::Touch{}, time, now, dt);
+  std::vector<std::string> asked;
+  {
+    std::lock_guard<std::mutex> lock(g.lock);
+    asked.swap(g.forge_text);
+  }
+  for (const std::string& text : asked)
+  {
+    LOGI("[forge] %s", text.c_str());
+    forge_.Command(text, now);
+  }
+  const questpad::Touch touch = forge_.Filter(raw, now);
+  trigger_ = touch.r_trigger > 0.5f || touch.l_trigger > 0.5f;
   pad_.Update(touch, now);
-  UpdateView(touch, time, now, dt, focused);
+  UpdateView(raw, time, now, dt, focused);
   Publish(focused);
   Follow(dt);
   UpdateLaunch();
@@ -1303,5 +1290,17 @@ JNIEXPORT void JNICALL Java_com_eric_hivewar_vr_MainActivity_nativeWorld(JNIEnv*
 JNIEXPORT void JNICALL Java_com_eric_hivewar_vr_MainActivity_nativeScene(JNIEnv* env, jclass, jstring text)
 {
   Store(env, text, g.frame_text, g.frame_seq);
+}
+
+JNIEXPORT void JNICALL Java_com_eric_hivewar_vr_MainActivity_nativeForge(JNIEnv* env, jclass, jstring text)
+{
+  const char* s = env->GetStringUTFChars(text, nullptr);
+  if (!s)
+    return;
+  {
+    std::lock_guard<std::mutex> lock(g.lock);
+    g.forge_text.push_back(s);
+  }
+  env->ReleaseStringUTFChars(text, s);
 }
 }

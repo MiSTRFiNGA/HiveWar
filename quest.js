@@ -10,7 +10,7 @@
 //                      the trigger taps the middle (starts / continues) outside a run
 //   left stick       = steer the squad left / right
 //   B / X            = back (codex, save slots)     Y / Menu = pause
-//   hold both sticks = QuestPad menu (game paused; cheat rows apply here)
+//   hold both sticks = the WAR FORGE screen (test_tools.js; game paused): items, spawning, cheats, button menu
 // The game also pauses while the headset is not focused.
 // Without window.QuestNative (or ?quest for desktop tests) this file does
 // nothing, so the desktop and phone builds are unchanged.
@@ -22,35 +22,33 @@
 
   const STEER_PX_PER_S = 620;      // full left stick crosses the 540 px lane in under a second
   const STICK_DEADZONE = 0.15;
-  const CHEAT_SQUAD_FLOOR = 10;    // "never drops below" squad for the lives cheat
-  const CHEAT_BIG_SQUAD = 60;
-  const CHEAT_CREDITS = 999999;
   const NEUTRAL = Object.freeze({ lx: 0, ly: 0, rx: 0, ry: 0, fire: false, swap: false, item: false, pause: false,
-    menu: false, focused: true, view: 0, point: null, cheats: Object.freeze({}), give: Object.freeze({ weapons: 0, perks: 0 }) });
+    menu: false, focused: true, view: 0, point: null,
+    tap: false, panel: null, room: false, picking: '', buttons: Object.freeze([]) });
   let simState = null;
 
   // Native sends: {"lx":..,"ly":..,"rx":..,"ry":..,"fire":1,"swap":0,"item":0,"pause":0,"menu":0,"focused":1,
-  //   "view":0,"fx":0,"fy":0,"px":0.5,"py":0.3,"cheats":{"lives":0,"god":0,"ammo":0,"onehit":0,"kit":0,"forge":0,"spawn":0},
-  //   "give":{"weapons":0,"perks":0}}   (give: one bit per QuestPad "Give" row)
+  //   "view":0,"fx":0,"fy":0,"px":0.5,"py":0.3,"tap":0,"room":1,"panel":0,"picking":"","buttons":[["Fire","Tap","R Trigger"]]}
+  // tap: a trigger, whatever the buttons are set to. panel: how often both sticks were held. picking / buttons: the
+  // button menu, sent while the Forge screen is open. Answers go back through QuestNative.forge (quest/cpp/forge_link.h).
   // px/py: where the right controller points on the screen (0..1, y down), -1 when it misses.
   function readNative() {
     try {
       const j = JSON.parse(window.QuestNative.pad());
       const num = v => (Number.isFinite(v) ? Math.max(-1, Math.min(1, v)) : 0);
       const on = v => Number.isFinite(v) && v >= 0 && v <= 1;
-      const c = j.cheats || {};
       return {
         lx: num(j.lx), ly: num(j.ly), rx: num(j.rx), ry: num(j.ry),
         fire: !!j.fire, swap: !!j.swap, item: !!j.item, pause: !!j.pause, menu: !!j.menu, focused: j.focused !== 0,
         view: j.view >= 1 && j.view <= 3 ? j.view : 0,
         point: on(j.px) && on(j.py) ? { u: j.px, v: j.py } : null,
-        cheats: { lives: !!c.lives, god: !!c.god, ammo: !!c.ammo, onehit: !!c.onehit, kit: !!c.kit, forge: !!c.forge, spawn: !!c.spawn },
-        give: { weapons: (j.give && j.give.weapons) | 0, perks: (j.give && j.give.perks) | 0 },
+        tap: !!j.tap, panel: Number.isInteger(j.panel) ? j.panel : null, room: !!j.room,
+        picking: j.picking || '', buttons: Array.isArray(j.buttons) ? j.buttons : [],
       };
     } catch (e) { return NEUTRAL; }
   }
 
-  let ctl = NEUTRAL, prev = NEUTRAL, holdPaused = false, lastTs = 0, pressing = false, forgeInvincibleWas = null, spawnRow = false;
+  let ctl = NEUTRAL, prev = NEUTRAL, holdPaused = false, lastTs = 0, pressing = false, linked = false, menuShown = '';
   const edge = k => ctl[k] && !prev[k];
   const blocked = () => ctl.menu || !ctl.focused;
   const inRun = () => G.state === 'play' || G.state === 'boss';
@@ -70,7 +68,7 @@
   const CENTER_TAP = Object.freeze({ u: 0.5, v: 0.485 });
   function tapPoint() { return ctl.point || (inRun() || G.paused ? null : CENTER_TAP); }
   function updatePointer() {
-    const tapping = !blocked() && (ctl.fire || ctl.swap);
+    const tapping = !blocked() && (panelOpen() ? ctl.tap : ctl.fire || ctl.swap);
     const at = tapPoint();
     if (tapping && !pressing && at) { pressing = true; sendPointer('down', at); }
     else if (pressing && tapping && at) sendPointer('move', at);
@@ -94,34 +92,23 @@
     '#forgeHead,#forgeTabs{flex-wrap:wrap}';
   document.head.appendChild(forgeFit);
 
-  // FORGE keeps its open/close functions private to its own script, so its round button is the way in.
-  function setForge(open) {
-    const panel = document.getElementById('forge'), button = document.getElementById('forgeBtn');
-    if (!panel || !button) { console.warn('quest: FORGE is not on this page'); return; }
-    if (panel.classList.contains('open') !== open) button.click();
-  }
-
-  function applyCheats() {
-    const c = ctl.cheats;
-    if (window.FORGE_DBG) {
-      if (c.god && forgeInvincibleWas === null) { forgeInvincibleWas = !!FORGE_DBG.invincible; FORGE_DBG.invincible = true; }
-      else if (!c.god && forgeInvincibleWas !== null) { FORGE_DBG.invincible = forgeInvincibleWas; forgeInvincibleWas = null; }
+  // The WAR FORGE screen (test_tools.js appears once the page has loaded its saved pictures).
+  const SCROLL_PX_PER_S = 900;
+  function syncForge(dt) {
+    const T = window.HiveTest; if (!T) return;
+    if (!linked) {
+      linked = true;
+      T.setApp({ send: text => { if (window.QuestNative && QuestNative.forge) QuestNative.forge(text); }, state: () => ctl });
     }
-    if (inRun()) {
-      if (c.lives) G.squad = Math.max(G.squad, CHEAT_SQUAD_FLOOR);
-      if (c.ammo) G.squad = Math.max(G.squad, CHEAT_BIG_SQUAD);
-      if (c.onehit) enemies.each(e => { if (e.hp > 1) e.hp = 1; });
+    if (ctl.panel !== null && prev.panel !== null && ctl.panel !== prev.panel) {
+      const editor = document.querySelector('#forge.open #forgeHead .x'); if (editor) editor.click();
+      T.toggle();
     }
-    if (c.kit) G.credits = Math.max(G.credits || 0, CHEAT_CREDITS);
-    // The FORGE row opens the game editor on the flat screen (3D views step aside while it is open)
-    // and closes it again when switched off. Only the switch's edges act, so FORGE's own X still works.
-    const forgeWas = !!(prev.cheats && prev.cheats.forge);
-    if (!!c.forge !== forgeWas) setForge(!!c.forge);
-    // Test tools (test_tools.js): the spawn screen opens on the flat screen too, and the "Give" rows are live switches.
-    if (window.HiveTest) {
-      if (!!c.spawn !== spawnRow) { spawnRow = !!c.spawn; HiveTest.open(spawnRow); }
-      HiveTest.give(ctl.give.weapons, ctl.give.perks);
-    }
+    if (!T.isOpen()) return;
+    const stick = Math.abs(ctl.ry) > Math.abs(ctl.ly) ? ctl.ry : ctl.ly;
+    if (Math.abs(stick) > STICK_DEADZONE) document.getElementById('spawnTool').scrollTop += stick * SCROLL_PX_PER_S * dt;
+    const shown = JSON.stringify([ctl.room, ctl.picking, ctl.buttons]);
+    if (shown !== menuShown && !pressing) { menuShown = shown; T.redraw(); }
   }
 
   // FORGE and the spawn tool lie above the canvas, so over them the pointer is a page element instead.
@@ -131,8 +118,12 @@
   document.body.append(dot);
   const panelOpen = () => !!document.querySelector('#forge.open,#spawnTool.open');
 
+  let hot = null;                                    // the Forge button under the pointer
   function drawCursor() {
     const overPanel = !!ctl.point && !blocked() && panelOpen();
+    const under = overPanel ? document.elementFromPoint(ctl.point.u * innerWidth, ctl.point.v * innerHeight) : null;
+    const now = under && under.closest('#spawnTool button');
+    if (now !== hot) { if (hot) hot.classList.remove('hot'); if (now) now.classList.add('hot'); hot = now; }
     dot.style.display = overPanel ? 'block' : 'none';
     if (overPanel) { dot.style.left = ctl.point.u * 100 + 'vw'; dot.style.top = ctl.point.v * 100 + 'vh'; dot.style.borderColor = pressing ? '#ffd23f' : '#9ff'; return; }
     if (!ctl.point || blocked()) return;
@@ -153,7 +144,7 @@
     cx.save(); cx.setTransform(1, 0, 0, 1, 0, 0);
     cx.font = `bold ${Math.round(13 * s)}px system-ui`; cx.textAlign = 'center'; cx.fillStyle = '#9cff57';
     cx.fillText('QUEST: point + trigger = tap · left stick steers · Y pause', cv.width / 2, cv.height - 44 * s);
-    cx.fillText('hold both sticks = controls + cheats', cv.width / 2, cv.height - 26 * s);
+    cx.fillText('hold both sticks = WAR FORGE: items, spawning, cheats, buttons', cv.width / 2, cv.height - 26 * s);
     cx.restore();
   }
 
@@ -171,12 +162,12 @@
     ctl = NATIVE ? readNative() : (simState || NEUTRAL);
     syncHoldPause();
     if (!blocked()) {
-      if (edge('pause') && (inRun() || G.paused)) G.paused = !G.paused;
+      if (edge('pause') && !panelOpen() && (inRun() || G.paused)) G.paused = !G.paused;
       if (edge('item')) dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     }
     updatePointer();
     steer(dt);
-    applyCheats();
+    syncForge(dt);
     gameFrame(ts);
     if (window.QuestScene) window.QuestScene.publish(ctl.view, blocked());   // the 3D views' picture of this frame
     drawTitleHint();
@@ -186,6 +177,6 @@
   // Desktop test hook: QuestPlay.sim({ fire: true, point: { u: .5, v: .8 }, lx: 1, menu: true }); QuestPlay.sim(null).
   window.QuestPlay = {
     native: NATIVE,
-    sim(s) { simState = s ? { ...NEUTRAL, ...s, cheats: { ...(s.cheats || {}) } } : null; },
+    sim(s) { simState = s ? { ...NEUTRAL, ...s } : null; },
   };
 })();

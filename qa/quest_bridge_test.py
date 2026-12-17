@@ -1,7 +1,7 @@
 """Runs the page with a stand-in for the Quest app (window.QuestNative) and checks the bridge:
-the hidden flat picture is not painted in a 3D view, and the FORGE cheat opens, fits and closes the editor.
+the hidden flat picture is not painted in a 3D view, holding both sticks opens the WAR FORGE screen, and its items, spawning, cheats and button menu work.
 
-    python qa/quest_bridge_test.py [--shot forge.png]
+    python qa/quest_bridge_test.py [--shot folder/forge]
 """
 import argparse
 import functools
@@ -12,8 +12,8 @@ import threading
 from playwright.sync_api import Page, sync_playwright
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-FAKE_APP = """window.__pad = { focused: 1, view: 3, cheats: {} }; window.__scenes = 0;
-window.QuestNative = { pad: () => JSON.stringify(window.__pad), world() {}, scene(text) { window.__scenes++; window.__frame = text; } };"""
+FAKE_APP = """window.__pad = { focused: 1, view: 3, panel: 0, room: 1 }; window.__scenes = 0; window.__asked = [];
+window.QuestNative = { pad: () => JSON.stringify(window.__pad), world() {}, forge(text) { window.__asked.push(text); }, scene(text) { window.__scenes++; window.__frame = text; } };"""
 START = """() => { window.__draws = 0; const paint = cx.drawImage.bind(cx);
   cx.drawImage = (...a) => { window.__draws++; return paint(...a); };
   G.level = 3; levelStart(); G.state = 'play'; FORGE_DBG.invincible = true; }"""
@@ -37,14 +37,11 @@ def step(page: Page, change: str) -> dict:
 
 def test_tools(page: Page) -> dict[str, bool]:
     """The QuestPad "Give" switches and every drop of the spawn tool, in a quiet level."""
-    page.evaluate("() => { G.weapon = 1; G.perks = {}; __pad.give = { weapons: 1 << 4, perks: 1 << 6 }; }")
-    page.wait_for_timeout(300)
+    page.evaluate("() => { G.weapon = 1; G.perks = {}; HiveTest.wear(4, true); HiveTest.perk('Shield Matrix', true); }")
     on = page.evaluate("() => ({ w: G.weapon, p: G.perks['Shield Matrix'] })")
-    page.evaluate("() => { __pad.give = { weapons: (1 << 4) | (1 << 11), perks: 0 }; }")
-    page.wait_for_timeout(300)
+    page.evaluate("() => { HiveTest.wear(11, true); HiveTest.perk('Shield Matrix', false); }")
     last = page.evaluate("() => ({ w: G.weapon, p: G.perks['Shield Matrix'] })")
-    page.evaluate("() => { __pad.give = { weapons: 0, perks: 0 }; }")
-    page.wait_for_timeout(300)
+    page.evaluate("() => { HiveTest.wear(4, false); HiveTest.wear(11, false); }")
     off = page.evaluate("() => G.weapon")
     drops = page.evaluate("""() => { const d = HiveTest.drop, out = {}; FORGE_DBG.pause = true; d.clear();
       WEAPONS.forEach((w, i) => d.weapon(i)); out.weapons = gates.length === WEAPONS.length; d.clear();
@@ -57,7 +54,7 @@ def test_tools(page: Page) -> dict[str, bool]:
       G.meta.endless = false; d.boss('queen'); bossKill(); out['queen without unlocking endless'] = G.boss.dead && !G.meta.endless; d.clear();
       G.state = 'shop'; G.meta.dmg = 3; G.credits = 777; d.enemy(0, 5); d.boss('queen');
       out['nothing outside a level, upgrades kept'] = G.state === 'shop' && G.meta.dmg === 3 && G.credits === 777;
-      G.state = 'play'; G.weapon = 9; G.perks = { Magnet: 2 }; HiveTest.give(1 << 4, 1 << 4); startRun('campaign'); HiveTest.give(0, 0);
+      G.state = 'play'; G.weapon = 9; G.perks = { Magnet: 2 }; HiveTest.wear(4, true); HiveTest.perk('Magnet', true); startRun('campaign'); HiveTest.wear(4, false); HiveTest.perk('Magnet', false);
       out['no leftovers in the next run'] = G.weapon === 0 && !G.perks.Magnet;
       const old = migrateForgeValues({ codexPages: [{ link: 'boss:queen', title: 'Alien Queen', body: 'x' }, { link: 'enemy:0', title: 'Mine' }],
         entities: [{ id: 'boss.alienQueen', label: 'Alien Queen', scale: 1.5 }] });
@@ -71,12 +68,15 @@ def test_tools(page: Page) -> dict[str, bool]:
       d.boss('queen'); out['the Brood Queen wears the Widow'] = bossPicture(G.boss) === IMGS.queen && IMGS.queen.src.includes('queen_widow'); d.clear();
       const still = IMGS.praet, strip = document.createElement('canvas'); strip.width = 400; strip.height = 100;
       out['a moving boss picture is four frames, a still is one'] = stripFrames(strip) === 4 && stripFrames(still) === 1;
-      HiveTest.open(true);
-      const press = t => [...document.querySelectorAll('#spawnTool button')].find(b => b.textContent === t).click();
-      FORGE_DBG.invincible = FORGE_DBG.pause = false; press('Can’t die'); press('Freeze'); const on = FORGE_DBG.invincible && FORGE_DBG.pause; startRun('campaign');
-      out['can not die and freeze end with the run'] = on && !FORGE_DBG.invincible && !FORGE_DBG.pause;
-      FORGE_DBG.invincible = true; startRun('campaign');
-      out["FORGE's own switch is left alone"] = FORGE_DBG.invincible; FORGE_DBG.invincible = false; HiveTest.open(false); return out; }""")
+      FORGE_DBG.pause = FORGE_DBG.invincible = false; HiveTest.open(true); const waits = FORGE_DBG.pause; HiveTest.open(false);
+      out['the game waits while the screen is open'] = waits && !FORGE_DBG.pause;
+      HiveTest.cheat('god', true); const safe = FORGE_DBG.invincible; HiveTest.cheat('god', false); out["can't die goes on and off"] = safe && !FORGE_DBG.invincible;
+      FORGE_DBG.invincible = true; HiveTest.cheat('god', true); HiveTest.cheat('god', false); out["FORGE's own switch is left alone"] = FORGE_DBG.invincible;
+      G.state = 'play'; G.squad = 3; HiveTest.cheat('lives', true); update(0.01); const ten = G.squad >= 10; HiveTest.cheat('lives', false);
+      HiveTest.cheat('ammo', true); update(0.01); const sixty = G.squad >= 60; HiveTest.cheat('ammo', false);
+      G.credits = 5; HiveTest.cheat('kit', true); update(0.01); const rich = G.credits >= 999999; HiveTest.cheat('kit', false);
+      d.clear(); d.enemy(9, 1); HiveTest.cheat('onehit', true); update(0.01); let weak = false; enemies.each(e => { weak = e.hp <= 1; }); HiveTest.cheat('onehit', false);
+      Object.assign(out, { 'squad cheats': ten && sixty, 'credits cheat': rich, 'one-hit cheat': weak }); d.clear(); G.squad = 50; return out; }""")
     return {
         "Give on: gun in hand and power-up at full rank": on == {"w": 4, "p": 3},
         "Give: the last gun switched on wins; a power-up switched off is gone": last == {"w": 11, "p": None},
@@ -132,34 +132,86 @@ def hit_flash(page: Page) -> dict[str, bool]:
     }
 
 
+def click(page: Page, text: str) -> None:
+    """Points the controller at a button of the screen and pulls the trigger."""
+    spot = page.evaluate("""text => { const b = [...document.querySelectorAll('#spawnTool button')].find(x => x.textContent.trim().startsWith(text));
+      b.scrollIntoView({ block: 'nearest' }); const r = b.getBoundingClientRect();
+      return { px: (r.x + r.width / 2) / innerWidth, py: (r.y + r.height / 2) / innerHeight }; }""", text)
+    page.evaluate("p => Object.assign(__pad, p, { tap: 1 })", spot)
+    page.wait_for_timeout(150)
+    page.evaluate("() => { __pad.tap = 0; }")
+    page.wait_for_timeout(150)
+
+
+BUTTONS = [["MoveUp", "Move up (3D views)", "L Stick Up"], ["MoveDown", "Move down (3D views)", "L Stick Down"],
+           ["MoveLeft", "Steer left", "L Stick Left"], ["MoveRight", "Steer right", "L Stick Right"],
+           ["AimUp", "Aim up (3D views)", "R Stick Up"], ["AimDown", "Aim down (3D views)", "R Stick Down"],
+           ["AimLeft", "Aim left (first person: turn)", "R Stick Left"], ["AimRight", "Aim right (first person: turn)", "R Stick Right"],
+           ["Fire", "Tap where you point / start", "R Trigger / L Trigger"], ["Swap", "Tap (second button)", "A"],
+           ["Item", "Back", "B / X"], ["Pause", "Pause", "Y / Menu"]]
+PICTURES = """() => { const all = [...document.querySelectorAll('#spawnTool .card')];
+  return { cards: all.length, blank: all.filter(b => { const c = b.querySelector('canvas'); return c && !c.getContext('2d').getImageData(0, 0, c.width, c.height).data.some(v => v); }).map(b => b.textContent),
+    cut: document.querySelector('#spawnTool').scrollHeight > document.querySelector('#spawnTool').clientHeight + 1,
+    wide: [...document.querySelectorAll('#spawnTool button')].filter(b => b.scrollWidth > b.clientWidth + 1).map(b => b.textContent) }; }"""
+
+
+def forge_screen(page: Page, shot: str | None) -> dict[str, bool]:
+    """Both sticks open the screen; every page has its pictures; clicks with the controller reach the game and the app."""
+    flat = step(page, "{ view: 3, panel: 1 }") | {"shown": page.evaluate("() => HiveTest.isOpen()")}
+    page.evaluate("b => { __pad.buttons = b; __pad.picking = ''; HiveTest.drop.clear(); }", BUTTONS)
+    page.wait_for_timeout(200)
+    looks = {}
+    for name, path in {"items": ["ITEMS"], "cheats": ["CHEATS"], "spawn items": ["SPAWN", "ITEMS "], "bosses": ["SPAWN", "BOSSES"], "enemies": ["SPAWN", "ENEMIES"]}.items():
+        for text in path:
+            if text == "ITEMS ":
+                page.evaluate("() => [...document.querySelectorAll('#spawnTool button')].filter(b => b.textContent === 'ITEMS')[1].click()")
+            else:
+                click(page, text)
+        looks[name] = page.evaluate(PICTURES)
+        if shot:
+            page.screenshot(path=f"{shot}_{name.replace(' ', '_')}.png")
+    print("    forge screen:", looks)
+    page.evaluate("() => { __asked.length = 0; }")
+    click(page, "5 AT A TIME")
+    click(page, "Brute")
+    brutes = page.evaluate("() => { let n = 0; enemies.each(e => { n += e.kind === 9; }); return n; }")
+    pointer = page.evaluate("() => getComputedStyle(document.getElementById('questPointer')).display === 'block' && !!document.querySelector('#spawnTool .hot')")
+    click(page, "Pause")
+    page.evaluate("() => { __pad.picking = 'Pause'; }")
+    page.wait_for_timeout(150)
+    waiting = page.evaluate("() => document.querySelector('#spawnTool .map.strong').textContent.includes('Press it now')")
+    page.evaluate("() => { __pad.picking = ''; __pad.buttons = __pad.buttons.map(b => b[0] === 'Pause' ? ['Pause', 'Pause', 'R Grip'] : b); }")
+    page.wait_for_timeout(150)
+    changed = page.evaluate("() => document.querySelector('#spawnTool').textContent.includes('R Grip')")
+    click(page, "ALL BACK TO NORMAL")
+    click(page, "CHEATS")
+    click(page, "Tabletop: see your room")
+    asked = page.evaluate("() => [...__asked]")
+    click(page, "OPEN HiVE FORGE")
+    page.evaluate("() => { __pad.px = __pad.py = -1; }")
+    editor = step(page, "{}")
+    again = step(page, "{ panel: 2 }") | {"shown": page.evaluate("() => HiveTest.isOpen()")}
+    back = step(page, "{ panel: 3 }") | {"shown": page.evaluate("() => HiveTest.isOpen()")}
+    return {
+        "holding both sticks opens the Forge screen on the flat screen": flat["shown"] and flat["draws"] > 0,
+        "every enemy, boss, weapon and item has its picture": all(not v["blank"] for v in looks.values()) and [v["cards"] for v in looks.values()] == [21, 0, 21, 4, 17],
+        "every page fits on one screen, button menu included": not any(v["cut"] for v in looks.values()) and not any(v["wide"] for v in looks.values()),
+        "a pulled trigger spawns what it points at": brutes == 5 and pointer,
+        "the button menu asks the app and shows its answer": waiting and changed and asked == ["bind Pause", "reset", "set Passthrough Off"],
+        "the game editor opens from the cheats, with its X in reach": editor["open"] and editor["fits"],
+        "both sticks swap the editor for the Forge screen": again["shown"] and not again["open"],
+        "both sticks again close it and 3D returns": not back["shown"] and back["draws"] == 0,
+    }
+
+
 def run(page: Page, shot: str | None) -> dict[str, bool]:
     chase, flat = step(page, "{ view: 3 }"), step(page, "{ view: 0 }")
-    table, forge = step(page, "{ view: 1 }"), step(page, "{ cheats: { forge: 1 } }")
-    if shot:
-        page.screenshot(path=shot)
-    closed = step(page, "{ cheats: {} }")
-    spawn = step(page, "{ view: 3, cheats: { spawn: 1 } }") | {"shown": page.evaluate("() => HiveTest.isOpen()")}
-    spot = page.evaluate("""() => { HiveTest.drop.clear(); const b = [...document.querySelectorAll('#spawnTool .item button')].find(x => x.textContent === '5'), r = b.getBoundingClientRect();
-      return { px: (r.x + r.width / 2) / innerWidth, py: (r.y + r.height / 2) / innerHeight }; }""")
-    tap = page.evaluate("() => enemies.count()")
-    page.evaluate("p => Object.assign(__pad, p, { fire: 1 })", spot)
-    page.wait_for_timeout(200)
-    seen = page.evaluate("() => getComputedStyle(document.getElementById('questPointer')).display === 'block'")
-    page.evaluate("() => { __pad.fire = 0; }")
-    page.wait_for_timeout(200)
-    tapped = page.evaluate("() => enemies.count()") - tap
-    page.evaluate("() => { __pad.px = __pad.py = -1; }")
-    step(page, "{ cheats: {} }")
+    table = step(page, "{ view: 1 }")
     return {
         "chase view: scene sent, flat picture skipped": chase["scenes"] > 0 and chase["draws"] == 0,
         "flat view: flat picture painted": flat["draws"] > 0,
         "tabletop: scene sent, flat picture skipped": table["scenes"] > 0 and table["draws"] == 0,
-        "FORGE cheat opens the editor on the flat screen": forge["open"] and forge["draws"] > 0,
-        "FORGE's X is on the screen": forge["fits"],
-        "FORGE cheat off closes it and 3D returns": not closed["open"] and closed["draws"] == 0,
-        "SPAWN TOOL row opens it on the flat screen": spawn["shown"] and spawn["draws"] > 0,
-        "the pointer shows over the tool and its tap drops enemies": seen and tapped >= 5,
-    } | test_tools(page) | hit_flash(page) | level_bosses(page) | {
+    } | forge_screen(page, shot) | test_tools(page) | hit_flash(page) | level_bosses(page) | {
         "no rating prompt without a store address": page.evaluate("() => { G.meta.ratingAsked = G.meta.ratingDeclined = false; maybeQueueRating(); return !G.ratingPending; }"),
     }
 

@@ -41,6 +41,7 @@ public class MainActivity extends Activity implements Choreographer.FrameCallbac
     private static native String nativePad();
     private static native void nativeWorld(String text);
     private static native void nativeScene(String text);
+    private static native void nativeForge(String text);
 
     private static volatile android.content.res.AssetManager assets;
 
@@ -60,6 +61,9 @@ public class MainActivity extends Activity implements Choreographer.FrameCallbac
         public void world(String text) { if (text != null) nativeWorld(text); }
         @JavascriptInterface
         public void scene(String text) { if (text != null) nativeScene(text); }
+        /** The Forge screen asks for something (quest/cpp/forge_link.h). */
+        @JavascriptInterface
+        public void forge(String text) { if (text != null) nativeForge(text); }
     }
 
     /** Called by native code (XR thread): a game picture as {width, height, ARGB pixels...}, or null. */

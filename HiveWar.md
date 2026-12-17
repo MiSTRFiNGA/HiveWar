@@ -84,19 +84,24 @@ To see art in a level without a headset: `python quest/tools/preview.py --level 
 Still like the film creature: env/L10_bg (a replacement is waiting on the page); milder in the ribbed walls and
 floors of levels 1, 2, 4, 7, 8, 10 and Wall_Hive01/Tile_Hive01.
 
-### Test tools: give items, spawn anything
+### WAR FORGE: items, spawning, cheats and the button menu
 
-`test_tools.js`. Computer/phone: **F4** or the **+** button above FORGE's. Headset: cheats menu -> **Open the SPAWN TOOL**,
-plus one on/off "Give" row for each of the 14 weapons and 7 power-ups. The squad carries one gun: the last one switched
-on is in hand; all off gives the old gun back. The screen drops weapons, items, all 17 enemies, the Praetorian and the three queens;
-"Only my drops" silences the level's own waves. No teleport row: HiVE WAR has no map. Needs FORGE on the page.
-Test: `python qa/quest_bridge_test.py`.
+`test_tools.js`, in the Zelda Forge format Eric set for every game on 2026-12-16 (`D:/Drive/AI/_shared/ZELDA_FORGE_STANDARD.md`).
+Headset: hold both sticks 1.5 s. Computer/phone: **F4** or the **+** button above FORGE's. The game waits while it is open.
+- **SPAWN** (opens first): all 17 enemies (1, 5 or 20 at a time), the Praetorian and the three queens, 14 weapons and 7 other
+  items, each with its picture; under them, in the headset, the button menu (click one, press the new button).
+- **ITEMS**: 14 weapons and 7 power-ups on/off. The squad carries one gun: the last one switched on is in hand; all off gives
+  the old gun back. Magnet and Overclock show a plain sign: the game has no icon for them.
+- **CHEATS**: can't die, squad, one-hit, credits, only what I spawn, the tabletop's room switch, and the HiVE FORGE editor.
+No teleport: HiVE WAR has no map. Needs FORGE on the page. The headset app remembers cheats; items start off at each launch.
+The app's half is `quest/cpp/forge_link.*`: it writes QuestPad's own ini, so the shared library is untouched; QuestPad's old
+menu opens only if the page has no Forge screen. Tests: `python qa/quest_bridge_test.py`, `python quest/tools/test_forge_link.py`.
 
 ### Quest (native app)
 
 `bash quest/build_quest.sh` builds **HiveWarVR.apk** (`com.eric.hivewar.vr`) into `Desktop/My Games/Quest/_APKs`
 with a copy in `Desktop/My Games/Quest/HiVE WAR` (`INSTALL=1` also installs). Same shell as Cul-de-Sac Siege (the Quest reference): the game ships in the APK and
-runs on the headset in a WebView; controls go through QuestPad (hold both sticks: remap + cheats).
+runs on the headset in a WebView; controls go through QuestPad (hold both sticks: WAR FORGE).
 `quest.js` (input bridge) and `quest_scene.js` (3D scene feed) are the page side and do nothing outside the app
 (on desktop, `index.html?quest` turns them on for tests: `QuestPlay.sim({...})`, `QuestScene.lastFrame`).
 Controls: the right controller is your finger (point at the screen, trigger or A taps); not pointing, the trigger
@@ -114,7 +119,7 @@ Views: menus, shop and debrief always show the flat screen. In a run:
 `quest_scene.js` sends the lane as straight and linear (`laneY = 960 - (960 - y) * 1.5`), so floor, gates, enemies and
 bullets move together; `quest/cpp/scene3d.cpp` draws it: leaning cutouts with a coloured ring (cyan ours, red horde,
 orange tough), layered tanks, font labels ("+N" pops, counts), boss bar. `scene_setup.h` holds the per-view framing.
-Geometry is built once per frame (`Prepare`) and drawn per eye. The cheats menu also has **FORGE**.
+Geometry is built once per frame (`Prepare`) and drawn per eye. WAR FORGE's cheats page opens **FORGE**.
 
 **Preview without a headset:** `python quest/tools/preview.py --level 4 --times 24,60 [--boss] [--keep]` plays the
 real game in a headless browser, feeds the real renderer on the desktop, and writes `<n>_flat/_chase/_table/_fp.png` to
