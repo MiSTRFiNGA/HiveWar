@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HiVE WAR Asset Review</title>
+<!-- Built by tools/build_review_page.py from the game's own code. Opens on its own: no server, no internet, no AI.
+     It needs only the folder it sits in (the pictures are linked by relative path). -->
+<style>
+:root{--bg:#0d0f12;--panel:#161a20;--line:#2a313b;--text:#e8ecf1;--dim:#9aa5b4;--hot:#7cf05a;--warn:#f0c040;--bad:#ff6b5a;--cyan:#38d6ff}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 "Segoe UI",system-ui,sans-serif}
+header{position:sticky;top:0;z-index:5;background:#0d0f12ee;backdrop-filter:blur(6px);border-bottom:1px solid var(--line);padding:12px 20px;display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+header h1{margin:0;font-size:22px;letter-spacing:.5px}header h1 span{color:var(--hot)}
+.sum{color:var(--dim);font-size:13px;margin-right:auto}
+button,select{background:#222831;color:var(--text);border:1px solid #3a4350;border-radius:6px;min-height:36px;padding:6px 12px;font:inherit;cursor:pointer}
+button:hover{border-color:var(--cyan)}button:focus-visible,select:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+button[aria-pressed=true]{background:var(--cyan);color:#061018;border-color:var(--cyan)}
+button:disabled{color:#6b7480;border-style:dashed;cursor:not-allowed}
+main{padding:18px 20px 60px;max-width:1500px;margin:0 auto}
+h2{font-size:15px;text-transform:uppercase;letter-spacing:2px;color:var(--dim);margin:28px 0 10px;border-bottom:1px solid var(--line);padding-bottom:6px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:14px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:10px}
+.card h3{margin:0;font-size:17px;display:flex;gap:8px;align-items:center}
+.pill{font-size:11px;font-weight:600;border-radius:20px;padding:2px 9px;margin-left:auto;white-space:nowrap}
+.pill.approved{background:#1f3b1a;color:var(--hot)}.pill.redo{background:#3b1d1a;color:var(--bad)}.pill.other{background:#3a3218;color:var(--warn)}
+.pics{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.pic{background:#0a0c0f;border:1px solid var(--line);border-radius:7px;padding:4px;display:flex;flex-direction:column;align-items:center;gap:2px;cursor:zoom-in;min-height:96px}
+.pic canvas{width:100%;height:70px}
+.pic small{font-size:10.5px;color:var(--dim);text-align:center;line-height:1.2}
+.pic.none{cursor:default;justify-content:center;color:#6b7480;font-size:10.5px;text-align:center;border-style:dashed}
+.acts{display:flex;gap:6px;flex-wrap:wrap}
+.acts button{min-height:32px;padding:4px 10px;font-size:13px}
+.acts button.miss{color:#6b7480;border-style:dashed}
+.acts button.ok{border-color:var(--hot)}.acts button.bad{border-color:var(--bad)}
+.note{color:var(--dim);font-size:12.5px;margin:0}
+/* viewer */
+#viewer{position:fixed;inset:0;z-index:20;background:#090b0e;display:none;flex-direction:column}
+#viewer.open{display:flex}
+.vbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:10px 14px;background:var(--panel);border-bottom:1px solid var(--line)}
+.vbar b{font-size:18px;margin-right:6px}.vbar .gap{margin-left:auto}
+.vbody{flex:1;min-height:0;display:flex}
+.side{width:250px;border-right:1px solid var(--line);padding:12px;display:flex;flex-direction:column;gap:6px;overflow:auto}
+.side h4{margin:8px 0 2px;font-size:12px;text-transform:uppercase;letter-spacing:1.5px;color:var(--dim)}
+.side button{text-align:left}
+.side button.miss{color:#6b7480;border-style:dashed}
+#stage{flex:1;position:relative;cursor:grab;touch-action:none}
+#stage canvas{position:absolute;inset:0;width:100%;height:100%}
+#hint{position:absolute;left:12px;bottom:10px;color:var(--dim);font-size:12.5px;pointer-events:none;max-width:70%}
+#miss{position:absolute;left:50%;top:12px;transform:translateX(-50%);color:var(--warn);font-size:14px;background:#000a;padding:4px 12px;border-radius:6px;display:none}
+#frame{position:absolute;right:12px;bottom:10px;color:var(--dim);font-size:12.5px}
+.answer{display:flex;flex-direction:column;gap:6px;margin-top:10px;border-top:1px solid var(--line);padding-top:10px}
+.answer textarea{background:#0a0c0f;color:var(--text);border:1px solid #3a4350;border-radius:6px;min-height:60px;font:inherit;padding:6px}
+.answer .row{display:flex;gap:6px}.answer .row button{flex:1}
+button.yes[aria-pressed=true]{background:var(--hot);border-color:var(--hot);color:#061018}
+button.no[aria-pressed=true]{background:var(--bad);border-color:var(--bad);color:#160604}
+@media (max-width:760px){.side{width:170px}.pics{grid-template-columns:repeat(2,1fr)}}
+</style>
+</head>
+<body>
+<header>
+  <h1>HiVE <span>WAR</span> asset review</h1>
+  <div class="sum" id="sum"></div>
+  <select id="show" aria-label="Show">
+    <option value="all">Show everything</option><option value="todo">Only ones I haven't answered</option>
+    <option value="wrong">Only ones I marked wrong</option>
+  </select>
+  <button id="save" title="Saves your answers as a file in Downloads, so Claude can read them">Save my answers</button>
+</header>
+<main id="main"></main>
+
+<div id="viewer" role="dialog" aria-modal="true" aria-label="Viewer">
+  <div class="vbar">
+    <b id="vtitle"></b>
+    <button id="v3d" aria-pressed="true" title="As it stands in the headset, on the ground">Headset view</button>
+    <button id="vflat" aria-pressed="false" title="The drawing itself, flat">Flat</button>
+    <span class="gap"></span>
+    <button id="vplay" title="Space">Pause</button>
+    <button id="vprev" title="Comma: one frame back">&lsaquo; frame</button>
+    <button id="vnext" title="Full stop: one frame on">frame &rsaquo;</button>
+    <select id="vspeed" aria-label="Speed"><option value="0.25">¼ speed</option><option value="0.5">½ speed</option><option value="1" selected>Game speed</option><option value="2">2× speed</option></select>
+    <select id="vground" aria-label="Ground"><option value="dark">Dark ground</option><option value="hive">Hive ground</option><option value="light">Light ground</option></select>
+    <button id="vturn" aria-pressed="false" title="Slowly walk the camera round it">Turn round</button>
+    <button id="vreset" title="Home">Reset view</button>
+    <button id="vclose" title="Esc">Close</button>
+  </div>
+  <div class="vbody">
+    <div class="side" id="vside"></div>
+    <div id="stage"><canvas id="cv"></canvas><div id="miss"></div><div id="frame"></div>
+      <div id="hint">Drag to walk round it · wheel or pinch to zoom · Shift-drag or right-drag to move · Space pause · , . step a frame</div></div>
+  </div>
+</div>
+
+<script>
+const DATA = /*DATA*/null;
+const STORE = 'hivewar-review-answers-v1';
+const COMPASS = ['s','se','e','ne','n','nw','w','sw'];           // turning on the spot, 45 degrees each
+const SIDE = {s:'front',se:'front right',e:'right',ne:'back right',n:'back',nw:'back left',w:'left',sw:'front left'};
+const GROUND = {dark:['#1b2026','#232a32'], hive:['#1e2b1c','#27371f'], light:['#b9bec4','#cdd2d7']};
+const SKY = {dark:['#06080b','#151b22'], hive:['#05080a','#16201a'], light:['#8d96a0','#dfe4ea']};
+const HEIGHT = {Bosses:3.0, 'Player and squad':1.5, Enemies:1.6};  // how tall each stands, in metres-ish
+const $ = s => document.querySelector(s);
+const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
+const url = p => encodeURI(p);
+let answers = {};
+try { answers = JSON.parse(localStorage.getItem(STORE) || '{}'); } catch { answers = {}; }
+const saveLocal = () => localStorage.setItem(STORE, JSON.stringify(answers));
+
+// ---------- pictures ----------
+const IMG = new Map();
+function img(src) {
+  if (!IMG.has(src)) { const im = new Image(); im.decoding = 'async'; im.src = url(src); im.onerror = () => { im.broken = true; }; IMG.set(src, im); }
+  return IMG.get(src);
+}
+const ready = im => im.complete && im.naturalWidth > 0;
+function drawFrame(cx, im, frames, f, x, y, w, h) {      // one frame of a strip, fitted inside the box, feet at the bottom
+  const fw = im.naturalWidth / frames, fh = im.naturalHeight, k = Math.min(w / fw, h / fh);
+  cx.drawImage(im, (f % frames) * fw, 0, fw, fh, x + (w - fw * k) / 2, y + h - fh * k, fw * k, fh * k);
+}
+
+// ---------- the list ----------
+const allItems = () => [...DATA.creatures, ...DATA.stills];
+function answerOf(key) { return answers[key] && answers[key].answer; }
+function itemAnswered(it) {
+  const keys = it.actions ? it.actions.filter(a => a.drawn).map(a => it.id + ':' + a.name) : [it.id];
+  return (keys.length ? keys : [it.id]).every(k => answerOf(k));
+}
+const itemWrong = it => Object.keys(answers).some(k => (k === it.id || k.startsWith(it.id + ':')) && answers[k].answer === 'wrong');
+
+function pill(v) { return el('span', {className: 'pill ' + (v === 'approved' ? 'approved' : v === 'redo' ? 'redo' : 'other'), textContent: v}); }
+function thumb(p, onclick) {
+  const c = el('canvas'); const box = el('div', {className: 'pic', title: p.src, onclick}, c, el('small', {textContent: p.label + (p.frames > 1 ? ` · ${p.frames} frames` : '')}));
+  const im = img(p.src), paint = () => { if (!ready(im)) return; const r = c.getBoundingClientRect(); c.width = r.width * devicePixelRatio; c.height = r.height * devicePixelRatio;
+    const cx = c.getContext('2d'); cx.imageSmoothingQuality = 'high'; drawFrame(cx, im, p.frames, 0, 0, 0, c.width, c.height); };
+  im.addEventListener('load', paint); requestAnimationFrame(paint);
+  return box;
+}
+function card(it) {
+  const pics = el('div', {className: 'pics'});
+  for (const p of it.pictures) pics.append(thumb(p, () => openViewer(it, {picture: p})));
+  if (it.actions) pics.append(el('div', {className: 'pic none', textContent: 'No 3D model: HiVE WAR stands 2D drawings up in the headset. "Headset view" shows them that way.'}));
+  if (!it.pictures.length) pics.append(el('div', {className: 'pic none', textContent: 'No picture yet'}));
+  const kids = [el('h3', {}, it.name, pill(it.verdict)), pics];
+  if (it.actions) {
+    const acts = el('div', {className: 'acts'});
+    for (const a of it.actions) {
+      const ans = answerOf(it.id + ':' + a.name);
+      acts.append(el('button', {type: 'button', textContent: a.name + (a.drawn ? '' : ' (not drawn)'),
+        className: (a.drawn ? '' : 'miss ') + (ans === 'correct' ? 'ok' : ans === 'wrong' ? 'bad' : ''),
+        title: a.drawn ? `${a.frames} frames at ${a.fps} a second` : a.note, onclick: () => openViewer(it, {action: a.name})}));
+    }
+    kids.push(acts);
+  }
+  for (const n of it.notes || []) kids.push(el('p', {className: 'note', textContent: n}));
+  return el('section', {className: 'card', id: 'c-' + it.id}, ...kids);
+}
+function render() {
+  const show = $('#show').value, main = $('#main'); main.replaceChildren();
+  const groups = [...new Set(allItems().map(i => i.group))];
+  for (const g of groups) {
+    const items = allItems().filter(i => i.group === g && (show === 'all' || (show === 'todo' ? !itemAnswered(i) : itemWrong(i))));
+    if (!items.length) continue;
+    main.append(el('h2', {textContent: `${g} (${items.length})`}), el('div', {className: 'grid'}, ...items.map(card)));
+  }
+  const all = allItems(), done = all.filter(itemAnswered).length, wrong = all.filter(itemWrong).length;
+  const drawn = DATA.creatures.reduce((n, c) => n + c.actions.filter(a => a.drawn).length, 0);
+  $('#sum').textContent = `${DATA.creatures.length} creatures with ${drawn} animations, ${DATA.stills.length} level and item pictures · you've answered ${done} of ${all.length}` + (wrong ? ` · ${wrong} marked wrong` : '') + ' · already-approved headset screenshots are left out';
+  if (!main.children.length) main.append(el('p', {className: 'note', textContent: 'Nothing to show with this filter.'}));
+}
+$('#show').onchange = render;
+$('#save').onclick = () => {
+  const blob = new Blob([JSON.stringify({game: 'HiVE WAR', saved: new Date().toISOString(), answers}, null, 1)], {type: 'application/json'});
+  const a = el('a', {href: URL.createObjectURL(blob), download: `HiVE WAR review answers ${new Date().toISOString().slice(0, 10)}.json`});
+  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+};
+
+// ---------- the viewer ----------
+const V = {it: null, act: null, pic: null, mode: '3d', playing: true, speed: 1, t: 0, frame: 0, yaw: 0, pitch: 18, dist: 5.2, panX: 0, panY: 0, turn: false, ground: 'dark'};
+const cv = $('#cv'), cx = cv.getContext('2d');
+function showing() {                    // {frames, fps, dirs} of what is on screen, or null for a missing action
+  if (V.pic) return {frames: V.pic.frames, fps: V.pic.frames > 1 ? (V.it.actions?.find(a => a.drawn)?.fps || 8) : 0, dirs: V.pic.dirs || {s: V.pic.src}};
+  const a = V.it.actions.find(a => a.name === V.act);
+  return a && a.drawn ? a : null;
+}
+function openViewer(it, {action, picture}) {
+  V.it = it; V.pic = picture || null; V.act = action || (it.actions && !picture ? (it.actions.find(a => a.drawn) || it.actions[0]).name : null);
+  V.frame = 0; V.t = 0; resetView();
+  V.mode = it.actions ? '3d' : 'flat';
+  $('#vtitle').textContent = it.name; $('#viewer').classList.add('open'); sideBar(); modeButtons(); resize();
+}
+function resetView() { Object.assign(V, {yaw: 0, pitch: 18, dist: (HEIGHT[V.it.group] || 1.6) * 2.3, panX: 0, panY: 0}); }
+function sideBar() {
+  const s = $('#vside'); s.replaceChildren();
+  if (V.it.actions) {
+    s.append(el('h4', {textContent: 'What it does'}));
+    for (const a of V.it.actions) s.append(el('button', {type: 'button', className: a.drawn ? '' : 'miss', textContent: a.name + (a.drawn ? `  · ${a.frames}f` : '  (not drawn)'),
+      title: a.drawn ? `${a.frames} frames at ${a.fps} a second · sides drawn: ${Object.keys(a.dirs).map(d => SIDE[d]).join(', ')}` : a.note,
+      ariaPressed: String(!V.pic && V.act === a.name), onclick: () => { V.pic = null; V.act = a.name; V.frame = 0; V.t = 0; if (V.mode === 'flat' && !V.it.actions) V.mode = '3d'; sideBar(); modeButtons(); }}));
+  }
+  s.append(el('h4', {textContent: 'Pictures'}));
+  for (const p of V.it.pictures) s.append(el('button', {type: 'button', textContent: `${p.label}${p.frames > 1 ? ` · ${p.frames}f` : ''}`, title: p.src,
+    ariaPressed: String(V.pic === p), onclick: () => { V.pic = p; V.frame = 0; V.t = 0; V.mode = 'flat'; sideBar(); modeButtons(); }}));
+  const moves = V.it.actions && V.it.actions.some(a => a.drawn), key = V.pic ? null : (moves ? V.it.id + ':' + V.act : V.it.id);
+  const cur = showing();
+  if (key && (cur || !V.it.actions || !V.it.actions.some(a => a.drawn))) {
+    const box = el('div', {className: 'answer'}), now = answers[key] || {};
+    const note = el('textarea', {placeholder: 'What is wrong? (optional)', value: now.note || ''});
+    const mark = answer => { answers[key] = {answer, note: note.value.trim(), at: new Date().toLocaleString()}; saveLocal(); sideBar(); render(); };
+    note.onchange = () => { if (answers[key]) { answers[key].note = note.value.trim(); saveLocal(); } };
+    box.append(el('h4', {textContent: moves ? `Is "${V.act}" right?` : 'Is this right?'}),
+      el('div', {className: 'row'}, el('button', {type: 'button', className: 'yes', textContent: 'Looks right', ariaPressed: String(now.answer === 'correct'), onclick: () => mark('correct')}),
+        el('button', {type: 'button', className: 'no', textContent: 'Wrong', ariaPressed: String(now.answer === 'wrong'), onclick: () => mark('wrong')})), note);
+    s.append(box);
+  }
+  for (const n of V.it.notes || []) s.append(el('p', {className: 'note', textContent: n}));
+}
+function modeButtons() { $('#v3d').ariaPressed = String(V.mode === '3d'); $('#vflat').ariaPressed = String(V.mode === 'flat'); $('#vplay').textContent = V.playing ? 'Pause' : 'Play'; }
+function closeViewer() { $('#viewer').classList.remove('open'); V.it = null; }
+$('#vclose').onclick = closeViewer;
+$('#v3d').onclick = () => { V.mode = '3d'; modeButtons(); };
+$('#vflat').onclick = () => { V.mode = 'flat'; modeButtons(); };
+$('#vplay').onclick = () => { V.playing = !V.playing; modeButtons(); };
+$('#vprev').onclick = () => step(-1);
+$('#vnext').onclick = () => step(1);
+$('#vspeed').onchange = e => { V.speed = +e.target.value; };
+$('#vground').onchange = e => { V.ground = e.target.value; };
+$('#vturn').onclick = () => { V.turn = !V.turn; $('#vturn').ariaPressed = String(V.turn); };
+$('#vreset').onclick = () => resetView();
+function step(d) { const s = showing(); if (!s) return; V.playing = false; modeButtons(); V.frame = (V.frame + d + s.frames) % s.frames; }
+addEventListener('keydown', e => {
+  if (!V.it || e.target.tagName === 'TEXTAREA') return;
+  if (e.key === 'Escape') closeViewer(); else if (e.key === ' ') { e.preventDefault(); $('#vplay').click(); }
+  else if (e.key === ',') step(-1); else if (e.key === '.') step(1); else if (e.key === 'Home') resetView();
+  else if (e.key === 'ArrowLeft') V.yaw -= 45; else if (e.key === 'ArrowRight') V.yaw += 45;
+});
+// drag walks round it; Shift- or right-drag moves; wheel and pinch zoom
+const stage = $('#stage'), fingers = new Map(); let last = null;
+stage.oncontextmenu = e => e.preventDefault();
+stage.onpointerdown = e => { stage.setPointerCapture(e.pointerId); fingers.set(e.pointerId, {x: e.clientX, y: e.clientY}); last = null; stage.style.cursor = 'grabbing'; };
+stage.onpointerup = stage.onpointercancel = e => { fingers.delete(e.pointerId); last = null; stage.style.cursor = ''; };
+stage.onpointermove = e => {
+  if (!fingers.has(e.pointerId)) return;
+  const prev = fingers.get(e.pointerId); fingers.set(e.pointerId, {x: e.clientX, y: e.clientY});
+  if (fingers.size === 2) { const [a, b] = [...fingers.values()], apart = Math.hypot(a.x - b.x, a.y - b.y); if (last) zoom(last / apart); last = apart; return; }
+  const dx = e.clientX - prev.x, dy = e.clientY - prev.y;
+  if (e.shiftKey || e.buttons === 2 || V.mode === 'flat') { V.panX += dx; V.panY += dy; }
+  else { V.yaw -= dx * 0.4; V.pitch = Math.max(2, Math.min(80, V.pitch + dy * 0.3)); }
+};
+stage.onwheel = e => { e.preventDefault(); zoom(e.deltaY > 0 ? 1.12 : 1 / 1.12); };
+function zoom(k) { V.dist = Math.max(1.2, Math.min(30, V.dist * k)); }
+
+// ---------- drawing ----------
+function resize() { const r = stage.getBoundingClientRect(); cv.width = Math.max(1, r.width * devicePixelRatio); cv.height = Math.max(1, r.height * devicePixelRatio); }
+addEventListener('resize', resize);
+function pickSide(dirs, yaw) {          // the drawn side nearest to where the camera stands
+  const want = COMPASS[((Math.round(yaw / 45) % 8) + 8) % 8], have = Object.keys(dirs);
+  if (dirs[want]) return {dir: want, exact: true};
+  const at = COMPASS.indexOf(want), dist = d => { const k = Math.abs(COMPASS.indexOf(d) - at); return Math.min(k, 8 - k); };
+  return {dir: have.sort((a, b) => dist(a) - dist(b))[0], exact: false, want};
+}
+function camera() {
+  const H = HEIGHT[V.it.group] || 1.6, y = V.yaw * Math.PI / 180, p = V.pitch * Math.PI / 180;
+  const target = [0, H * 0.5, 0], eye = [target[0] + V.dist * Math.cos(p) * Math.sin(y), target[1] + V.dist * Math.sin(p), target[2] + V.dist * Math.cos(p) * Math.cos(y)];
+  const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const norm = a => { const l = Math.hypot(...a); return a.map(v => v / l); }, cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const f = norm(sub(target, eye)), r = norm(cross(f, [0, 1, 0])), u = cross(r, f);
+  const F = cv.height * 1.1, ox = cv.width / 2 + V.panX * devicePixelRatio, oy = cv.height / 2 + V.panY * devicePixelRatio;
+  return {H, r, project(pt) { const v = sub(pt, eye), z = dot(v, f); return z < 0.05 ? null : [ox + dot(v, r) / z * F, oy - dot(v, u) / z * F, z]; }};
+}
+function draw3d(s, frame) {
+  const W = cv.width, Hh = cv.height, sky = cx.createLinearGradient(0, 0, 0, Hh);
+  sky.addColorStop(0, SKY[V.ground][0]); sky.addColorStop(1, SKY[V.ground][1]); cx.fillStyle = sky; cx.fillRect(0, 0, W, Hh);
+  const cam = camera(), R = 8;
+  for (let i = -R; i < R; i++) for (let j = -R; j < R; j++) {        // the ground: one metre tiles, so you can judge size
+    const q = [[i, 0, j], [i + 1, 0, j], [i + 1, 0, j + 1], [i, 0, j + 1]].map(cam.project);
+    if (q.some(p => !p)) continue;
+    cx.beginPath(); q.forEach((p, k) => k ? cx.lineTo(p[0], p[1]) : cx.moveTo(p[0], p[1])); cx.closePath();
+    cx.fillStyle = GROUND[V.ground][(i + j) & 1]; cx.fill();
+  }
+  const o = cam.project([0, 0, 0]);
+  if (!o) return;
+  for (const [a, b, col] of [[[-R, 0, 0], [R, 0, 0], '#ff6b5a55'], [[0, 0, -R], [0, 0, R], '#38d6ff55']]) {   // the two lines through its feet
+    const pa = cam.project(a), pb = cam.project(b); if (pa && pb) { cx.strokeStyle = col; cx.lineWidth = devicePixelRatio; cx.beginPath(); cx.moveTo(pa[0], pa[1]); cx.lineTo(pb[0], pb[1]); cx.stroke(); }
+  }
+  if (!s) return;
+  const side = pickSide(s.dirs, V.yaw), im = img(s.dirs[side.dir]);
+  const miss = $('#miss'); miss.style.display = side.exact ? 'none' : 'block';
+  if (!side.exact) miss.textContent = `Not drawn from the ${SIDE[side.want]}: showing the ${SIDE[side.dir]} side (the game only shows the sides that are drawn)`;
+  if (!ready(im)) return;
+  const fw = im.naturalWidth / s.frames, fh = im.naturalHeight, w = cam.H * fw / fh;
+  const shadow = [];                                                  // a soft shadow under its feet
+  for (let k = 0; k < 24; k++) { const a = k / 24 * Math.PI * 2, p = cam.project([Math.cos(a) * w * 0.32, 0, Math.sin(a) * w * 0.32]); if (p) shadow.push(p); }
+  if (shadow.length > 2) { cx.beginPath(); shadow.forEach((p, k) => k ? cx.lineTo(p[0], p[1]) : cx.moveTo(p[0], p[1])); cx.fillStyle = '#0008'; cx.fill(); }
+  const top = cam.project([0, cam.H, 0]), l = cam.project(cam.r.map(v => -v * w / 2)), r = cam.project(cam.r.map(v => v * w / 2));
+  if (!top || !l || !r) return;
+  const width = Math.hypot(r[0] - l[0], r[1] - l[1]), height = Math.hypot(top[0] - o[0], top[1] - o[1]);
+  cx.imageSmoothingQuality = 'high';
+  cx.drawImage(im, (frame % s.frames) * fw, 0, fw, fh, o[0] - width / 2, o[1] - height, width, height);
+}
+function drawFlat(s, frame) {
+  const W = cv.width, H = cv.height; cx.fillStyle = SKY[V.ground][1]; cx.fillRect(0, 0, W, H);
+  const step = 24 * devicePixelRatio; cx.fillStyle = GROUND[V.ground][1];       // a light check so see-through parts show
+  for (let y = 0; y < H; y += step) for (let x = (y / step & 1) * step; x < W; x += step * 2) cx.fillRect(x, y, step, step);
+  $('#miss').style.display = 'none';
+  if (!s) return;
+  const side = pickSide(s.dirs, V.yaw), im = img(s.dirs[side.dir]); if (!ready(im)) return;
+  const k = 5.2 / V.dist, box = Math.min(W, H) * 0.8 * k, x = W / 2 - box / 2 + V.panX * devicePixelRatio, y = H / 2 - box / 2 + V.panY * devicePixelRatio;
+  cx.imageSmoothingQuality = 'high'; drawFrame(cx, im, s.frames, frame, x, y, box, box);
+}
+let then = performance.now();
+function tick(now) {
+  const dt = Math.min(0.1, (now - then) / 1000); then = now;
+  if (V.it) {
+    const s = showing();
+    if (s && V.playing && s.frames > 1 && s.fps) { V.t += dt * V.speed; V.frame = Math.floor(V.t * s.fps) % s.frames; }
+    if (V.turn) V.yaw += dt * 30;
+    cx.setTransform(1, 0, 0, 1, 0, 0);
+    if (V.mode === '3d' && V.it.actions && !V.pic) draw3d(s, V.frame); else drawFlat(s, V.frame);
+    if (!s) { cx.fillStyle = '#f0c040'; cx.font = `${18 * devicePixelRatio}px Segoe UI,sans-serif`; cx.textAlign = 'center';
+      cx.fillText(`"${V.act}" is not drawn yet: the game skips it`, cv.width / 2, cv.height * 0.3); }
+    $('#frame').textContent = s ? `frame ${V.frame + 1} of ${s.frames}` + (s.fps ? ` · ${s.fps} a second` : '') : '';
+  }
+  requestAnimationFrame(tick);
+}
+render(); requestAnimationFrame(tick);
+</script>
+</body>
+</html>

@@ -11,3 +11,6 @@ art_src/_desktop_import/
 .pytest_cache/
 __pycache__/
 quest/build/
+
+# Offline asset review page: built on this computer by tools/build_review_page.py from the live catalog
+/HiVE WAR Asset Review.html
