@@ -53,6 +53,9 @@ h2{font-size:15px;text-transform:uppercase;letter-spacing:2px;color:var(--dim);m
 .answer textarea{background:#0a0c0f;color:var(--text);border:1px solid #3a4350;border-radius:6px;min-height:60px;font:inherit;padding:6px}
 .answer .row{display:flex;gap:6px}.answer .row button{flex:1}
 .saved{font-size:12px;color:var(--dim)}.saved.ok{color:var(--hot)}.saved.wait{color:var(--warn)}.saved.err{color:var(--bad)}
+button.await{background:#3a3218;border-color:var(--warn);color:var(--warn);font-weight:600}
+button.await.none{background:#1f3b1a;border-color:var(--hot);color:var(--hot)}
+.card.here{outline:2px solid var(--warn);outline-offset:2px}
 .link{font-size:12.5px;padding:4px 10px;border-radius:20px;background:#222831}.link.ok{color:var(--hot)}.link.off{color:var(--warn)}
 .quick{display:flex;gap:6px;align-items:center;flex-wrap:wrap}.quick button{min-height:32px;padding:4px 12px;font-size:13px}
 button.yes[aria-pressed=true]{background:var(--hot);border-color:var(--hot);color:#061018}
@@ -64,8 +67,10 @@ button.no[aria-pressed=true]{background:var(--bad);border-color:var(--bad);color
 <header>
   <h1>HiVE <span>WAR</span> asset review</h1>
   <div class="sum" id="sum"></div>
+  <button id="await" class="await" title="Show only what still needs your Approve or Disapprove">Awaiting approval (0)</button>
+  <button id="awaitNext" title="Open the next one awaiting approval">Next &rsaquo;</button>
   <select id="show" aria-label="Show">
-    <option value="all">Show everything</option><option value="todo">Only ones I haven't answered</option>
+    <option value="all">Show everything</option><option value="todo">Only ones awaiting approval</option>
     <option value="wrong">Only ones I disapproved</option>
   </select>
   <span id="link" class="link" role="status"></span>
@@ -97,7 +102,7 @@ button.no[aria-pressed=true]{background:var(--bad);border-color:var(--bad);color
 <script>
 const DATA = /*DATA*/null;
 const STORE = 'hivewar-review-answers-v1';
-const SERVER = 'http://127.0.0.1:3466';      // tools/art_review.py: saves each answer into art_review/ the moment it is pressed
+const SERVER = /^http:\/\/127\.0\.0\.1:\d+$/.test(new URLSearchParams(location.search).get('server') || '') ? new URLSearchParams(location.search).get('server') : 'http://127.0.0.1:3466';  // ?server= only for tests      // tools/art_review.py: saves each answer into art_review/ the moment it is pressed
 const RETRY_MS = 4000;
 const COMPASS = ['s','se','e','ne','n','nw','w','sw'];           // turning on the spot, 45 degrees each
 const SIDE = {s:'front',se:'front right',e:'right',ne:'back right',n:'back',nw:'back left',w:'left',sw:'front left'};
@@ -187,10 +192,17 @@ function drawFrame(cx, im, frames, f, x, y, w, h) {      // one frame of a strip
 // ---------- the list ----------
 const allItems = () => [...DATA.creatures, ...DATA.stills];
 function answerOf(key) { return answers[key] && answers[key].answer; }
-function itemAnswered(it) {
-  const keys = it.actions ? it.actions.filter(a => a.drawn).map(a => it.id + ':' + a.name) : [it.id];
-  return (keys.length ? keys : [it.id]).every(k => answerOf(k));
+function keysOf(it) {                      // what can be answered: each animation it plays, or the item itself
+  const keys = it.actions ? it.actions.filter(a => a.drawn).map(a => it.id + ':' + a.name) : [];
+  return keys.length ? keys : [it.id];
 }
+function isPending(key) {                  // no verdict yet: not answered here, and not already decided in the catalog
+  if (answerOf(key)) return false;
+  const cat = catalogFor(key);
+  return !(cat.length && cat.every(c => c.verdict));
+}
+const pendingKeys = () => allItems().flatMap(keysOf).filter(isPending);
+const itemAnswered = it => !keysOf(it).some(isPending);
 const itemWrong = it => Object.keys(answers).some(k => (k === it.id || k.startsWith(it.id + ':')) && answers[k].answer === 'reject');
 
 function pill(v) { return el('span', {className: 'pill ' + (v === 'approved' ? 'approved' : v === 'redo' ? 'redo' : 'other'), textContent: v}); }
@@ -235,12 +247,25 @@ function render() {
     if (!items.length) continue;
     main.append(el('h2', {textContent: `${g} (${items.length})`}), el('div', {className: 'grid'}, ...items.map(card)));
   }
+  const waiting = pendingKeys().length, btn = $('#await');
+  btn.textContent = `Awaiting approval (${waiting})`; btn.classList.toggle('none', !waiting);
+  btn.ariaPressed = String(show === 'todo'); $('#awaitNext').disabled = !waiting;
   const all = allItems(), done = all.filter(itemAnswered).length, wrong = all.filter(itemWrong).length;
   const drawn = DATA.creatures.reduce((n, c) => n + c.actions.filter(a => a.drawn).length, 0);
   $('#sum').textContent = `${DATA.creatures.length} creatures with ${drawn} animations, ${DATA.stills.length} level and item pictures · you've answered ${done} of ${all.length}` + (wrong ? ` · ${wrong} disapproved` : '') + ' · already-approved headset screenshots are left out';
   if (!main.children.length) main.append(el('p', {className: 'note', textContent: 'Nothing to show with this filter.'}));
 }
 $('#show').onchange = render;
+$('#await').onclick = () => { $('#show').value = $('#show').value === 'todo' ? 'all' : 'todo'; render(); scrollTo(0, 0); };
+$('#awaitNext').onclick = () => openNext();
+function openNext(after) {                 // the next animation or picture still awaiting approval, in page order
+  const keys = pendingKeys(); if (!keys.length) return closeViewer();
+  const key = keys[(Math.max(-1, keys.indexOf(after)) + 1) % keys.length] || keys[0];
+  const it = allItems().find(i => keysOf(i).includes(key));
+  document.querySelectorAll('.card.here').forEach(c => c.classList.remove('here'));
+  const c = document.getElementById('c-' + it.id); if (c) { c.classList.add('here'); c.scrollIntoView({block: 'center'}); }
+  openViewer(it, key === it.id ? (it.actions ? {} : {picture: it.pictures[0]}) : {action: key.slice(it.id.length + 1)});
+}
 
 // ---------- the viewer ----------
 const V = {it: null, act: null, pic: null, mode: '3d', playing: true, speed: 1, t: 0, frame: 0, yaw: 0, pitch: 18, dist: 5.2, panX: 0, panY: 0, turn: false, ground: 'dark'};
@@ -278,6 +303,9 @@ function sideBar() {
       el('div', {className: 'row'}, el('button', {type: 'button', className: 'yes', textContent: 'Approve', ariaPressed: String(now.answer === 'approve'), onclick: () => answer(key, 'approve', note.value)}),
         el('button', {type: 'button', className: 'no', textContent: 'Disapprove', ariaPressed: String(now.answer === 'reject'), onclick: () => answer(key, 'reject', note.value)})),
       el('span', {className: 'saved ' + (st ? st.cls : ''), textContent: st ? st.text : ''}), note);
+    const left = pendingKeys().filter(k => k !== key).length;
+    box.append(el('button', {type: 'button', id: 'vnextwait', textContent: left ? `Next awaiting approval (${left}) ›` : 'Nothing else awaiting approval',
+      disabled: !left, onclick: () => openNext(key)}));
     s.append(box);
   }
   for (const n of V.it.notes || []) s.append(el('p', {className: 'note', textContent: n}));

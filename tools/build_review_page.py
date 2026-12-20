@@ -142,10 +142,15 @@ def catalog_keys(entries: dict, paths) -> list[dict]:
     want, out = set(paths), []
     for key, e in entries.items():
         if e.get("current") in want:
-            out.append({"key": key, "target": "art"})
+            out.append({"key": key, "target": "art", "verdict": said(e, "art_")})
         elif e.get("concept") in want:
-            out.append({"key": key, "target": "concept"})
+            out.append({"key": key, "target": "concept", "verdict": said(e, "")})
     return out
+
+
+def said(e: dict, prefix: str) -> str | None:
+    """'approve' / 'reject' if Eric already gave this drawing a verdict, else None."""
+    return "approve" if e.get(prefix + "approved") is True else "reject" if e.get(prefix + "rejected") is True else None
 
 
 def link_answers(data: dict, entries: dict) -> dict:
@@ -157,7 +162,8 @@ def link_answers(data: dict, entries: dict) -> dict:
         c["catalog"] = catalog_keys(entries, [d for p in c["pictures"] for d in p["dirs"].values()])
     for st in data["stills"]:
         e = entries.get(st["id"], {})
-        st["catalog"] = ([{"key": st["id"], "target": "art" if exists(e.get("current")) else "concept"}] if e
+        art = exists(e.get("current"))
+        st["catalog"] = ([{"key": st["id"], "target": "art" if art else "concept", "verdict": said(e, "art_" if art else "")}] if e
                          else catalog_keys(entries, [p["src"] for p in st["pictures"]]))
     return data
 

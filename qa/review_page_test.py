@@ -20,6 +20,10 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 import art_review as ar  # noqa: E402
 PAGE = ROOT / "HiVE WAR Asset Review.html"
+with socket.socket() as _s:          # a port of its own, so a review server Eric has running is never touched
+    _s.bind(("127.0.0.1", 0))
+    PORT = _s.getsockname()[1]
+SERVER = f"http://127.0.0.1:{PORT}"
 SHOTS = Path(sys.argv[1]) if len(sys.argv) > 1 else None
 results = []
 
@@ -44,12 +48,7 @@ def saving(page):
             if (ROOT / "art_review" / name).exists():
                 shutil.copy(ROOT / "art_review" / name, work / name)
         ar.CATALOG, ar.FEEDBACK, ar.ANSWERS = work / "catalog.json", work / "feedback.jsonl", work / "page_answers.json"
-        with socket.socket() as s:
-            free = s.connect_ex(("127.0.0.1", 3466)) != 0
-        check("port 3466 is free for the test server", free)
-        if not free:
-            return
-        server = ThreadingHTTPServer(("127.0.0.1", 3466), ar.Handler)
+        server = ThreadingHTTPServer(("127.0.0.1", PORT), ar.Handler)
         threading.Thread(target=server.serve_forever, daemon=True).start()
         try:
             entry = lambda key: json.loads(ar.CATALOG.read_text(encoding="utf-8"))["entries"][key]  # noqa: E731
@@ -74,6 +73,24 @@ def saving(page):
             page.wait_for_timeout(800)
             check("Disapprove on a level picture card saves", entry("assets/env/L3_side")["art_rejected"] is True
                   and "saved" in card.locator(".saved").text_content())
+            count = lambda: int(page.text_content("#await").split("(")[1].rstrip(")"))  # noqa: E731
+            n0 = count()
+            check("Awaiting approval shows how many are left", n0 > 0 and page.is_visible("#await"), str(n0))
+            page.click("#await")
+            shown = page.evaluate("[...document.querySelectorAll('.card')].map(c => c.id)")
+            check("Awaiting approval shows only the ones to approve",
+                  bool(shown) and page.evaluate("ids => ids.every(id => !itemAnswered(allItems().find(i => 'c-' + i.id === id)))", shown))
+            page.click("#awaitNext")
+            first = page.text_content("#vtitle")
+            page.click("#vside button.yes")
+            check("the count drops the moment Approve is pressed", count() == n0 - 1, f"{n0} -> {count()}")
+            page.click("#vnextwait")
+            page.click("#vside button.no")
+            check("Next in the viewer moves on, and Disapprove drops the count too", count() == n0 - 2,
+                  f"{first} -> {page.text_content('#vtitle')}, {count()}")
+            page.wait_for_function("Object.values(answers).every(a => a.saved)", timeout=8000)
+            check("both saved to the server", len(ar.read_answers(ar.ANSWERS)) >= 4)
+            page.keyboard.press("Escape")
             page.evaluate("localStorage.clear()")
             page.reload()
             page.wait_for_function("document.querySelector('#link').textContent.includes('save as you click')", timeout=8000)
@@ -92,8 +109,8 @@ def main():
         page = browser.new_page(viewport={"width": 1400, "height": 900}, accept_downloads=True)
         errors, outside = [], []
         page.on("pageerror", lambda e: errors.append(str(e)))
-        page.on("request", lambda r: outside.append(r.url) if not r.url.startswith(("file:", "data:", "blob:", "http://127.0.0.1:3466/")) else None)
-        page.goto(PAGE.as_uri())
+        page.on("request", lambda r: outside.append(r.url) if not r.url.startswith(("file:", "data:", "blob:", SERVER + "/")) else None)
+        page.goto(PAGE.as_uri() + "?server=" + SERVER)
         page.wait_for_function("[...IMG.values()].every(i => i.complete)", timeout=20000)
         state = page.evaluate("({n: IMG.size, ok: [...IMG.values()].filter(ready).length, bad: [...IMG.entries()].filter(([k, i]) => !ready(i)).map(([k]) => k)})")
         check("every picture loads from the folder", state["ok"] == state["n"] and state["n"] > 50, f"{state['ok']}/{state['n']} {state['bad'][:3]}")
