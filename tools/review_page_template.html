@@ -52,6 +52,9 @@ h2{font-size:15px;text-transform:uppercase;letter-spacing:2px;color:var(--dim);m
 .answer{display:flex;flex-direction:column;gap:6px;margin-top:10px;border-top:1px solid var(--line);padding-top:10px}
 .answer textarea{background:#0a0c0f;color:var(--text);border:1px solid #3a4350;border-radius:6px;min-height:60px;font:inherit;padding:6px}
 .answer .row{display:flex;gap:6px}.answer .row button{flex:1}
+.saved{font-size:12px;color:var(--dim)}.saved.ok{color:var(--hot)}.saved.wait{color:var(--warn)}.saved.err{color:var(--bad)}
+.link{font-size:12.5px;padding:4px 10px;border-radius:20px;background:#222831}.link.ok{color:var(--hot)}.link.off{color:var(--warn)}
+.quick{display:flex;gap:6px;align-items:center;flex-wrap:wrap}.quick button{min-height:32px;padding:4px 12px;font-size:13px}
 button.yes[aria-pressed=true]{background:var(--hot);border-color:var(--hot);color:#061018}
 button.no[aria-pressed=true]{background:var(--bad);border-color:var(--bad);color:#160604}
 @media (max-width:760px){.side{width:170px}.pics{grid-template-columns:repeat(2,1fr)}}
@@ -63,9 +66,9 @@ button.no[aria-pressed=true]{background:var(--bad);border-color:var(--bad);color
   <div class="sum" id="sum"></div>
   <select id="show" aria-label="Show">
     <option value="all">Show everything</option><option value="todo">Only ones I haven't answered</option>
-    <option value="wrong">Only ones I marked wrong</option>
+    <option value="wrong">Only ones I disapproved</option>
   </select>
-  <button id="save" title="Saves your answers as a file in Downloads, so Claude can read them">Save my answers</button>
+  <span id="link" class="link" role="status"></span>
 </header>
 <main id="main"></main>
 
@@ -94,6 +97,8 @@ button.no[aria-pressed=true]{background:var(--bad);border-color:var(--bad);color
 <script>
 const DATA = /*DATA*/null;
 const STORE = 'hivewar-review-answers-v1';
+const SERVER = 'http://127.0.0.1:3466';      // tools/art_review.py: saves each answer into art_review/ the moment it is pressed
+const RETRY_MS = 4000;
 const COMPASS = ['s','se','e','ne','n','nw','w','sw'];           // turning on the spot, 45 degrees each
 const SIDE = {s:'front',se:'front right',e:'right',ne:'back right',n:'back',nw:'back left',w:'left',sw:'front left'};
 const GROUND = {dark:['#1b2026','#232a32'], hive:['#1e2b1c','#27371f'], light:['#b9bec4','#cdd2d7']};
@@ -104,7 +109,68 @@ const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.crea
 const url = p => encodeURI(p);
 let answers = {};
 try { answers = JSON.parse(localStorage.getItem(STORE) || '{}'); } catch { answers = {}; }
+for (const a of Object.values(answers)) { if (a.answer === 'correct') a.answer = 'approve'; if (a.answer === 'wrong') a.answer = 'reject'; }
 const saveLocal = () => localStorage.setItem(STORE, JSON.stringify(answers));
+
+// ---------- saving: every click goes to the review server at once; if it is off, it waits here and goes by itself ----------
+let online = null, sending = false, lastError = '';
+function catalogFor(key) {                  // "cyber_mutant:Walk" is one action; any other key is a whole item
+  const whole = allItems().find(i => i.id === key);
+  if (whole) return whole.catalog || [];
+  const cut = key.indexOf(':'), it = allItems().find(i => i.id === key.slice(0, cut));
+  const a = it && it.actions && it.actions.find(x => x.name === key.slice(cut + 1));
+  return (a && a.catalog) || [];
+}
+function savedState(key) {
+  const a = answers[key];
+  if (!a) return null;
+  if (a.saved) return {cls: 'ok', text: 'saved'};
+  if (a.error) return {cls: 'err', text: 'not saved: ' + a.error};
+  return {cls: 'wait', text: online === false ? 'waiting to save (review server is off)' : 'saving...'};
+}
+function setLink() {
+  const l = $('#link'), waiting = Object.values(answers).filter(a => !a.saved && !a.error).length;
+  l.className = 'link ' + (online ? 'ok' : 'off');
+  l.textContent = online ? (waiting ? `Saving ${waiting}...` : 'Answers save as you click') :
+    online === false ? `Review server is off: ${waiting} answer${waiting === 1 ? '' : 's'} waiting, they save by themselves when it is back` : 'Connecting...';
+}
+async function call(path, body) {
+  const res = await fetch(SERVER + path, body ? {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)} : {});
+  const json = await res.json().catch(() => ({}));
+  return {ok: res.ok && json.ok !== false, json};
+}
+async function flush() {
+  if (sending) return; sending = true;
+  try {
+    for (const [key, a] of Object.entries(answers)) {
+      if (a.saved || a.error) continue;
+      const sentAt = a.at;
+      const {ok, json} = await call('/api/answer', {id: key, answer: a.answer, note: a.note || '', catalog: catalogFor(key)});
+      online = true;
+      if (answers[key] && answers[key].at === sentAt) { if (ok) answers[key].saved = true; else answers[key].error = json.message || 'refused'; }
+      saveLocal();
+    }
+  } catch { goOffline(); }
+  sending = false; setLink(); refreshAnswerViews();
+}
+function goOffline() { const was = online; online = false; setLink(); if (was !== false) refreshAnswerViews(); }
+async function pull() {                    // answers already saved (from any browser) win over this browser's old copy
+  try {
+    const {ok, json} = await call('/api/answers');
+    online = true;
+    if (ok) { for (const [k, v] of Object.entries(json)) if (!answers[k] || answers[k].saved) answers[k] = {...v, saved: true}; saveLocal(); }
+  } catch { return goOffline(); }
+  setLink(); refreshAnswerViews(); flush();
+}
+function answer(key, value, note) {
+  answers[key] = {answer: value, note: (note ?? answers[key]?.note ?? '').trim(), at: new Date().toLocaleString(), saved: false};
+  saveLocal(); setLink(); refreshAnswerViews(); flush();
+}
+function refreshAnswerViews() {              // never rebuilt under your typing
+  if (document.activeElement && document.activeElement.tagName === 'TEXTAREA') return;
+  const y = scrollY; render(); scrollTo(0, y); if (V.it) sideBar();
+}
+setInterval(() => { if (Object.values(answers).some(a => !a.saved && !a.error) || online === false) pull(); }, RETRY_MS);
 
 // ---------- pictures ----------
 const IMG = new Map();
@@ -125,7 +191,7 @@ function itemAnswered(it) {
   const keys = it.actions ? it.actions.filter(a => a.drawn).map(a => it.id + ':' + a.name) : [it.id];
   return (keys.length ? keys : [it.id]).every(k => answerOf(k));
 }
-const itemWrong = it => Object.keys(answers).some(k => (k === it.id || k.startsWith(it.id + ':')) && answers[k].answer === 'wrong');
+const itemWrong = it => Object.keys(answers).some(k => (k === it.id || k.startsWith(it.id + ':')) && answers[k].answer === 'reject');
 
 function pill(v) { return el('span', {className: 'pill ' + (v === 'approved' ? 'approved' : v === 'redo' ? 'redo' : 'other'), textContent: v}); }
 function thumb(p, onclick) {
@@ -146,13 +212,20 @@ function card(it) {
     for (const a of it.actions) {
       const ans = answerOf(it.id + ':' + a.name);
       acts.append(el('button', {type: 'button', textContent: a.name + (a.drawn ? '' : ' (not drawn)'),
-        className: (a.drawn ? '' : 'miss ') + (ans === 'correct' ? 'ok' : ans === 'wrong' ? 'bad' : ''),
+        className: (a.drawn ? '' : 'miss ') + (ans === 'approve' ? 'ok' : ans === 'reject' ? 'bad' : ''),
         title: a.drawn ? `${a.frames} frames at ${a.fps} a second` : a.note, onclick: () => openViewer(it, {action: a.name})}));
     }
     kids.push(acts);
-  }
+  } else kids.push(answerRow(it.id));
   for (const n of it.notes || []) kids.push(el('p', {className: 'note', textContent: n}));
   return el('section', {className: 'card', id: 'c-' + it.id}, ...kids);
+}
+function answerRow(key) {                // Approve / Disapprove right on the card, for pictures with nothing to play
+  const now = answers[key] || {}, st = savedState(key);
+  return el('div', {className: 'quick'},
+    el('button', {type: 'button', className: 'yes', textContent: 'Approve', ariaPressed: String(now.answer === 'approve'), onclick: () => answer(key, 'approve')}),
+    el('button', {type: 'button', className: 'no', textContent: 'Disapprove', ariaPressed: String(now.answer === 'reject'), onclick: () => answer(key, 'reject')}),
+    el('span', {className: 'saved ' + (st ? st.cls : ''), textContent: st ? st.text : ''}));
 }
 function render() {
   const show = $('#show').value, main = $('#main'); main.replaceChildren();
@@ -164,15 +237,10 @@ function render() {
   }
   const all = allItems(), done = all.filter(itemAnswered).length, wrong = all.filter(itemWrong).length;
   const drawn = DATA.creatures.reduce((n, c) => n + c.actions.filter(a => a.drawn).length, 0);
-  $('#sum').textContent = `${DATA.creatures.length} creatures with ${drawn} animations, ${DATA.stills.length} level and item pictures · you've answered ${done} of ${all.length}` + (wrong ? ` · ${wrong} marked wrong` : '') + ' · already-approved headset screenshots are left out';
+  $('#sum').textContent = `${DATA.creatures.length} creatures with ${drawn} animations, ${DATA.stills.length} level and item pictures · you've answered ${done} of ${all.length}` + (wrong ? ` · ${wrong} disapproved` : '') + ' · already-approved headset screenshots are left out';
   if (!main.children.length) main.append(el('p', {className: 'note', textContent: 'Nothing to show with this filter.'}));
 }
 $('#show').onchange = render;
-$('#save').onclick = () => {
-  const blob = new Blob([JSON.stringify({game: 'HiVE WAR', saved: new Date().toISOString(), answers}, null, 1)], {type: 'application/json'});
-  const a = el('a', {href: URL.createObjectURL(blob), download: `HiVE WAR review answers ${new Date().toISOString().slice(0, 10)}.json`});
-  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-};
 
 // ---------- the viewer ----------
 const V = {it: null, act: null, pic: null, mode: '3d', playing: true, speed: 1, t: 0, frame: 0, yaw: 0, pitch: 18, dist: 5.2, panX: 0, panY: 0, turn: false, ground: 'dark'};
@@ -200,16 +268,16 @@ function sideBar() {
   s.append(el('h4', {textContent: 'Pictures'}));
   for (const p of V.it.pictures) s.append(el('button', {type: 'button', textContent: `${p.label}${p.frames > 1 ? ` · ${p.frames}f` : ''}`, title: p.src,
     ariaPressed: String(V.pic === p), onclick: () => { V.pic = p; V.frame = 0; V.t = 0; V.mode = 'flat'; sideBar(); modeButtons(); }}));
-  const moves = V.it.actions && V.it.actions.some(a => a.drawn), key = V.pic ? null : (moves ? V.it.id + ':' + V.act : V.it.id);
-  const cur = showing();
-  if (key && (cur || !V.it.actions || !V.it.actions.some(a => a.drawn))) {
-    const box = el('div', {className: 'answer'}), now = answers[key] || {};
-    const note = el('textarea', {placeholder: 'What is wrong? (optional)', value: now.note || ''});
-    const mark = answer => { answers[key] = {answer, note: note.value.trim(), at: new Date().toLocaleString()}; saveLocal(); sideBar(); render(); };
-    note.onchange = () => { if (answers[key]) { answers[key].note = note.value.trim(); saveLocal(); } };
+  const moves = V.it.actions && V.it.actions.some(a => a.drawn);
+  const key = moves ? (V.pic ? null : V.it.id + ':' + V.act) : V.it.id;     // pictures with nothing to play: the whole item
+  if (key && (!moves || showing())) {
+    const box = el('div', {className: 'answer'}), now = answers[key] || {}, st = savedState(key);
+    const note = el('textarea', {placeholder: 'What is wrong? (saves when you click away)', value: now.note || ''});
+    note.onchange = () => { if (answers[key]) answer(key, answers[key].answer, note.value); };
     box.append(el('h4', {textContent: moves ? `Is "${V.act}" right?` : 'Is this right?'}),
-      el('div', {className: 'row'}, el('button', {type: 'button', className: 'yes', textContent: 'Looks right', ariaPressed: String(now.answer === 'correct'), onclick: () => mark('correct')}),
-        el('button', {type: 'button', className: 'no', textContent: 'Wrong', ariaPressed: String(now.answer === 'wrong'), onclick: () => mark('wrong')})), note);
+      el('div', {className: 'row'}, el('button', {type: 'button', className: 'yes', textContent: 'Approve', ariaPressed: String(now.answer === 'approve'), onclick: () => answer(key, 'approve', note.value)}),
+        el('button', {type: 'button', className: 'no', textContent: 'Disapprove', ariaPressed: String(now.answer === 'reject'), onclick: () => answer(key, 'reject', note.value)})),
+      el('span', {className: 'saved ' + (st ? st.cls : ''), textContent: st ? st.text : ''}), note);
     s.append(box);
   }
   for (const n of V.it.notes || []) s.append(el('p', {className: 'note', textContent: n}));
@@ -322,7 +390,7 @@ function tick(now) {
   }
   requestAnimationFrame(tick);
 }
-render(); requestAnimationFrame(tick);
+render(); setLink(); pull(); requestAnimationFrame(tick);
 </script>
 </body>
 </html>

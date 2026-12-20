@@ -3,13 +3,22 @@
     python tools/build_review_page.py && python qa/review_page_test.py [screenshot folder]
 """
 import io
+import json
+import os
+import shutil
+import socket
 import sys
+import tempfile
+import threading
+from http.server import ThreadingHTTPServer
 from pathlib import Path
 
 from PIL import Image
 from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "tools"))
+import art_review as ar  # noqa: E402
 PAGE = ROOT / "HiVE WAR Asset Review.html"
 SHOTS = Path(sys.argv[1]) if len(sys.argv) > 1 else None
 results = []
@@ -27,18 +36,68 @@ def painted(page, selector):
     return len(set(shot.resize((96, 96)).getdata()))
 
 
+def saving(page):
+    """Start the review server on a copy of the catalog; the waiting click saves by itself, then each press saves."""
+    work = Path(tempfile.mkdtemp(prefix="hivewar_review_"))
+    try:
+        for name in ("catalog.json", "feedback.jsonl"):
+            if (ROOT / "art_review" / name).exists():
+                shutil.copy(ROOT / "art_review" / name, work / name)
+        ar.CATALOG, ar.FEEDBACK, ar.ANSWERS = work / "catalog.json", work / "feedback.jsonl", work / "page_answers.json"
+        with socket.socket() as s:
+            free = s.connect_ex(("127.0.0.1", 3466)) != 0
+        check("port 3466 is free for the test server", free)
+        if not free:
+            return
+        server = ThreadingHTTPServer(("127.0.0.1", 3466), ar.Handler)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            entry = lambda key: json.loads(ar.CATALOG.read_text(encoding="utf-8"))["entries"][key]  # noqa: E731
+            page.wait_for_function("JSON.parse(localStorage.getItem(STORE))['cyber_mutant:Walk'].saved === true", timeout=15000)
+            check("the waiting click saved by itself once the server ran",
+                  ar.read_answers(ar.ANSWERS).get("cyber_mutant:Walk", {}).get("answer") == "approve"
+                  and entry("assets/swarm/cyber_mutant_walk")["art_approved"] is True)
+            check("the page says answers save as you click", "save as you click" in page.text_content("#link"))
+            page.click("#c-praetorian .acts button:has-text('Attack')")
+            page.fill("#vside textarea", "claws too short")
+            page.click("#vside button.no")
+            page.wait_for_function("document.querySelector('#vside .saved').textContent === 'saved'", timeout=8000)
+            e = entry("assets/praet_attack")
+            check("Disapprove saves at once, with the note", e["art_rejected"] is True and e["art_reject_reason"] == "claws too short",
+                  e.get("art_reject_reason"))
+            page.click("#vside button.yes")
+            page.wait_for_function("document.querySelector('#vside .saved').textContent === 'saved'", timeout=8000)
+            check("Approve saves at once", entry("assets/praet_attack")["art_approved"] is True)
+            page.keyboard.press("Escape")
+            card = page.locator(".card", has_text="L3 Side").first
+            card.locator("button.no").click()
+            page.wait_for_timeout(800)
+            check("Disapprove on a level picture card saves", entry("assets/env/L3_side")["art_rejected"] is True
+                  and "saved" in card.locator(".saved").text_content())
+            page.evaluate("localStorage.clear()")
+            page.reload()
+            page.wait_for_function("document.querySelector('#link').textContent.includes('save as you click')", timeout=8000)
+            check("answers come back from the server after a reload",
+                  page.evaluate("answers['assets/praet_attack'] === undefined && answers['praetorian:Attack'].answer === 'approve'"))
+        finally:
+            server.shutdown()
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
 def main():
     with sync_playwright() as p:
-        browser = p.chromium.launch()
+        brave = os.environ.get("BRAVE")  # BRAVE=path\\brave.exe runs the same checks in Brave
+        browser = p.chromium.launch(executable_path=brave) if brave else p.chromium.launch()
         page = browser.new_page(viewport={"width": 1400, "height": 900}, accept_downloads=True)
         errors, outside = [], []
         page.on("pageerror", lambda e: errors.append(str(e)))
-        page.on("request", lambda r: outside.append(r.url) if not r.url.startswith(("file:", "data:", "blob:")) else None)
+        page.on("request", lambda r: outside.append(r.url) if not r.url.startswith(("file:", "data:", "blob:", "http://127.0.0.1:3466/")) else None)
         page.goto(PAGE.as_uri())
         page.wait_for_function("[...IMG.values()].every(i => i.complete)", timeout=20000)
         state = page.evaluate("({n: IMG.size, ok: [...IMG.values()].filter(ready).length, bad: [...IMG.entries()].filter(([k, i]) => !ready(i)).map(([k]) => k)})")
         check("every picture loads from the folder", state["ok"] == state["n"] and state["n"] > 50, f"{state['ok']}/{state['n']} {state['bad'][:3]}")
-        check("nothing is fetched from the internet", not outside, ", ".join(outside[:3]))
+        check("nothing is fetched from the internet (only this computer's review server)", not outside, ", ".join(outside[:3]))
         page.wait_for_timeout(400)
         check("thumbnails are drawn", painted(page, "#c-cyber_mutant .pic canvas") > 3)
         check("approved headset screenshots are left out", page.evaluate("!JSON.stringify(DATA).includes('_in_level')"))
@@ -68,7 +127,9 @@ def main():
         check("an action not drawn says so", page.is_visible("#vside .miss[aria-pressed=true]") and page.text_content("#frame") == "")
         page.click("#vside button:has-text('Walk  ·')")
         page.click("#vside button.yes")
-        check("an answer is kept", page.evaluate("JSON.parse(localStorage.getItem(STORE))['cyber_mutant:Walk'].answer") == "correct")
+        page.wait_for_timeout(300)
+        check("with the server off, a click waits and says so", "waiting to save" in page.text_content("#vside .saved"),
+              page.text_content("#vside .saved"))
         page.keyboard.press("Escape")
         page.click("#c-praetorian .acts button:has-text('Attack')")
         page.wait_for_timeout(500)
@@ -79,9 +140,8 @@ def main():
         page.wait_for_timeout(200)
         check("flat view draws", painted(page, "#cv") > 5)
         page.keyboard.press("Escape")
-        with page.expect_download() as dl:
-            page.click("#save")
-        check("Save my answers makes a file", dl.value.suggested_filename.startswith("HiVE WAR review answers"))
+        check("there is no export button", page.locator("#save").count() == 0)
+        saving(page)
         check("no page errors", not errors, "; ".join(errors[:3]))
         browser.close()
     print(f"{sum(results)} PASS, {len(results) - sum(results)} FAIL")

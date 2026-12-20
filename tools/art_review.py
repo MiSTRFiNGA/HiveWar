@@ -58,6 +58,9 @@ CONFIG = json.loads(PAGE_CONFIG.read_text(encoding="utf-8"))
 PORT = CONFIG["port"]  # claimed in D:/Drive/AI/_shared/port_registry.json
 CATALOG = ROOT / "art_review" / "catalog.json"
 FEEDBACK = ROOT / "art_review" / "feedback.jsonl"
+ANSWERS = ROOT / "art_review" / "page_answers.json"  # every Approve / Disapprove from the offline review page
+FILE_PAGE = "null"  # the Origin a browser sends from a page opened straight from disk (HiVE WAR Asset Review.html)
+NO_NOTE = "Disapproved on the review page; no note yet"
 SERVE_ROOTS = [ROOT, Path(r"D:\Tests").resolve()]
 CATEGORY_ORDER = CONFIG["sections"]
 SHOWN_TYPES = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".glb"}  # the only files /f hands out
@@ -338,6 +341,50 @@ def apply_review(key, decision, reason="", target="concept", path=CATALOG, feedb
     return True, "approved" if decision == "approve" else "disapproved"
 
 
+def read_answers(path=ANSWERS):
+    try:
+        got = json.loads(Path(path).read_text(encoding="utf-8"))
+        return got if isinstance(got, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def apply_answer(body, path=CATALOG, feedback=FEEDBACK, answers=ANSWERS, now=None):
+    """One Approve / Disapprove from the offline review page, saved the moment it is pressed. The answer is kept by
+    its page id (a creature's action, like "cyber_mutant:Walk", or a picture) in page_answers.json, and written to
+    the catalog entries of the drawings it showed, so both pages agree. -> (ok, message)."""
+    aid, answer = body.get("id"), body.get("answer")
+    note = str(body.get("note") or "").strip()
+    if not isinstance(aid, str) or not aid or len(aid) > 200:
+        return False, "bad answer id"
+    if answer not in ("approve", "reject"):
+        return False, "answer must be approve or reject"
+    if len(note) > REASON_MAX:
+        return False, f"note is longer than {REASON_MAX} characters"
+    targets = body.get("catalog") or []
+    if not isinstance(targets, list) or len(targets) > 50:
+        return False, "bad catalog list"
+    stamp = time.strftime("%Y-%m-%d %I:%M %p", time.localtime(now or time.time()))
+    for t in targets:
+        if not isinstance(t, dict) or not isinstance(t.get("key"), str):
+            return False, "bad catalog entry"
+        ok, msg = apply_review(t["key"], answer, (note or NO_NOTE) if answer == "reject" else note,
+                               t.get("target") or "art", path, feedback, now)
+        if not ok:
+            return False, msg
+    with _lock:
+        saved = read_answers(answers)
+        saved[aid] = {"answer": answer, "note": note, "at": stamp}
+        tmp = Path(answers).with_suffix(".json.tmp_answer")
+        tmp.write_text(json.dumps(saved, indent=1, ensure_ascii=False), encoding="utf-8")
+        os.replace(tmp, answers)
+        if not targets:  # nothing in the catalog to carry it, so the feedback log is where it is read from
+            with open(feedback, "a", encoding="utf-8") as f:
+                f.write(json.dumps({"at": stamp, "key": aid, "target": "page", "decision": answer, "reason": note},
+                                   ensure_ascii=False) + "\n")
+    return True, "saved"
+
+
 PAGE = r"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>__TITLE__ assets</title>
 <script type="module" src="https://unpkg.com/@google/model-viewer/dist/model-viewer.min.js"></script>
 <style>
@@ -486,17 +533,36 @@ class Handler(BaseHTTPRequestHandler):
         except ConnectionError:
             pass  # the browser left before the answer was sent; nobody is there to tell
 
+    def from_file_page(self):
+        return self.headers.get("Origin") == FILE_PAGE
+
     def send(self, code, body, ctype):
         self.send_response(code)
+        if self.from_file_page():  # the offline review page, opened from disk, may read the answer
+            self.send_header("Access-Control-Allow-Origin", FILE_PAGE)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store" if ctype.startswith(("application/json", "text/html")) else "max-age=60")
         self.end_headers()
         self.wfile.write(body)
 
+    def do_OPTIONS(self):
+        """The browser asks first before the offline page may send JSON: only that page, only /api/answer."""
+        if urllib.parse.urlparse(self.path).path != "/api/answer" or not self.from_file_page():
+            return self.send(403, b"not allowed", "text/plain")
+        self.send_response(204)
+        self.send_header("Access-Control-Allow-Origin", FILE_PAGE)
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type")
+        self.send_header("Access-Control-Max-Age", "600")
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
     def do_POST(self):
         route = urllib.parse.urlparse(self.path).path
-        if route not in ("/api/review", "/api/mark"):
+        if self.from_file_page() and route != "/api/answer":
+            return self.send(403, b'{"ok":false,"message":"not allowed"}', "application/json")
+        if route not in ("/api/review", "/api/mark", "/api/answer"):
             return self.send(404, b"not found", "text/plain")
         if self.headers.get_content_type() != "application/json":  # another web site cannot send this without asking
             return self.send(415, b'{"ok":false,"message":"send JSON"}', "application/json")
@@ -507,7 +573,9 @@ class Handler(BaseHTTPRequestHandler):
             body = json.loads(self.rfile.read(n))
             if not isinstance(body, dict):
                 return self.send(400, b'{"ok":false,"message":"bad request"}', "application/json")
-            if route == "/api/mark":  # Confirm / Correct on a marked headset shot
+            if route == "/api/answer":  # Approve / Disapprove on the offline review page
+                ok, msg = apply_answer(body, CATALOG, FEEDBACK, ANSWERS)
+            elif route == "/api/mark":  # Confirm / Correct on a marked headset shot
                 ok, msg = marks.BOARD.answer(body.get("id"), body.get("answer"), body.get("text", ""))
             elif not isinstance(body.get("key"), str):
                 return self.send(400, b'{"ok":false,"message":"bad request"}', "application/json")
@@ -522,6 +590,10 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if u.path in ("/", "/index.html"):
                 return self.send(200, page_html().encode(), "text/html; charset=utf-8")
+            if u.path == "/api/answers":
+                return self.send(200, json.dumps(read_answers(ANSWERS)).encode(), "application/json")
+            if self.from_file_page():
+                return self.send(403, b"not allowed", "text/plain")
             if u.path == "/api/data":
                 return self.send(200, json.dumps(build_payload()).encode(), "application/json")
             if u.path in ("/marks.js", "/asset_viewer.js"):

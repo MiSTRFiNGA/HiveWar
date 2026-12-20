@@ -283,3 +283,64 @@ def test_a_browser_that_leaves_early_is_not_an_error(monkeypatch):
     monkeypatch.setattr(ar.BaseHTTPRequestHandler, "handle", lambda self: self.do_GET())
     Gone().handle()
     assert sent == [200]  # and no second answer on the closed connection
+
+
+# ---- the offline review page's answers (HiVE WAR Asset Review.html) ----
+def test_page_answer_saves_to_catalog_and_answers(tmp_path):
+    cat, fb, ans = make_catalog(tmp_path), tmp_path / "fb.jsonl", tmp_path / "answers.json"
+    ok, _ = ar.apply_answer({"id": "gnome:Walk", "answer": "approve", "catalog": [{"key": "gnome", "target": "concept"}]},
+                            cat, fb, ans)
+    assert ok
+    assert json.loads(cat.read_text())["entries"]["gnome"]["approved"] is True
+    assert ar.read_answers(ans)["gnome:Walk"]["answer"] == "approve"
+
+
+def test_page_disapprove_without_a_note_still_saves(tmp_path):
+    cat, ans = make_catalog(tmp_path), tmp_path / "answers.json"
+    ok, _ = ar.apply_answer({"id": "gnome", "answer": "reject", "catalog": [{"key": "gnome", "target": "concept"}]},
+                            cat, tmp_path / "fb.jsonl", ans)
+    e = json.loads(cat.read_text())["entries"]["gnome"]
+    assert ok and e["rejected"] is True and e["reject_reason"] == ar.NO_NOTE
+
+
+def test_page_answer_with_no_catalog_entry_goes_to_the_log(tmp_path):
+    cat, fb, ans = make_catalog(tmp_path), tmp_path / "fb.jsonl", tmp_path / "answers.json"
+    ok, _ = ar.apply_answer({"id": "gnome:Concept walk", "answer": "reject", "note": "too dark", "catalog": []}, cat, fb, ans)
+    assert ok and json.loads(fb.read_text().splitlines()[-1])["reason"] == "too dark"
+
+
+@pytest.mark.parametrize("body", [{"id": "", "answer": "approve"}, {"id": "x", "answer": "maybe"},
+                                  {"id": "x", "answer": "approve", "catalog": [{"key": "nobody"}]}])
+def test_page_answer_refuses_bad_input(tmp_path, body):
+    assert not ar.apply_answer(body, make_catalog(tmp_path), tmp_path / "fb.jsonl", tmp_path / "a.json")[0]
+
+
+def test_file_page_may_only_send_answers(tmp_path, monkeypatch):
+    import urllib.error
+    import urllib.request
+    from http.server import ThreadingHTTPServer
+    monkeypatch.setattr(ar, "CATALOG", make_catalog(tmp_path))
+    monkeypatch.setattr(ar, "FEEDBACK", tmp_path / "fb.jsonl")
+    monkeypatch.setattr(ar, "ANSWERS", tmp_path / "answers.json")
+    server = ThreadingHTTPServer(("127.0.0.1", 0), ar.Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{server.server_address[1]}"
+
+    def ask(path, method="GET", body=None):
+        req = urllib.request.Request(base + path, method=method, data=json.dumps(body).encode() if body else None,
+                                     headers={"Origin": "null", "Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(req) as r:
+                return r.status, r.headers
+        except urllib.error.HTTPError as err:
+            return err.code, err.headers
+    try:
+        code, headers = ask("/api/answer", "OPTIONS")
+        assert code == 204 and headers["Access-Control-Allow-Origin"] == "null"
+        code, headers = ask("/api/answer", "POST", {"id": "gnome", "answer": "approve", "catalog": [{"key": "gnome", "target": "concept"}]})
+        assert code == 200 and headers["Access-Control-Allow-Origin"] == "null"
+        assert ask("/api/review", "POST", {"key": "gnome", "decision": "approve"})[0] == 403
+        assert ask("/api/data")[0] == 403
+        assert ask("/api/answers")[0] == 200
+    finally:
+        server.shutdown()

@@ -137,6 +137,31 @@ def concept_files(stems: list[str]) -> list[str]:
     return [f"{CONCEPTS}/{f}" for f in files]
 
 
+def catalog_keys(entries: dict, paths) -> list[dict]:
+    """[{"key", "target"}]: the catalog entries an answer about these files is written to."""
+    want, out = set(paths), []
+    for key, e in entries.items():
+        if e.get("current") in want:
+            out.append({"key": key, "target": "art"})
+        elif e.get("concept") in want:
+            out.append({"key": key, "target": "concept"})
+    return out
+
+
+def link_answers(data: dict, entries: dict) -> dict:
+    """Give every answerable thing the catalog entries its Approve / Disapprove is saved to."""
+    for c in data["creatures"]:
+        for a in c["actions"]:
+            if a["drawn"]:
+                a["catalog"] = catalog_keys(entries, a["dirs"].values())
+        c["catalog"] = catalog_keys(entries, [d for p in c["pictures"] for d in p["dirs"].values()])
+    for st in data["stills"]:
+        e = entries.get(st["id"], {})
+        st["catalog"] = ([{"key": st["id"], "target": "art" if exists(e.get("current")) else "concept"}] if e
+                         else catalog_keys(entries, [p["src"] for p in st["pictures"]]))
+    return data
+
+
 def catalog_for(entries: dict, paths: list[str]) -> list[dict]:
     """Catalog entries whose art is one of these files."""
     want = set(paths)
@@ -228,7 +253,7 @@ def build(code: str, entries: dict) -> dict:
                           [action("Fire", {"dirs": {"n": fire}, "frames": frames_in(fire), "fps": SOLDIER_FPS}
                                   if exists(fire) else None, "Seen from behind, as you see your squad.")],
                           entries))
-    return {"title": "HiVE WAR", "creatures": chars, "stills": stills(entries)}
+    return link_answers({"title": "HiVE WAR", "creatures": chars, "stills": stills(entries)}, entries)
 
 
 def stills(entries: dict) -> list[dict]:
@@ -252,7 +277,7 @@ def stills(entries: dict) -> list[dict]:
                         "notes": [e["note"]] if e.get("note") else []})
     tank = "assets/tank_front.png"
     if exists(tank):
-        out.append({"id": "tank", "name": "Ironclad Tank", "group": "Items and icons",
+        out.append({"id": "assets/tank_front", "name": "Ironclad Tank", "group": "Items and icons",
                     "pictures": [picture("In the game now", "current", tank)],
                     "verdict": verdicts(entries, [tank]), "notes": []})
     return sorted(out, key=lambda s: (s["group"], s["name"]))
