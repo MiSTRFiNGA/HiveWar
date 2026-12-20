@@ -99,8 +99,8 @@ menu opens only if the page has no Forge screen. Tests: `python qa/quest_bridge_
 
 ### Quest (native app)
 
-`bash quest/build_quest.sh` builds **HiveWarVR.apk** (`com.eric.hivewar.vr`) into `Desktop/My Games/Quest/_APKs`
-with a copy in `Desktop/My Games/Quest/HiVE WAR` (`INSTALL=1` also installs). Same shell as Cul-de-Sac Siege (the Quest reference): the game ships in the APK and
+`bash quest/build_quest.sh` builds **HiveWarVR.apk** (`com.eric.hivewar.vr`) into `D:/Dev/QuestPorts/_APKs/_Drop`
+with a copy in `D:/Dev/QuestPorts/_APKs/HiVE WAR` (`INSTALL=1` also installs). Same shell as Cul-de-Sac Siege (the Quest reference): the game ships in the APK and
 runs on the headset in a WebView; controls go through QuestPad (hold both sticks: WAR FORGE).
 `quest.js` (input bridge) and `quest_scene.js` (3D scene feed) are the page side and do nothing outside the app
 (on desktop, `index.html?quest` turns them on for tests: `QuestPlay.sim({...})`, `QuestScene.lastFrame`).

@@ -2,7 +2,7 @@
 # Build HiVE WAR VR (com.eric.hivewar.vr), a native Quest app: the game files ship inside the APK and run on
 # the headset. NDK clang -> libhivewar_vr.so (OpenXR host + QuestPad), javac + d8 -> classes.dex (WebView activity),
 # aapt2 -> manifest, then the game page as assets/game, zipalign, apksigner with ~/.android/debug.keystore.
-#   bash quest/build_quest.sh            build + copy to Desktop/My Games/Quest/_APKs and Quest/HiVE WAR
+#   bash quest/build_quest.sh            build + copy to D:/Dev/QuestPorts/_APKs/_Drop and _APKs/HiVE WAR
 #   INSTALL=1 bash quest/build_quest.sh  also adb install -r
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -15,8 +15,8 @@ NDK=$SDK/ndk/28.2.13676358
 NDKBIN=$NDK/toolchains/llvm/prebuilt/windows-x86_64/bin
 OPENXR=D:/Dev/QuestPorts/gcn/rebelstrike-recomp/build-android/_deps/openxr_aar-src
 LOADER=$OPENXR/jni/arm64-v8a/libopenxr_loader.so
-OUT=${OUT:-C:/Users/MiSTRFiNGA/Desktop/My Games/Quest/_APKs}
-OUT_GAME=${OUT_GAME:-C:/Users/MiSTRFiNGA/Desktop/My Games/Quest/HiVE WAR}
+OUT=${OUT:-D:/Dev/QuestPorts/_APKs/_Drop}
+OUT_GAME=${OUT_GAME:-D:/Dev/QuestPorts/_APKs/HiVE WAR}
 NAME=HiveWarVR
 work=$QUEST/build
 rm -rf "$work" && mkdir -p "$work/classes" "$work/dex" "$work/stage/lib/arm64-v8a" "$work/stage/assets/game"
