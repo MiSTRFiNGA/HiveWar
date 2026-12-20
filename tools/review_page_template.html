@@ -57,6 +57,9 @@ button.await{background:#3a3218;border-color:var(--warn);color:var(--warn);font-
 button.await.none{background:#1f3b1a;border-color:var(--hot);color:var(--hot)}
 .card.here{outline:2px solid var(--warn);outline-offset:2px}
 .link{font-size:12.5px;padding:4px 10px;border-radius:20px;background:#222831}.link.ok{color:var(--hot)}.link.off{color:var(--warn)}
+.actrow{display:flex;gap:8px;align-items:center;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:8px}
+.actrow .play{min-height:32px;padding:4px 10px;font-size:13px;min-width:110px;text-align:left}
+.actrow .play.ok{border-color:var(--hot)}.actrow .play.bad{border-color:var(--bad)}
 .quick{display:flex;gap:6px;align-items:center;flex-wrap:wrap}.quick button{min-height:32px;padding:4px 12px;font-size:13px}
 button.yes[aria-pressed=true]{background:var(--hot);border-color:var(--hot);color:#061018}
 button.no[aria-pressed=true]{background:var(--bad);border-color:var(--bad);color:#160604}
@@ -220,24 +223,32 @@ function card(it) {
   if (!it.pictures.length) pics.append(el('div', {className: 'pic none', textContent: 'No picture yet'}));
   const kids = [el('h3', {}, it.name, pill(it.verdict)), pics];
   if (it.actions) {
-    const acts = el('div', {className: 'acts'});
-    for (const a of it.actions) {
-      const ans = answerOf(it.id + ':' + a.name);
-      acts.append(el('button', {type: 'button', textContent: a.name + (a.drawn ? '' : ' (not drawn)'),
-        className: (a.drawn ? '' : 'miss ') + (ans === 'approve' ? 'ok' : ans === 'reject' ? 'bad' : ''),
-        title: a.drawn ? `${a.frames} frames at ${a.fps} a second` : a.note, onclick: () => openViewer(it, {action: a.name})}));
+    const drawn = it.actions.filter(a => a.drawn), missing = it.actions.filter(a => !a.drawn);
+    for (const a of drawn) {                // each animation: play it, and Approve / Disapprove it right here
+      const key = it.id + ':' + a.name, v = verdictOf(key);
+      kids.push(el('div', {className: 'actrow'},
+        el('button', {type: 'button', className: 'play ' + (v === 'approve' ? 'ok' : v === 'reject' ? 'bad' : ''), textContent: '▶ ' + a.name,
+          title: `Play it: ${a.frames} frames at ${a.fps} a second`, onclick: () => openViewer(it, {action: a.name})}),
+        answerRow(key)));
     }
-    kids.push(acts);
+    if (!drawn.length) kids.push(answerRow(it.id));
+    if (missing.length) kids.push(el('div', {className: 'acts'}, ...missing.map(a => el('button', {type: 'button', className: 'miss',
+      textContent: a.name + ' (not drawn)', title: a.note, onclick: () => openViewer(it, {action: a.name})}))));
   } else kids.push(answerRow(it.id));
   for (const n of it.notes || []) kids.push(el('p', {className: 'note', textContent: n}));
   return el('section', {className: 'card', id: 'c-' + it.id}, ...kids);
 }
-function answerRow(key) {                // Approve / Disapprove right on the card, for pictures with nothing to play
-  const now = answers[key] || {}, st = savedState(key);
+function verdictOf(key) {                 // what Eric said: here, or earlier on the old review page (the catalog)
+  if (answerOf(key)) return answerOf(key);
+  const cat = catalogFor(key), first = cat[0] && cat[0].verdict;
+  return first && cat.every(c => c.verdict === first) ? first : null;
+}
+function answerRow(key) {                // Approve / Disapprove on the card; the one chosen stays lit and can be changed
+  const v = verdictOf(key), st = savedState(key) || (v ? {cls: 'ok', text: v === 'approve' ? 'approved earlier' : 'disapproved earlier'} : {cls: 'wait', text: 'awaiting approval'});
   return el('div', {className: 'quick'},
-    el('button', {type: 'button', className: 'yes', textContent: 'Approve', ariaPressed: String(now.answer === 'approve'), onclick: () => answer(key, 'approve')}),
-    el('button', {type: 'button', className: 'no', textContent: 'Disapprove', ariaPressed: String(now.answer === 'reject'), onclick: () => answer(key, 'reject')}),
-    el('span', {className: 'saved ' + (st ? st.cls : ''), textContent: st ? st.text : ''}));
+    el('button', {type: 'button', className: 'yes', textContent: 'Approve', ariaPressed: String(v === 'approve'), onclick: () => answer(key, 'approve')}),
+    el('button', {type: 'button', className: 'no', textContent: 'Disapprove', ariaPressed: String(v === 'reject'), onclick: () => answer(key, 'reject')}),
+    el('span', {className: 'saved ' + st.cls, textContent: st.text}));
 }
 function render() {
   const show = $('#show').value, main = $('#main'); main.replaceChildren();
@@ -300,8 +311,8 @@ function sideBar() {
     const note = el('textarea', {placeholder: 'What is wrong? (saves when you click away)', value: now.note || ''});
     note.onchange = () => { if (answers[key]) answer(key, answers[key].answer, note.value); };
     box.append(el('h4', {textContent: moves ? `Is "${V.act}" right?` : 'Is this right?'}),
-      el('div', {className: 'row'}, el('button', {type: 'button', className: 'yes', textContent: 'Approve', ariaPressed: String(now.answer === 'approve'), onclick: () => answer(key, 'approve', note.value)}),
-        el('button', {type: 'button', className: 'no', textContent: 'Disapprove', ariaPressed: String(now.answer === 'reject'), onclick: () => answer(key, 'reject', note.value)})),
+      el('div', {className: 'row'}, el('button', {type: 'button', className: 'yes', textContent: 'Approve', ariaPressed: String(verdictOf(key) === 'approve'), onclick: () => answer(key, 'approve', note.value)}),
+        el('button', {type: 'button', className: 'no', textContent: 'Disapprove', ariaPressed: String(verdictOf(key) === 'reject'), onclick: () => answer(key, 'reject', note.value)})),
       el('span', {className: 'saved ' + (st ? st.cls : ''), textContent: st ? st.text : ''}), note);
     const left = pendingKeys().filter(k => k !== key).length;
     box.append(el('button', {type: 'button', id: 'vnextwait', textContent: left ? `Next awaiting approval (${left}) ›` : 'Nothing else awaiting approval',

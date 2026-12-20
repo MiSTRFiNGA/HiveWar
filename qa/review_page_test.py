@@ -57,7 +57,7 @@ def saving(page):
                   ar.read_answers(ar.ANSWERS).get("cyber_mutant:Walk", {}).get("answer") == "approve"
                   and entry("assets/swarm/cyber_mutant_walk")["art_approved"] is True)
             check("the page says answers save as you click", "save as you click" in page.text_content("#link"))
-            page.click("#c-praetorian .acts button:has-text('Attack')")
+            page.click("#c-praetorian .actrow .play:has-text('Attack')")
             page.fill("#vside textarea", "claws too short")
             page.click("#vside button.no")
             page.wait_for_function("document.querySelector('#vside .saved').textContent === 'saved'", timeout=8000)
@@ -68,6 +68,14 @@ def saving(page):
             page.wait_for_function("document.querySelector('#vside .saved').textContent === 'saved'", timeout=8000)
             check("Approve saves at once", entry("assets/praet_attack")["art_approved"] is True)
             page.keyboard.press("Escape")
+            row = page.locator("#c-brute .actrow").first
+            row.locator("button.no").click()
+            page.wait_for_function("document.querySelector('#c-brute .actrow .saved').textContent === 'saved'", timeout=8000)
+            check("Disapprove right on a creature card saves, and stays lit",
+                  entry("assets/swarm/brute_walk")["art_rejected"] is True and page.is_visible("#c-brute .quick button.no[aria-pressed=true]"))
+            page.locator("#c-brute .actrow button.yes").click()
+            page.wait_for_function("document.querySelector('#c-brute .actrow .saved').textContent === 'saved'", timeout=8000)
+            check("changing your mind on the card saves too", entry("assets/swarm/brute_walk")["art_approved"] is True)
             card = page.locator(".card", has_text="L3 Side").first
             card.locator("button.no").click()
             page.wait_for_timeout(800)
@@ -122,8 +130,15 @@ def main():
             "DATA.creatures.every(c => ['Idle','Attack','Die'].every(n => c.actions.some(a => a.name === n || (n === 'Attack' && a.name === 'Fire'))))"))
         if SHOTS:
             page.screenshot(path=str(SHOTS / "review_list.png"))
+        cards = page.evaluate("""[...document.querySelectorAll('.card')].map(c => ({id: c.id, rows: c.querySelectorAll('.quick').length,
+            yes: c.querySelectorAll('.quick button.yes').length, no: c.querySelectorAll('.quick button.no').length}))""")
+        need = page.evaluate("Object.fromEntries(allItems().map(i => ['c-' + i.id, keysOf(i).length]))")
+        bad = [c["id"] for c in cards if not (c["rows"] == c["yes"] == c["no"] == need[c["id"]] >= 1)]
+        check("every card has Approve and Disapprove for each thing on it", len(cards) == len(need) and not bad,
+              f"{len(cards)} cards, wrong: {bad[:4]}")
+        check("a card approved earlier shows Approve lit", page.is_visible("#c-eldritch .quick button.yes[aria-pressed=true]"))
 
-        page.click("#c-cyber_mutant .acts button:has-text('Walk')")
+        page.click("#c-cyber_mutant .actrow .play:has-text('Walk')")
         page.wait_for_timeout(500)
         check("viewer opens on the walk", page.is_visible("#viewer.open"))
         check("headset view draws the ground and the creature", painted(page, "#cv") > 20)
@@ -148,7 +163,7 @@ def main():
         check("with the server off, a click waits and says so", "waiting to save" in page.text_content("#vside .saved"),
               page.text_content("#vside .saved"))
         page.keyboard.press("Escape")
-        page.click("#c-praetorian .acts button:has-text('Attack')")
+        page.click("#c-praetorian .actrow .play:has-text('Attack')")
         page.wait_for_timeout(500)
         check("Praetorian attack plays in the headset view", painted(page, "#cv") > 20)
         if SHOTS:
