@@ -29,6 +29,16 @@ SHOTS = Path(sys.argv[1]) if len(sys.argv) > 1 else None
 results = []
 
 
+def soon(test, seconds=2.0) -> bool:
+    """True once test() is true. The page redraws just after a press ends, so a check must not read it in between."""
+    end = time.monotonic() + seconds
+    while not test():
+        if time.monotonic() > end:
+            return False
+        time.sleep(0.05)
+    return True
+
+
 def check(name, ok, detail=""):
     results.append(ok)
     print(("PASS " if ok else "FAIL ") + name + (f"  ({detail})" if detail else ""))
@@ -76,7 +86,7 @@ def saving(page):
                   entry("assets/swarm/brute_walk")["art_rejected"] is True and page.is_visible("#c-brute .quick button.no[aria-pressed=true]"))
             page.locator("#c-brute .actrow button.yes").click()
             page.wait_for_function("document.querySelector('#c-brute .actrow .saved').textContent === 'saved'", timeout=8000)
-            check("changing your mind on the card saves too", entry("assets/swarm/brute_walk")["art_approved"] is True)
+            check("changing your mind on the card saves too", soon(lambda: entry("assets/swarm/brute_walk")["art_approved"] is True))
             card = page.locator(".card", has_text="L3 Side").first
             card.locator("button.no").first.click()
             page.wait_for_timeout(800)
@@ -95,10 +105,10 @@ def saving(page):
             page.click("#awaitNext")
             first = page.text_content("#vtitle")
             page.click("#vside button.yes")
-            check("the count drops the moment Approve is pressed", count() == n0 - 1, f"{n0} -> {count()}")
+            check("the count drops the moment Approve is pressed", soon(lambda: count() == n0 - 1), f"{n0} -> {count()}")
             page.click("#vnextwait")
             page.click("#vside button.no")
-            check("Next in the viewer moves on, and Disapprove drops the count too", count() == n0 - 2,
+            check("Next in the viewer moves on, and Disapprove drops the count too", soon(lambda: count() == n0 - 2),
                   f"{first} -> {page.text_content('#vtitle')}, {count()}")
             page.wait_for_function("Object.values(answers).every(a => a.saved)", timeout=8000)
             check("both saved to the server", len(ar.read_answers(ar.ANSWERS)) >= 4)
