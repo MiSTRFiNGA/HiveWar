@@ -219,8 +219,8 @@ const itemAnswered = it => !keysOf(it).some(isPending);
 const itemWrong = it => allKeysOf(it).some(k => answerOf(k) === 'reject');
 
 function pill(v) { return el('span', {className: 'pill ' + (v === 'approved' ? 'approved' : v === 'redo' ? 'redo' : 'other'), textContent: v}); }
-function thumb(p, onclick) {
-  const c = el('canvas'); const box = el('div', {className: 'pic', title: p.src, onclick}, c, el('small', {textContent: p.label + (p.frames > 1 ? ` · ${p.frames} frames` : '')}));
+function thumb(p, onclick, name) {
+  const c = el('canvas'); const box = el('div', {className: 'pic', title: p.src, onclick}, c, el('small', {textContent: name + (p.frames > 1 ? ` · ${p.frames} frames` : '')}));
   const im = img(p.src), paint = () => { if (!ready(im)) return; const r = c.getBoundingClientRect(); c.width = r.width * devicePixelRatio; c.height = r.height * devicePixelRatio;
     const cx = c.getContext('2d'); cx.imageSmoothingQuality = 'high'; drawFrame(cx, im, p.frames, 0, 0, 0, c.width, c.height); };
   im.addEventListener('load', paint); requestAnimationFrame(paint);
@@ -228,14 +228,14 @@ function thumb(p, onclick) {
 }
 function card(it) {
   const pics = el('div', {className: 'pics'});
-  for (const p of it.pictures) pics.append(thumb(p, () => openViewer(it, {picture: p})));
+  for (const p of it.pictures) pics.append(thumb(p, () => openViewer(it, {picture: p}), nameOf(it, p)));
   if (it.actions) pics.append(el('div', {className: 'pic none', textContent: 'No 3D model: HiVE WAR stands 2D drawings up in the headset. "Headset view" shows them that way.'}));
   if (!it.pictures.length) pics.append(el('div', {className: 'pic none', textContent: 'No picture yet'}));
   const kids = [el('h3', {}, it.name, pill(it.verdict)), pics];
   for (const key of keysOf(it)) {            // each animation and picture: open it, and Approve / Disapprove it right here
     const {action: a, picture: p} = ANSWERABLE.get(key), v = verdictOf(key);
     kids.push(el('div', {className: 'actrow'},
-      el('button', {type: 'button', className: 'play ' + (v === 'approve' ? 'ok' : v === 'reject' ? 'bad' : ''), textContent: a ? '▶ ' + a.name : p.label,
+      el('button', {type: 'button', className: 'play ' + (v === 'approve' ? 'ok' : v === 'reject' ? 'bad' : ''), textContent: a ? '▶ ' + a.name : nameOf(it, p),
         title: a ? `Play it: ${a.frames} frames at ${a.fps} a second` : 'Look at it: ' + p.src, onclick: () => openViewer(it, a ? {action: a.name} : {picture: p})}),
       answerRow(key)));
   }
@@ -244,6 +244,10 @@ function card(it) {
     textContent: a.name + ' (not drawn)', title: a.note, onclick: () => openViewer(it, {action: a.name})}))));
   for (const n of it.notes || []) kids.push(el('p', {className: 'note', textContent: n}));
   return el('section', {className: 'card', id: 'c-' + it.id}, ...kids);
+}
+function nameOf(it, p) {                  // two pictures with the same label get a number, so you know which is which
+  const same = it.pictures.filter(x => x.label === p.label);
+  return same.length > 1 ? `${p.label} ${same.indexOf(p) + 1}` : p.label;
 }
 function verdictOf(key) {                 // what Eric said: here, or earlier on the old review page (the catalog)
   if (answerOf(key)) return answerOf(key);
@@ -309,14 +313,14 @@ function sideBar() {
       ariaPressed: String(!V.pic && V.act === a.name), onclick: () => { V.pic = null; V.act = a.name; V.frame = 0; V.t = 0; if (V.mode === 'flat' && !V.it.actions) V.mode = '3d'; sideBar(); modeButtons(); }}));
   }
   s.append(el('h4', {textContent: 'Pictures'}));
-  for (const p of V.it.pictures) s.append(el('button', {type: 'button', textContent: `${p.label}${p.frames > 1 ? ` · ${p.frames}f` : ''}`, title: p.src,
+  for (const p of V.it.pictures) s.append(el('button', {type: 'button', textContent: `${nameOf(V.it, p)}${p.frames > 1 ? ` · ${p.frames}f` : ''}`, title: p.src,
     ariaPressed: String(V.pic === p), onclick: () => { V.pic = p; V.frame = 0; V.t = 0; V.mode = 'flat'; sideBar(); modeButtons(); }}));
   const key = V.pic ? V.pic.key : showing()?.key;             // the drawing on screen, and only that one
   if (key) {
     const box = el('div', {className: 'answer'}), now = answers[key] || {}, st = savedState(key);
     const note = el('textarea', {placeholder: 'What is wrong? (saves when you click away)', value: now.note || ''});
     note.onchange = () => { if (answers[key]) answer(key, answers[key].answer, note.value); };
-    box.append(el('h4', {textContent: `Is "${V.pic ? V.pic.label : V.act}" right?`}),
+    box.append(el('h4', {textContent: `Is "${V.pic ? nameOf(V.it, V.pic) : V.act}" right?`}),
       el('div', {className: 'row'}, el('button', {type: 'button', className: 'yes', textContent: 'Approve', ariaPressed: String(verdictOf(key) === 'approve'), onclick: () => answer(key, 'approve', note.value)}),
         el('button', {type: 'button', className: 'no', textContent: 'Disapprove', ariaPressed: String(verdictOf(key) === 'reject'), onclick: () => answer(key, 'reject', note.value)})),
       el('span', {className: 'saved ' + (st ? st.cls : ''), textContent: st ? st.text : ''}), note);

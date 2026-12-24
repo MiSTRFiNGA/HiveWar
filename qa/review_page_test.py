@@ -217,6 +217,8 @@ def main():
         bad = [c["id"] for c in cards if not (c["rows"] == c["yes"] == c["no"] == need[c["id"]] >= 1)]
         check("every card has Approve and Disapprove for each thing on it", len(cards) == len(need) and not bad,
               f"{len(cards)} cards, wrong: {bad[:4]}")
+        check("no two rows on a card have the same name", page.evaluate("""[...document.querySelectorAll('.card')].every(c => {
+            const n = [...c.querySelectorAll('.actrow .play')].map(b => b.textContent); return new Set(n).size === n.length; })"""))
         check("a card approved earlier shows Approve lit", page.is_visible("#c-eldritch .quick button.yes[aria-pressed=true]"))
 
         page.click("#c-cyber_mutant .actrow .play:has-text('Walk')")
