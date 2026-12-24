@@ -81,7 +81,7 @@ the Reaper cuts in from both walls. FORGE's boss list can move the two to other 
 Eric's taste: queens huge, scary and dark, never cute; for level art keep his original pictures and only take the star off.
 `tools/unstar.py` does that by subtracting the see-through star, so the painting under it comes back.
 To see art in a level without a headset: `python quest/tools/preview.py --level 5 --times 4 --js "HiveTest.drop.enemy(0, 3)"`.
-Still like the film creature: env/L10_bg (a replacement is waiting on the page); milder in the ribbed walls and
+Level 10's background is ours too now (the hive's stone heart, 2026-12-24). Still a little like the film creature: the ribbed walls and
 floors of levels 1, 2, 4, 7, 8, 10 and Wall_Hive01/Tile_Hive01.
 
 ### WAR FORGE: items, spawning, cheats and the button menu

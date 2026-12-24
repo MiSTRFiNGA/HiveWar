@@ -98,15 +98,16 @@
    "used": true,
    "art_approved": true,
    "art_rejected": false,
-   "art_reviewed_at": "2026-12-14 12:19 PM",
-   "concept": "art_review/concepts/L10_bg.png",
-   "approved": false,
-   "rejected": false,
-   "note": "The old one shows the film queen. This one is ours: the hive's cracked stone heart, horns and wrecked tanks. Not in the game yet.",
+   "art_reviewed_at": "2026-12-16 06:21 PM",
+   "note": "In the game now.",
    "kept": [
     {
      "label": "In the level",
      "path": "art_review/concepts/L10_bg_in_level.jpg"
+    },
+    {
+     "label": "Before",
+     "path": "art_src/eric_personal/env/L10_bg.png"
     }
    ]
   },
@@ -128,15 +129,16 @@
    "used": true,
    "art_approved": true,
    "art_rejected": false,
-   "art_reviewed_at": "2026-12-14 12:19 PM",
-   "concept": "art_review/concepts/L10_side.png",
-   "approved": false,
-   "rejected": false,
-   "note": "Your original picture; only the star was lifted off, nothing else changed. Not in the game yet.",
+   "art_reviewed_at": "2026-12-16 06:21 PM",
+   "note": "In the game now.",
    "kept": [
     {
      "label": "In the level",
      "path": "art_review/concepts/L10_side_in_level.jpg"
+    },
+    {
+     "label": "Before",
+     "path": "art_src/eric_personal/env/L10_side.png"
     }
    ]
   },
@@ -228,15 +230,16 @@
    "used": true,
    "art_approved": true,
    "art_rejected": false,
-   "art_reviewed_at": "2026-12-14 12:19 PM",
-   "concept": "art_review/concepts/L3_side.png",
-   "approved": false,
-   "rejected": false,
-   "note": "Your original picture; only the star was lifted off, nothing else changed. Not in the game yet.",
+   "art_reviewed_at": "2026-12-16 06:21 PM",
+   "note": "In the game now.",
    "kept": [
     {
      "label": "In the level",
      "path": "art_review/concepts/L3_side_in_level.jpg"
+    },
+    {
+     "label": "Before",
+     "path": "art_src/eric_personal/env/L3_side.png"
     }
    ]
   },
@@ -268,15 +271,16 @@
    "used": true,
    "art_approved": true,
    "art_rejected": false,
-   "art_reviewed_at": "2026-12-14 12:19 PM",
-   "concept": "art_review/concepts/L4_side.png",
-   "approved": false,
-   "rejected": false,
-   "note": "Your original picture; only the star was lifted off, nothing else changed. Not in the game yet.",
+   "art_reviewed_at": "2026-12-16 06:21 PM",
+   "note": "In the game now.",
    "kept": [
     {
      "label": "In the level",
      "path": "art_review/concepts/L4_side_in_level.jpg"
+    },
+    {
+     "label": "Before",
+     "path": "art_src/eric_personal/env/L4_side.png"
     }
    ]
   },
@@ -338,15 +342,16 @@
    "used": true,
    "art_approved": true,
    "art_rejected": false,
-   "art_reviewed_at": "2026-12-14 12:19 PM",
-   "concept": "art_review/concepts/L6_side.png",
-   "approved": false,
-   "rejected": false,
-   "note": "Your original picture; only the star was lifted off, nothing else changed. Not in the game yet.",
+   "art_reviewed_at": "2026-12-16 06:21 PM",
+   "note": "In the game now.",
    "kept": [
     {
      "label": "In the level",
      "path": "art_review/concepts/L6_side_in_level.jpg"
+    },
+    {
+     "label": "Before",
+     "path": "art_src/eric_personal/env/L6_side.png"
     }
    ]
   },
@@ -408,15 +413,16 @@
    "used": true,
    "art_approved": true,
    "art_rejected": false,
-   "art_reviewed_at": "2026-12-14 12:19 PM",
-   "concept": "art_review/concepts/L8_side.png",
-   "approved": false,
-   "rejected": false,
-   "note": "Your original picture; only the star was lifted off, nothing else changed. Not in the game yet.",
+   "art_reviewed_at": "2026-12-16 06:21 PM",
+   "note": "In the game now.",
    "kept": [
     {
      "label": "In the level",
      "path": "art_review/concepts/L8_side_in_level.jpg"
+    },
+    {
+     "label": "Before",
+     "path": "art_src/eric_personal/env/L8_side.png"
     }
    ]
   },
@@ -460,15 +466,16 @@
    "used": true,
    "art_approved": true,
    "art_rejected": false,
-   "art_reviewed_at": "2026-12-14 12:19 PM",
-   "concept": "art_review/concepts/L9_side.png",
-   "approved": false,
-   "rejected": false,
-   "note": "Your original picture; only the star was lifted off, nothing else changed. Not in the game yet.",
+   "art_reviewed_at": "2026-12-16 06:21 PM",
+   "note": "In the game now.",
    "kept": [
     {
      "label": "In the level",
      "path": "art_review/concepts/L9_side_in_level.jpg"
+    },
+    {
+     "label": "Before",
+     "path": "art_src/eric_personal/env/L9_side.png"
     }
    ]
   },
@@ -490,11 +497,14 @@
    "used": true,
    "art_approved": true,
    "art_rejected": false,
-   "art_reviewed_at": "2026-12-14 12:19 PM",
-   "concept": "art_review/concepts/Tile_cyber01.png",
-   "approved": false,
-   "rejected": false,
-   "note": "Your original picture; only the star was lifted off, nothing else changed. Not in the game yet."
+   "art_reviewed_at": "2026-12-16 06:21 PM",
+   "note": "In the game now.",
+   "kept": [
+    {
+     "label": "Before",
+     "path": "art_src/eric_personal/env/shared/Tile_cyber01.png"
+    }
+   ]
   },
   "assets/env/shared/Wall_City01": {
    "name": "Wall City01",
@@ -866,7 +876,7 @@
    "used": true,
    "art_approved": true,
    "art_rejected": false,
-   "art_reviewed_at": "2026-12-16 01:58 PM",
+   "art_reviewed_at": "2026-12-20 09:34 AM",
    "note": "In the game now.",
    "kept": [
     {
@@ -932,7 +942,7 @@
    "used": true,
    "art_approved": true,
    "art_rejected": false,
-   "art_reviewed_at": "2026-12-16 11:27 AM"
+   "art_reviewed_at": "2026-12-20 02:43 AM"
   },
   "assets/swarm/rotter_walk": {
    "name": "Rotter Walk",
@@ -1065,7 +1075,10 @@
      "label": "Before",
      "path": "art_src/eric_personal/xeno_walk.png"
     }
-   ]
+   ],
+   "art_approved": true,
+   "art_rejected": false,
+   "art_reviewed_at": "2026-12-16 06:21 PM"
   },
   "assets/xenoptera_fly": {
    "name": "Xenoptera Fly",
@@ -1141,7 +1154,7 @@
    "note": "In the game now.",
    "art_approved": true,
    "art_rejected": false,
-   "art_reviewed_at": "2026-12-16 01:58 PM"
+   "art_reviewed_at": "2026-12-20 09:34 AM"
   },
   "new/xeno_mantis": {
    "name": "New Xeno A: mantis",
@@ -1158,7 +1171,7 @@
    "note": "In the game now.",
    "art_approved": true,
    "art_rejected": false,
-   "art_reviewed_at": "2026-12-16 01:58 PM"
+   "art_reviewed_at": "2026-12-20 09:34 AM"
   },
   "new/queen_maw": {
    "name": "The Maw",
