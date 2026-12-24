@@ -14,3 +14,4 @@ quest/build/
 
 # Offline asset review page: built on this computer by tools/build_review_page.py from the live catalog
 /HiVE WAR Asset Review.html
+/art_review/page_index.json

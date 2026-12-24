@@ -10,6 +10,7 @@ import socket
 import sys
 import tempfile
 import threading
+import time
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
@@ -77,10 +78,13 @@ def saving(page):
             page.wait_for_function("document.querySelector('#c-brute .actrow .saved').textContent === 'saved'", timeout=8000)
             check("changing your mind on the card saves too", entry("assets/swarm/brute_walk")["art_approved"] is True)
             card = page.locator(".card", has_text="L3 Side").first
-            card.locator("button.no").click()
+            card.locator("button.no").first.click()
             page.wait_for_timeout(800)
             check("Disapprove on a level picture card saves", entry("assets/env/L3_side")["art_rejected"] is True
-                  and "saved" in card.locator(".saved").text_content())
+                  and "saved" in card.locator(".saved").first.text_content())
+            pictures(page, entry)
+            fast_clicks(page)
+            outsiders(page)
             count = lambda: int(page.text_content("#await").split("(")[1].rstrip(")"))  # noqa: E731
             n0 = count()
             check("Awaiting approval shows how many are left", n0 > 0 and page.is_visible("#await"), str(n0))
@@ -110,11 +114,87 @@ def saving(page):
         shutil.rmtree(work, ignore_errors=True)
 
 
+def all_saved(page):
+    page.wait_for_function("Object.values(answers).every(a => a.saved)", timeout=8000)
+
+
+def pictures(page, entry):
+    """Each picture has its own verdict: a concept never answers for the drawing in the game."""
+    both = page.evaluate("""DATA.stills.map(s => ({id: s.id, now: s.pictures.find(p => p.kind === 'current'), is: s.pictures.find(p => p.kind === 'concept')}))
+        .find(s => s.now && s.is && s.is.catalog.length && s.id !== 'assets/env/L3_side')""")
+    before = entry(both["id"]).get("art_approved"), entry(both["id"]).get("art_rejected")
+    page.evaluate("id => openViewer(DATA.stills.find(s => s.id === id), {picture: DATA.stills.find(s => s.id === id).pictures[0]})", both["id"])
+    page.click("#vside button:has-text('Concept')")
+    page.click("#vside button.no")
+    all_saved(page)
+    e = entry(both["id"])
+    check("Disapprove on a level's concept marks the concept, not the drawing in the game",
+          e["rejected"] is True and (e.get("art_approved"), e.get("art_rejected")) == before, both["id"])
+    page.click("#vside button:has-text('In the game now')")
+    check("the drawing in the game keeps its own verdict in the viewer", not page.is_visible("#vside button.no[aria-pressed=true]"))
+    page.keyboard.press("Escape")
+    page.evaluate("openViewer(DATA.creatures.find(c => c.id === 'cyber_mutant'), {picture: DATA.creatures.find(c => c.id === 'cyber_mutant').pictures.find(p => p.src === 'assets/cyber_a.png')})")
+    page.click("#vside button.no")
+    all_saved(page)
+    check("a creature's own picture can be disapproved by itself", entry("assets/cyber_a")["art_rejected"] is True
+          and entry("assets/cyber_b").get("art_rejected") is not True)
+    check("every picture in the viewer has Approve and Disapprove", page.evaluate("""allItems().every(it => it.pictures.every(p => {
+        openViewer(it, {picture: p}); return document.querySelectorAll('#vside button.yes, #vside button.no').length === 2; }))"""))
+    page.keyboard.press("Escape")
+
+
+def fast_clicks(page):
+    """Approve then Disapprove at once, with the server slow to reply: the last press is what is kept."""
+    real = ar.apply_answer
+
+    def slow(*args, **kwargs):
+        time.sleep(0.4)
+        return real(*args, **kwargs)
+
+    ar.apply_answer = slow
+    try:
+        row = page.locator("#c-runner .actrow").first
+        row.locator("button.yes").click()
+        page.wait_for_timeout(100)
+        row.locator("button.no").click()
+        all_saved(page)
+    finally:
+        ar.apply_answer = real
+    kept = ar.read_answers(ar.ANSWERS)["runner:Walk"]["answer"]
+    check("Approve then Disapprove within a second keeps Disapprove",
+          kept == "reject" and page.is_visible("#c-runner .quick button.no[aria-pressed=true]"), kept)
+    page.click("#c-runner .actrow .play")
+    page.fill("#vside textarea", "legs slide")
+    page.locator("#vside button.yes").click(delay=250)       # a real press lasts a while, and leaving the note saves too
+    all_saved(page)
+    got = ar.read_answers(ar.ANSWERS)["runner:Walk"]
+    check("pressing Approve straight after typing a note counts", got["answer"] == "approve" and got["note"] == "legs slide", str(got))
+    page.keyboard.press("Escape")
+
+
+def outsiders(page):
+    """Another file on this computer, and a frame hidden in a web page, send the same Origin but have no key."""
+    before = ar.ANSWERS.read_bytes()
+    with tempfile.TemporaryDirectory(prefix="hivewar_other_") as folder:
+        other = Path(folder) / "other.html"
+        other.write_text("<iframe sandbox='allow-scripts' srcdoc='<p>frame</p>'></iframe>", encoding="utf-8")
+        tab = page.context.browser.new_page()
+        tab.goto(other.as_uri())
+        send = """async server => { try { const r = await fetch(server + '/api/answer', {method: 'POST',
+            headers: {'Content-Type': 'application/json', 'X-Review-Key': 'guess'},
+            body: JSON.stringify({id: 'praetorian:Attack', answer: 'reject'})}); return r.status; } catch (e) { return 'blocked'; } }"""
+        got = [tab.evaluate(send, SERVER), tab.frames[1].evaluate(send, SERVER)]
+        tab.close()
+    check("another file or a hidden web frame cannot change a verdict", all(g in (403, "blocked") for g in got)
+          and ar.ANSWERS.read_bytes() == before, str(got))
+
+
 def main():
     with sync_playwright() as p:
         brave = os.environ.get("BRAVE")  # BRAVE=path\\brave.exe runs the same checks in Brave
         browser = p.chromium.launch(executable_path=brave) if brave else p.chromium.launch()
         page = browser.new_page(viewport={"width": 1400, "height": 900}, accept_downloads=True)
+        page.set_default_timeout(10000)
         errors, outside = [], []
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.on("request", lambda r: outside.append(r.url) if not r.url.startswith(("file:", "data:", "blob:", SERVER + "/")) else None)
@@ -123,6 +203,7 @@ def main():
         state = page.evaluate("({n: IMG.size, ok: [...IMG.values()].filter(ready).length, bad: [...IMG.entries()].filter(([k, i]) => !ready(i)).map(([k]) => k)})")
         check("every picture loads from the folder", state["ok"] == state["n"] and state["n"] > 50, f"{state['ok']}/{state['n']} {state['bad'][:3]}")
         check("nothing is fetched from the internet (only this computer's review server)", not outside, ", ".join(outside[:3]))
+        page.wait_for_function("online === false", timeout=20000)      # it has found no server and settled
         page.wait_for_timeout(400)
         check("thumbnails are drawn", painted(page, "#c-cyber_mutant .pic canvas") > 3)
         check("approved headset screenshots are left out", page.evaluate("!JSON.stringify(DATA).includes('_in_level')"))

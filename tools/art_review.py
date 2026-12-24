@@ -38,6 +38,7 @@ files in "others" ("concept_others") ending in _s _se _e ... are the same asset 
 "kept": [{path, label}] on an entry adds older versions to compare in the viewer.
 """
 import functools
+import hmac
 import html
 import json
 import mimetypes
@@ -59,7 +60,9 @@ PORT = CONFIG["port"]  # claimed in D:/Drive/AI/_shared/port_registry.json
 CATALOG = ROOT / "art_review" / "catalog.json"
 FEEDBACK = ROOT / "art_review" / "feedback.jsonl"
 ANSWERS = ROOT / "art_review" / "page_answers.json"  # every Approve / Disapprove from the offline review page
+PAGE_INDEX = ROOT / "art_review" / "page_index.json"  # the page's key and what each answer is saved to
 FILE_PAGE = "null"  # the Origin a browser sends from a page opened straight from disk (HiVE WAR Asset Review.html)
+KEY_HEADER = "X-Review-Key"
 NO_NOTE = "Disapproved on the review page; no note yet"
 SERVE_ROOTS = [ROOT, Path(r"D:\Tests").resolve()]
 CATEGORY_ORDER = CONFIG["sections"]
@@ -298,11 +301,36 @@ def _update_entries(keys, mutate, feedback_line, path=CATALOG, feedback=FEEDBACK
         tmp = Path(path).with_suffix(".json.tmp_review")
         tmp.write_text(json.dumps(raw, indent=1, ensure_ascii=False), encoding="utf-8")
         os.replace(tmp, path)
-        with open(feedback, "a", encoding="utf-8") as f:
-            for key in keys:
-                f.write(json.dumps({"at": stamp, "key": key, "name": entries[key].get("name") or key,
-                                    **feedback_line(entries[key])}, ensure_ascii=False) + "\n")
+        _log(feedback, [{"at": stamp, "key": key, "name": entries[key].get("name") or key, **feedback_line(entries[key])}
+                        for key in keys])
     return True, "saved"
+
+
+def _log(feedback, lines):
+    with open(feedback, "a", encoding="utf-8") as f:
+        f.writelines(json.dumps(line, ensure_ascii=False) + "\n" for line in lines)
+
+
+def _set_verdict(key, e, decision, reason, target, stamp):
+    """Put one approve / reject on a catalog entry. -> why it cannot be, or None."""
+    p = TARGETS[target]
+    if target == "art" and not exists(e.get("current")):
+        return f"{key} has no game art to review"
+    if target == "model" and not (exists(e.get("preview")) or exists(e.get("glb"))):
+        return f"{key} has no 3D model to review yet"
+    if target == "concept" and not exists(e.get("concept")):
+        return f"{key} has no concept to review yet"
+    if decision == "approve":
+        e.update({p + "approved": True, p + "rejected": False, p + "reviewed_at": stamp})
+        e.pop(p + "reject_reason", None)
+    else:
+        e.update({p + "approved": False, p + "rejected": True, p + "reject_reason": reason, p + "reviewed_at": stamp})
+    return None
+
+
+def _verdict_line(e, decision, reason, target):
+    return {"target": target, "decision": decision, "reason": reason,
+            "file": e.get({"art": "current", "concept": "concept", "model": "preview"}[target])}
 
 
 def apply_review(key, decision, reason="", target="concept", path=CATALOG, feedback=FEEDBACK, now=None):
@@ -317,25 +345,8 @@ def apply_review(key, decision, reason="", target="concept", path=CATALOG, feedb
         return False, "say why, so the next version can be better"
     if len(reason) > REASON_MAX:
         return False, f"reason is longer than {REASON_MAX} characters"
-    p = TARGETS[target]
-
-    def mutate(key, e, stamp):
-        if target == "art" and not exists(e.get("current")):
-            return f"{key} has no game art to review"
-        if target == "model" and not (exists(e.get("preview")) or exists(e.get("glb"))):
-            return f"{key} has no 3D model to review yet"
-        if target == "concept" and not exists(e.get("concept")):
-            return f"{key} has no concept to review yet"
-        if decision == "approve":
-            e.update({p + "approved": True, p + "rejected": False, p + "reviewed_at": stamp})
-            e.pop(p + "reject_reason", None)
-        else:
-            e.update({p + "approved": False, p + "rejected": True, p + "reject_reason": reason, p + "reviewed_at": stamp})
-        return None
-
-    ok, msg = _update_entries([key], mutate, lambda e: {"target": target, "decision": decision, "reason": reason,
-                                                        "file": e.get({"art": "current", "concept": "concept", "model": "preview"}[target])},
-                              path, feedback, now)
+    ok, msg = _update_entries([key], lambda k, e, stamp: _set_verdict(k, e, decision, reason, target, stamp),
+                              lambda e: _verdict_line(e, decision, reason, target), path, feedback, now)
     if not ok:
         return ok, msg
     return True, "approved" if decision == "approve" else "disapproved"
@@ -349,10 +360,28 @@ def read_answers(path=ANSWERS):
         return {}
 
 
-def apply_answer(body, path=CATALOG, feedback=FEEDBACK, answers=ANSWERS, now=None):
+def read_index(path=PAGE_INDEX):
+    """What tools/build_review_page.py wrote with the page: {"key": the page's key, "answers": {answer id: [{key, target}]}}."""
+    try:
+        got = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {"key": "", "answers": {}}
+    good = isinstance(got, dict) and isinstance(got.get("key"), str) and isinstance(got.get("answers"), dict)
+    return got if good else {"key": "", "answers": {}}
+
+
+def is_page_key(sent, path=PAGE_INDEX):
+    """True only for the review page itself. Its Origin, "null", is also what any other file and a frame hidden in a
+    web site send, so the page carries a key that only it holds."""
+    key = read_index(path)["key"]
+    return bool(key) and hmac.compare_digest(key.encode(), str(sent or "").encode())
+
+
+def apply_answer(body, path=CATALOG, feedback=FEEDBACK, answers=ANSWERS, index=PAGE_INDEX, now=None):
     """One Approve / Disapprove from the offline review page, saved the moment it is pressed. The answer is kept by
     its page id (a creature's action, like "cyber_mutant:Walk", or a picture) in page_answers.json, and written to
-    the catalog entries of the drawings it showed, so both pages agree. -> (ok, message)."""
+    the catalog entries of the drawings it showed, so both pages agree. Which entries those are comes from the page
+    index, never from what was sent. All of it is saved or none of it. -> (ok, message)."""
     aid, answer = body.get("id"), body.get("answer")
     note = str(body.get("note") or "").strip()
     if not isinstance(aid, str) or not aid or len(aid) > 200:
@@ -361,28 +390,56 @@ def apply_answer(body, path=CATALOG, feedback=FEEDBACK, answers=ANSWERS, now=Non
         return False, "answer must be approve or reject"
     if len(note) > REASON_MAX:
         return False, f"note is longer than {REASON_MAX} characters"
-    targets = body.get("catalog") or []
-    if not isinstance(targets, list) or len(targets) > 50:
-        return False, "bad catalog list"
-    stamp = time.strftime("%Y-%m-%d %I:%M %p", time.localtime(now or time.time()))
-    for t in targets:
-        if not isinstance(t, dict) or not isinstance(t.get("key"), str):
-            return False, "bad catalog entry"
-        ok, msg = apply_review(t["key"], answer, (note or NO_NOTE) if answer == "reject" else note,
-                               t.get("target") or "art", path, feedback, now)
-        if not ok:
-            return False, msg
+    known = read_index(index)["answers"]
+    if aid not in known:
+        return False, "this page is out of date: open it again with HiVE WAR Review Page.bat"
+    targets = {t["key"]: t["target"] for t in known[aid]}
+    reason = note or (NO_NOTE if answer == "reject" else "")
     with _lock:
-        saved = read_answers(answers)
+        stamp = time.strftime("%Y-%m-%d %I:%M %p", time.localtime(now or time.time()))
+        try:
+            saved = json.loads(Path(answers).read_text(encoding="utf-8")) if Path(answers).exists() else {}
+            raw = json.loads(Path(path).read_text(encoding="utf-8")) if targets else None
+        except (OSError, ValueError) as exc:
+            return False, f"not readable, so nothing was changed: {exc}"
+        lines = []
+        for key, target in targets.items():
+            e = raw["entries"].get(key)
+            err = _set_verdict(key, e, answer, reason, target, stamp) if isinstance(e, dict) else f"unknown asset {key}"
+            if err:
+                return False, err
+            lines.append({"at": stamp, "key": key, "name": e.get("name") or key, **_verdict_line(e, answer, reason, target)})
         saved[aid] = {"answer": answer, "note": note, "at": stamp}
-        tmp = Path(answers).with_suffix(".json.tmp_answer")
-        tmp.write_text(json.dumps(saved, indent=1, ensure_ascii=False), encoding="utf-8")
-        os.replace(tmp, answers)
-        if not targets:  # nothing in the catalog to carry it, so the feedback log is where it is read from
-            with open(feedback, "a", encoding="utf-8") as f:
-                f.write(json.dumps({"at": stamp, "key": aid, "target": "page", "decision": answer, "reason": note},
-                                   ensure_ascii=False) + "\n")
+        try:
+            _write_together({**({path: raw} if targets else {}), answers: saved})
+        except OSError as exc:
+            return False, f"could not save: {exc}"
+        # with nothing in the catalog to carry it, the feedback log is where the answer is read from
+        _log(feedback, lines or [{"at": stamp, "key": aid, "target": "page", "decision": answer, "reason": note}])
     return True, "saved"
+
+
+def _write_together(files):
+    """Write {path: data} as JSON, each file replaced whole. If one cannot be, the ones before it are put back."""
+    temps = {Path(p): Path(p).with_name(Path(p).name + ".tmp_answer") for p in files}
+    before = {p: p.read_bytes() if p.exists() else None for p in temps}
+    done = []
+    try:
+        for path, data in files.items():
+            temps[Path(path)].write_text(json.dumps(data, indent=1, ensure_ascii=False), encoding="utf-8")
+        for path, tmp in temps.items():
+            os.replace(tmp, path)
+            done.append(path)
+    except OSError:
+        for path in done:
+            if before[path] is None:
+                path.unlink()
+            else:
+                path.write_bytes(before[path])
+        raise
+    finally:
+        for tmp in temps.values():
+            tmp.unlink(missing_ok=True)
 
 
 PAGE = r"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>__TITLE__ assets</title>
@@ -523,6 +580,9 @@ def page_html(config=CONFIG):
             .replace("__CONFIG__", json.dumps(shown).replace("<", "\\u003c")))
 
 
+NO_KEY = b'{"ok":false,"message":"this page is out of date: open it again with HiVE WAR Review Page.bat"}'
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
@@ -536,6 +596,9 @@ class Handler(BaseHTTPRequestHandler):
     def from_file_page(self):
         return self.headers.get("Origin") == FILE_PAGE
 
+    def has_page_key(self):
+        return is_page_key(self.headers.get(KEY_HEADER), PAGE_INDEX)
+
     def send(self, code, body, ctype):
         self.send_response(code)
         if self.from_file_page():  # the offline review page, opened from disk, may read the answer
@@ -547,13 +610,13 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_OPTIONS(self):
-        """The browser asks first before the offline page may send JSON: only that page, only /api/answer."""
-        if urllib.parse.urlparse(self.path).path != "/api/answer" or not self.from_file_page():
+        """The browser asks first before the offline page may send its key: only answers, in and out."""
+        if urllib.parse.urlparse(self.path).path not in ("/api/answer", "/api/answers") or not self.from_file_page():
             return self.send(403, b"not allowed", "text/plain")
         self.send_response(204)
         self.send_header("Access-Control-Allow-Origin", FILE_PAGE)
         self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type")
+        self.send_header("Access-Control-Allow-Headers", f"Content-Type, {KEY_HEADER}")
         self.send_header("Access-Control-Max-Age", "600")
         self.send_header("Content-Length", "0")
         self.end_headers()
@@ -562,6 +625,8 @@ class Handler(BaseHTTPRequestHandler):
         route = urllib.parse.urlparse(self.path).path
         if self.from_file_page() and route != "/api/answer":
             return self.send(403, b'{"ok":false,"message":"not allowed"}', "application/json")
+        if route == "/api/answer" and not self.has_page_key():
+            return self.send(403, NO_KEY, "application/json")
         if route not in ("/api/review", "/api/mark", "/api/answer"):
             return self.send(404, b"not found", "text/plain")
         if self.headers.get_content_type() != "application/json":  # another web site cannot send this without asking
@@ -574,7 +639,7 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(body, dict):
                 return self.send(400, b'{"ok":false,"message":"bad request"}', "application/json")
             if route == "/api/answer":  # Approve / Disapprove on the offline review page
-                ok, msg = apply_answer(body, CATALOG, FEEDBACK, ANSWERS)
+                ok, msg = apply_answer(body, CATALOG, FEEDBACK, ANSWERS, PAGE_INDEX)
             elif route == "/api/mark":  # Confirm / Correct on a marked headset shot
                 ok, msg = marks.BOARD.answer(body.get("id"), body.get("answer"), body.get("text", ""))
             elif not isinstance(body.get("key"), str):
@@ -591,6 +656,8 @@ class Handler(BaseHTTPRequestHandler):
             if u.path in ("/", "/index.html"):
                 return self.send(200, page_html().encode(), "text/html; charset=utf-8")
             if u.path == "/api/answers":
+                if not self.has_page_key():
+                    return self.send(403, NO_KEY, "application/json")
                 return self.send(200, json.dumps(read_answers(ANSWERS)).encode(), "application/json")
             if self.from_file_page():
                 return self.send(403, b"not allowed", "text/plain")

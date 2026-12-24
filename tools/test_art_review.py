@@ -286,61 +286,141 @@ def test_a_browser_that_leaves_early_is_not_an_error(monkeypatch):
 
 
 # ---- the offline review page's answers (HiVE WAR Asset Review.html) ----
-def test_page_answer_saves_to_catalog_and_answers(tmp_path):
-    cat, fb, ans = make_catalog(tmp_path), tmp_path / "fb.jsonl", tmp_path / "answers.json"
-    ok, _ = ar.apply_answer({"id": "gnome:Walk", "answer": "approve", "catalog": [{"key": "gnome", "target": "concept"}]},
-                            cat, fb, ans)
-    assert ok
-    assert json.loads(cat.read_text())["entries"]["gnome"]["approved"] is True
-    assert ar.read_answers(ans)["gnome:Walk"]["answer"] == "approve"
+def make_index(tmp_path, **answers):
+    """What tools/build_review_page.py writes beside the page: its key, and what each answer is saved to."""
+    path = tmp_path / "page_index.json"
+    path.write_text(json.dumps({"key": "k3y", "answers": answers}), encoding="utf-8")
+    return path
+
+
+GNOME = [{"key": "gnome", "target": "concept"}]
+
+
+def answer(tmp_path, body, cat=None, **index):
+    cat = cat or make_catalog(tmp_path)
+    return ar.apply_answer(body, cat, tmp_path / "fb.jsonl", tmp_path / "answers.json", make_index(tmp_path, **index))
+
+
+def entries_in(path):
+    return json.loads(path.read_text(encoding="utf-8"))["entries"]
+
+
+def test_page_answer_saves_to_catalog_answers_and_log(tmp_path):
+    cat = make_catalog(tmp_path)
+    ok, _ = answer(tmp_path, {"id": "gnome:Walk", "answer": "approve"}, cat, **{"gnome:Walk": GNOME})
+    assert ok and entries_in(cat)["gnome"]["approved"] is True
+    assert ar.read_answers(tmp_path / "answers.json")["gnome:Walk"]["answer"] == "approve"
+    line, = (tmp_path / "fb.jsonl").read_text(encoding="utf-8").splitlines()
+    assert json.loads(line)["key"] == "gnome" and json.loads(line)["decision"] == "approve"
 
 
 def test_page_disapprove_without_a_note_still_saves(tmp_path):
-    cat, ans = make_catalog(tmp_path), tmp_path / "answers.json"
-    ok, _ = ar.apply_answer({"id": "gnome", "answer": "reject", "catalog": [{"key": "gnome", "target": "concept"}]},
-                            cat, tmp_path / "fb.jsonl", ans)
-    e = json.loads(cat.read_text())["entries"]["gnome"]
+    cat = make_catalog(tmp_path)
+    ok, _ = answer(tmp_path, {"id": "gnome", "answer": "reject"}, cat, gnome=GNOME)
+    e = entries_in(cat)["gnome"]
     assert ok and e["rejected"] is True and e["reject_reason"] == ar.NO_NOTE
 
 
 def test_page_answer_with_no_catalog_entry_goes_to_the_log(tmp_path):
-    cat, fb, ans = make_catalog(tmp_path), tmp_path / "fb.jsonl", tmp_path / "answers.json"
-    ok, _ = ar.apply_answer({"id": "gnome:Concept walk", "answer": "reject", "note": "too dark", "catalog": []}, cat, fb, ans)
-    assert ok and json.loads(fb.read_text().splitlines()[-1])["reason"] == "too dark"
+    ok, _ = answer(tmp_path, {"id": "gnome:Concept walk", "answer": "reject", "note": "too dark"}, **{"gnome:Concept walk": []})
+    assert ok and json.loads((tmp_path / "fb.jsonl").read_text().splitlines()[-1])["reason"] == "too dark"
 
 
 @pytest.mark.parametrize("body", [{"id": "", "answer": "approve"}, {"id": "x", "answer": "maybe"},
-                                  {"id": "x", "answer": "approve", "catalog": [{"key": "nobody"}]}])
+                                  {"id": "nobody", "answer": "approve"}])
 def test_page_answer_refuses_bad_input(tmp_path, body):
-    assert not ar.apply_answer(body, make_catalog(tmp_path), tmp_path / "fb.jsonl", tmp_path / "a.json")[0]
+    assert not answer(tmp_path, body, x=GNOME)[0]
 
 
-def test_file_page_may_only_send_answers(tmp_path, monkeypatch):
+def test_the_server_decides_which_entry_an_answer_belongs_to(tmp_path):
+    cat = make_catalog(tmp_path)
+    ok, _ = answer(tmp_path, {"id": "x", "answer": "reject", "catalog": GNOME}, cat, x=[])
+    assert ok and "rejected" not in entries_in(cat)["gnome"]
+
+
+def test_one_bad_entry_saves_nothing_at_all(tmp_path):
+    cat = make_catalog(tmp_path)
+    before = cat.read_bytes()
+    ok, _ = answer(tmp_path, {"id": "x", "answer": "approve"}, cat, x=GNOME + [{"key": "gone", "target": "art"}])
+    assert not ok and cat.read_bytes() == before
+    assert not (tmp_path / "answers.json").exists() and not (tmp_path / "fb.jsonl").exists()
+
+
+def test_a_failed_answers_file_puts_the_catalog_back(tmp_path, monkeypatch):
+    cat, real = make_catalog(tmp_path), os.replace
+    before = cat.read_bytes()
+
+    def locked(src, dst):
+        if Path(dst).name == "answers.json":
+            raise PermissionError("in use")
+        return real(src, dst)
+
+    monkeypatch.setattr(ar.os, "replace", locked)
+    ok, msg = answer(tmp_path, {"id": "x", "answer": "approve"}, cat, x=GNOME)
+    assert not ok and "in use" in msg and cat.read_bytes() == before
+    assert not list(tmp_path.glob("*.tmp*"))
+
+
+def test_unreadable_answers_are_never_overwritten(tmp_path):
+    cat = make_catalog(tmp_path)
+    before = cat.read_bytes()
+    (tmp_path / "answers.json").write_text('{"half', encoding="utf-8")
+    assert not answer(tmp_path, {"id": "x", "answer": "approve"}, cat, x=GNOME)[0]
+    assert (tmp_path / "answers.json").read_text(encoding="utf-8") == '{"half' and cat.read_bytes() == before
+
+
+def test_answers_at_the_same_time_never_disagree(tmp_path):
+    cat = make_catalog(tmp_path)
+    data = json.loads(cat.read_text(encoding="utf-8"))
+    data["entries"]["elf"] = dict(data["entries"]["gnome"])
+    cat.write_text(json.dumps(data), encoding="utf-8")
+    index = make_index(tmp_path, x=GNOME + [{"key": "elf", "target": "concept"}])
+    say = lambda what: ar.apply_answer({"id": "x", "answer": what}, cat, tmp_path / "fb.jsonl", tmp_path / "answers.json", index)  # noqa: E731
+    for _ in range(10):
+        both = [threading.Thread(target=say, args=(what,)) for what in ("approve", "reject")]
+        [t.start() for t in both]
+        [t.join() for t in both]
+        said = ar.read_answers(tmp_path / "answers.json")["x"]["answer"] == "approve"
+        assert [e["approved"] for e in entries_in(cat).values()] == [said, said]
+
+
+def test_file_page_needs_its_key_and_may_only_send_answers(tmp_path, monkeypatch):
     import urllib.error
     import urllib.request
     from http.server import ThreadingHTTPServer
     monkeypatch.setattr(ar, "CATALOG", make_catalog(tmp_path))
     monkeypatch.setattr(ar, "FEEDBACK", tmp_path / "fb.jsonl")
     monkeypatch.setattr(ar, "ANSWERS", tmp_path / "answers.json")
+    monkeypatch.setattr(ar, "PAGE_INDEX", make_index(tmp_path, gnome=GNOME))
     server = ThreadingHTTPServer(("127.0.0.1", 0), ar.Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     base = f"http://127.0.0.1:{server.server_address[1]}"
 
-    def ask(path, method="GET", body=None):
+    def ask(path, method="GET", body=None, key="k3y", origin="null"):
+        headers = {"Origin": origin, "Content-Type": "application/json", "X-Review-Key": key}
         req = urllib.request.Request(base + path, method=method, data=json.dumps(body).encode() if body else None,
-                                     headers={"Origin": "null", "Content-Type": "application/json"})
+                                     headers={k: v for k, v in headers.items() if v})
         try:
             with urllib.request.urlopen(req) as r:
                 return r.status, r.headers
         except urllib.error.HTTPError as err:
             return err.code, err.headers
     try:
-        code, headers = ask("/api/answer", "OPTIONS")
-        assert code == 204 and headers["Access-Control-Allow-Origin"] == "null"
-        code, headers = ask("/api/answer", "POST", {"id": "gnome", "answer": "approve", "catalog": [{"key": "gnome", "target": "concept"}]})
+        for path in ("/api/answer", "/api/answers"):
+            code, headers = ask(path, "OPTIONS")
+            assert code == 204 and headers["Access-Control-Allow-Origin"] == "null"
+            assert "X-Review-Key" in headers["Access-Control-Allow-Headers"]
+        yes = {"id": "gnome", "answer": "approve"}
+        for key in ("", "wrong"):  # another file, or a frame inside a web site: same Origin, no key
+            assert ask("/api/answer", "POST", yes, key)[0] == 403
+            assert ask("/api/answers", key=key)[0] == 403
+        assert not (tmp_path / "answers.json").exists()
+        code, headers = ask("/api/answer", "POST", yes)
         assert code == 200 and headers["Access-Control-Allow-Origin"] == "null"
+        assert ask("/api/answers")[0] == 200
         assert ask("/api/review", "POST", {"key": "gnome", "decision": "approve"})[0] == 403
         assert ask("/api/data")[0] == 403
-        assert ask("/api/answers")[0] == 200
+        ar.PAGE_INDEX.unlink()  # no page built: nothing gets in
+        assert ask("/api/answer", "POST", yes, "")[0] == 403
     finally:
         server.shutdown()

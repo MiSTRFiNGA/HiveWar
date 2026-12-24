@@ -10,7 +10,9 @@ Headset screenshots already confirmed correct are left out, as Eric asked (2026-
 from __future__ import annotations
 
 import json
+import os
 import re
+import secrets
 import struct
 from pathlib import Path
 
@@ -19,6 +21,7 @@ GAME = ROOT / "index.html"
 CATALOG = ROOT / "art_review" / "catalog.json"
 TEMPLATE = Path(__file__).resolve().parent / "review_page_template.html"
 OUT = ROOT / "HiVE WAR Asset Review.html"
+INDEX = ROOT / "art_review" / "page_index.json"            # for tools/art_review.py; never in git: it holds the page's key
 CONCEPTS = "art_review/concepts"
 ORIGINALS = "art_src/original_creatures"
 SCREENSHOT = re.compile(r"_in_level\.(jpg|png)$")   # shots of the art in a level: all reviewed correct
@@ -154,18 +157,53 @@ def said(e: dict, prefix: str) -> str | None:
 
 
 def link_answers(data: dict, entries: dict) -> dict:
-    """Give every answerable thing the catalog entries its Approve / Disapprove is saved to."""
+    """Give every animation and every picture its own answer: "key" is the answer's id, "catalog" the entries its
+    Approve / Disapprove is saved to. "review" marks pictures that wait for a verdict; the others (old originals,
+    and copies the catalog does not list) can be answered in the viewer but are not asked about."""
     for c in data["creatures"]:
+        shown = {}                                         # {answer id: the files that animation shows}
         for a in c["actions"]:
             if a["drawn"]:
+                a["key"] = f"{c['id']}:{a['name']}"
                 a["catalog"] = catalog_keys(entries, a["dirs"].values())
-        c["catalog"] = catalog_keys(entries, [d for p in c["pictures"] for d in p["dirs"].values()])
+                shown[a["key"]] = set(a["dirs"].values())
+        for p in c["pictures"]:
+            files = set(p["dirs"].values())
+            same = next((k for k, played in shown.items() if files <= played), None)
+            link_picture(p, same or f"{c['id']}:{p['src']}", entries)
+            p["review"] = p["review"] and not same         # its animation already asks
     for st in data["stills"]:
-        e = entries.get(st["id"], {})
-        art = exists(e.get("current"))
-        st["catalog"] = ([{"key": st["id"], "target": "art" if art else "concept", "verdict": said(e, "art_" if art else "")}] if e
-                         else catalog_keys(entries, [p["src"] for p in st["pictures"]]))
+        for i, p in enumerate(st["pictures"]):
+            link_picture(p, f"{st['id']}:{p['src']}" if i else st["id"], entries)
     return data
+
+
+def link_picture(p: dict, key: str, entries: dict) -> None:
+    p["key"], p["catalog"] = key, catalog_keys(entries, p["dirs"].values())
+    p["review"] = p["kind"] != "original" and bool(p["catalog"])
+
+
+def answers_on(data: dict) -> dict[str, list[dict]]:
+    """{answer id: [{"key", "target"}]} for everything on the page that can be answered."""
+    out = {}
+    for it in data["creatures"] + data["stills"]:
+        for x in [*it["pictures"], *(a for a in it.get("actions", []) if a["drawn"])]:   # an animation wins over its still
+            out[x["key"]] = [{"key": c["key"], "target": c["target"]} for c in x["catalog"]]
+    return out
+
+
+def write_index(data: dict, path: Path | None = None) -> str:
+    """Tell the review server what each answer is saved to, and give the page the key it must show. The key stays
+    the same from build to build, so a page that is already open keeps saving. -> the key."""
+    path = path or INDEX
+    try:
+        key = json.loads(path.read_text(encoding="utf-8"))["key"]
+    except (OSError, ValueError, KeyError, TypeError):
+        key = secrets.token_urlsafe(32)
+    tmp = path.with_suffix(".json.tmp_build")
+    tmp.write_text(json.dumps({"key": key, "answers": answers_on(data)}, indent=1, ensure_ascii=False), encoding="utf-8")
+    os.replace(tmp, path)
+    return key
 
 
 def catalog_for(entries: dict, paths: list[str]) -> list[dict]:
@@ -289,15 +327,15 @@ def stills(entries: dict) -> list[dict]:
     return sorted(out, key=lambda s: (s["group"], s["name"]))
 
 
-def render(data: dict) -> str:
+def render(data: dict, key: str) -> str:
     blob = json.dumps(data, indent=None, ensure_ascii=False).replace("</", "<\\/")
-    return TEMPLATE.read_text(encoding="utf-8").replace("/*DATA*/null", blob)
+    return TEMPLATE.read_text(encoding="utf-8").replace("/*DATA*/null", blob).replace("/*KEY*/''", json.dumps(key))
 
 
 def main() -> None:
     entries = json.loads(CATALOG.read_text(encoding="utf-8")).get("entries", {})
     data = build(GAME.read_text(encoding="utf-8"), entries)
-    OUT.write_text(render(data), encoding="utf-8")
+    OUT.write_text(render(data, write_index(data)), encoding="utf-8")
     n = len(data["creatures"])
     print(f"wrote {OUT} ({n} creatures, {len(data['stills'])} stills)")
 

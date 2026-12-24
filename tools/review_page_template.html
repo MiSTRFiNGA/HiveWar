@@ -104,6 +104,7 @@ button.no[aria-pressed=true]{background:var(--bad);border-color:var(--bad);color
 
 <script>
 const DATA = /*DATA*/null;
+const KEY = /*KEY*/'';                  // shows the review server this is the review page, not some other file or web site
 const STORE = 'hivewar-review-answers-v1';
 const SERVER = /^http:\/\/127\.0\.0\.1:\d+$/.test(new URLSearchParams(location.search).get('server') || '') ? new URLSearchParams(location.search).get('server') : 'http://127.0.0.1:3466';  // ?server= only for tests      // tools/art_review.py: saves each answer into art_review/ the moment it is pressed
 const RETRY_MS = 4000;
@@ -117,18 +118,17 @@ const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.crea
 const url = p => encodeURI(p);
 let answers = {};
 try { answers = JSON.parse(localStorage.getItem(STORE) || '{}'); } catch { answers = {}; }
-for (const a of Object.values(answers)) { if (a.answer === 'correct') a.answer = 'approve'; if (a.answer === 'wrong') a.answer = 'reject'; }
+for (const a of Object.values(answers)) { if (a.answer === 'correct') a.answer = 'approve'; if (a.answer === 'wrong') a.answer = 'reject'; delete a.error; }   // a refused one gets another try
 const saveLocal = () => localStorage.setItem(STORE, JSON.stringify(answers));
 
 // ---------- saving: every click goes to the review server at once; if it is off, it waits here and goes by itself ----------
-let online = null, sending = false, lastError = '';
-function catalogFor(key) {                  // "cyber_mutant:Walk" is one action; any other key is a whole item
-  const whole = allItems().find(i => i.id === key);
-  if (whole) return whole.catalog || [];
-  const cut = key.indexOf(':'), it = allItems().find(i => i.id === key.slice(0, cut));
-  const a = it && it.actions && it.actions.find(x => x.name === key.slice(cut + 1));
-  return (a && a.catalog) || [];
+let online = null, sending = false, refused = '';
+const ANSWERABLE = new Map();               // answer id -> {it, action or picture, catalog}: each animation and each picture
+for (const it of [...DATA.creatures, ...DATA.stills]) {
+  for (const a of it.actions || []) if (a.drawn) ANSWERABLE.set(a.key, {it, action: a, catalog: a.catalog});
+  for (const p of it.pictures) if (!ANSWERABLE.has(p.key)) ANSWERABLE.set(p.key, {it, picture: p, catalog: p.catalog});
 }
+const catalogFor = key => ANSWERABLE.get(key)?.catalog || [];
 function savedState(key) {
   const a = answers[key];
   if (!a) return null;
@@ -138,24 +138,24 @@ function savedState(key) {
 }
 function setLink() {
   const l = $('#link'), waiting = Object.values(answers).filter(a => !a.saved && !a.error).length;
-  l.className = 'link ' + (online ? 'ok' : 'off');
+  l.className = 'link ' + (online && !refused ? 'ok' : 'off');
+  if (online && refused) { l.textContent = 'Not saving: ' + refused; return; }
   l.textContent = online ? (waiting ? `Saving ${waiting}...` : 'Answers save as you click') :
     online === false ? `Review server is off: ${waiting} answer${waiting === 1 ? '' : 's'} waiting, they save by themselves when it is back` : 'Connecting...';
 }
 async function call(path, body) {
-  const res = await fetch(SERVER + path, body ? {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)} : {});
+  const res = await fetch(SERVER + path, {cache: 'no-store', headers: {'Content-Type': 'application/json', 'X-Review-Key': KEY}, ...(body && {method: 'POST', body: JSON.stringify(body)})});
   const json = await res.json().catch(() => ({}));
   return {ok: res.ok && json.ok !== false, json};
 }
-async function flush() {
+async function flush() {                  // one at a time, in the order pressed, until none is left
   if (sending) return; sending = true;
   try {
-    for (const [key, a] of Object.entries(answers)) {
-      if (a.saved || a.error) continue;
-      const sentAt = a.at;
-      const {ok, json} = await call('/api/answer', {id: key, answer: a.answer, note: a.note || '', catalog: catalogFor(key)});
+    for (let next; (next = Object.entries(answers).find(([, a]) => !a.saved && !a.error));) {
+      const [key, sent] = next;            // every press makes a new object, so a newer press is never marked saved by an older reply
+      const {ok, json} = await call('/api/answer', {id: key, answer: sent.answer, note: sent.note || ''});
       online = true;
-      if (answers[key] && answers[key].at === sentAt) { if (ok) answers[key].saved = true; else answers[key].error = json.message || 'refused'; }
+      if (ok) sent.saved = true; else sent.error = json.message || 'refused';
       saveLocal();
     }
   } catch { goOffline(); }
@@ -163,10 +163,14 @@ async function flush() {
 }
 function goOffline() { const was = online; online = false; setLink(); if (was !== false) refreshAnswerViews(); }
 async function pull() {                    // answers already saved (from any browser) win over this browser's old copy
+  const asked = {...answers}, settled = new Set(Object.keys(answers).filter(k => answers[k].saved));
   try {
     const {ok, json} = await call('/api/answers');
-    online = true;
-    if (ok) { for (const [k, v] of Object.entries(json)) if (!answers[k] || answers[k].saved) answers[k] = {...v, saved: true}; saveLocal(); }
+    online = true; refused = ok ? '' : json.message || 'the review server refused this page';
+    if (ok) {                              // anything pressed since asking is newer than this reply
+      for (const [k, v] of Object.entries(json)) if (answers[k] === asked[k] && (!asked[k] || settled.has(k))) answers[k] = {...v, saved: true};
+      saveLocal();
+    }
   } catch { return goOffline(); }
   setLink(); refreshAnswerViews(); flush();
 }
@@ -174,10 +178,15 @@ function answer(key, value, note) {
   answers[key] = {answer: value, note: (note ?? answers[key]?.note ?? '').trim(), at: new Date().toLocaleString(), saved: false};
   saveLocal(); setLink(); refreshAnswerViews(); flush();
 }
-function refreshAnswerViews() {              // never rebuilt under your typing
-  if (document.activeElement && document.activeElement.tagName === 'TEXTAREA') return;
+let pressing = false, held = false;         // never rebuilt under your typing, nor under a button you are pressing
+addEventListener('pointerdown', () => { pressing = true; }, true);
+for (const up of ['pointerup', 'pointercancel']) addEventListener(up, () => setTimeout(() => { pressing = false; if (held) refreshAnswerViews(); }), true);
+function refreshAnswerViews() {
+  held = pressing || document.activeElement?.tagName === 'TEXTAREA';
+  if (held) return;
   const y = scrollY; render(); scrollTo(0, y); if (V.it) sideBar();
 }
+addEventListener('focusout', () => setTimeout(() => { if (held && !pressing) refreshAnswerViews(); }));
 setInterval(() => { if (Object.values(answers).some(a => !a.saved && !a.error) || online === false) pull(); }, RETRY_MS);
 
 // ---------- pictures ----------
@@ -195,10 +204,11 @@ function drawFrame(cx, im, frames, f, x, y, w, h) {      // one frame of a strip
 // ---------- the list ----------
 const allItems = () => [...DATA.creatures, ...DATA.stills];
 function answerOf(key) { return answers[key] && answers[key].answer; }
-function keysOf(it) {                      // what can be answered: each animation it plays, or the item itself
-  const keys = it.actions ? it.actions.filter(a => a.drawn).map(a => it.id + ':' + a.name) : [];
-  return keys.length ? keys : [it.id];
+function keysOf(it) {                      // what waits for an answer: each animation it plays, and each picture up for approval
+  const keys = [...(it.actions || []).filter(a => a.drawn), ...it.pictures.filter(p => p.review)].map(x => x.key);
+  return keys.length || !it.pictures.length ? keys : [it.pictures[0].key];
 }
+const allKeysOf = it => [...ANSWERABLE].filter(([, x]) => x.it === it).map(([k]) => k);
 function isPending(key) {                  // no verdict yet: not answered here, and not already decided in the catalog
   if (answerOf(key)) return false;
   const cat = catalogFor(key);
@@ -206,7 +216,7 @@ function isPending(key) {                  // no verdict yet: not answered here,
 }
 const pendingKeys = () => allItems().flatMap(keysOf).filter(isPending);
 const itemAnswered = it => !keysOf(it).some(isPending);
-const itemWrong = it => Object.keys(answers).some(k => (k === it.id || k.startsWith(it.id + ':')) && answers[k].answer === 'reject');
+const itemWrong = it => allKeysOf(it).some(k => answerOf(k) === 'reject');
 
 function pill(v) { return el('span', {className: 'pill ' + (v === 'approved' ? 'approved' : v === 'redo' ? 'redo' : 'other'), textContent: v}); }
 function thumb(p, onclick) {
@@ -222,19 +232,16 @@ function card(it) {
   if (it.actions) pics.append(el('div', {className: 'pic none', textContent: 'No 3D model: HiVE WAR stands 2D drawings up in the headset. "Headset view" shows them that way.'}));
   if (!it.pictures.length) pics.append(el('div', {className: 'pic none', textContent: 'No picture yet'}));
   const kids = [el('h3', {}, it.name, pill(it.verdict)), pics];
-  if (it.actions) {
-    const drawn = it.actions.filter(a => a.drawn), missing = it.actions.filter(a => !a.drawn);
-    for (const a of drawn) {                // each animation: play it, and Approve / Disapprove it right here
-      const key = it.id + ':' + a.name, v = verdictOf(key);
-      kids.push(el('div', {className: 'actrow'},
-        el('button', {type: 'button', className: 'play ' + (v === 'approve' ? 'ok' : v === 'reject' ? 'bad' : ''), textContent: '▶ ' + a.name,
-          title: `Play it: ${a.frames} frames at ${a.fps} a second`, onclick: () => openViewer(it, {action: a.name})}),
-        answerRow(key)));
-    }
-    if (!drawn.length) kids.push(answerRow(it.id));
-    if (missing.length) kids.push(el('div', {className: 'acts'}, ...missing.map(a => el('button', {type: 'button', className: 'miss',
-      textContent: a.name + ' (not drawn)', title: a.note, onclick: () => openViewer(it, {action: a.name})}))));
-  } else kids.push(answerRow(it.id));
+  for (const key of keysOf(it)) {            // each animation and picture: open it, and Approve / Disapprove it right here
+    const {action: a, picture: p} = ANSWERABLE.get(key), v = verdictOf(key);
+    kids.push(el('div', {className: 'actrow'},
+      el('button', {type: 'button', className: 'play ' + (v === 'approve' ? 'ok' : v === 'reject' ? 'bad' : ''), textContent: a ? '▶ ' + a.name : p.label,
+        title: a ? `Play it: ${a.frames} frames at ${a.fps} a second` : 'Look at it: ' + p.src, onclick: () => openViewer(it, a ? {action: a.name} : {picture: p})}),
+      answerRow(key)));
+  }
+  const missing = (it.actions || []).filter(a => !a.drawn);
+  if (missing.length) kids.push(el('div', {className: 'acts'}, ...missing.map(a => el('button', {type: 'button', className: 'miss',
+    textContent: a.name + ' (not drawn)', title: a.note, onclick: () => openViewer(it, {action: a.name})}))));
   for (const n of it.notes || []) kids.push(el('p', {className: 'note', textContent: n}));
   return el('section', {className: 'card', id: 'c-' + it.id}, ...kids);
 }
@@ -272,10 +279,10 @@ $('#awaitNext').onclick = () => openNext();
 function openNext(after) {                 // the next animation or picture still awaiting approval, in page order
   const keys = pendingKeys(); if (!keys.length) return closeViewer();
   const key = keys[(Math.max(-1, keys.indexOf(after)) + 1) % keys.length] || keys[0];
-  const it = allItems().find(i => keysOf(i).includes(key));
+  const {it, action, picture} = ANSWERABLE.get(key);
   document.querySelectorAll('.card.here').forEach(c => c.classList.remove('here'));
   const c = document.getElementById('c-' + it.id); if (c) { c.classList.add('here'); c.scrollIntoView({block: 'center'}); }
-  openViewer(it, key === it.id ? (it.actions ? {} : {picture: it.pictures[0]}) : {action: key.slice(it.id.length + 1)});
+  openViewer(it, action ? {action: action.name} : {picture});
 }
 
 // ---------- the viewer ----------
@@ -304,13 +311,12 @@ function sideBar() {
   s.append(el('h4', {textContent: 'Pictures'}));
   for (const p of V.it.pictures) s.append(el('button', {type: 'button', textContent: `${p.label}${p.frames > 1 ? ` · ${p.frames}f` : ''}`, title: p.src,
     ariaPressed: String(V.pic === p), onclick: () => { V.pic = p; V.frame = 0; V.t = 0; V.mode = 'flat'; sideBar(); modeButtons(); }}));
-  const moves = V.it.actions && V.it.actions.some(a => a.drawn);
-  const key = moves ? (V.pic ? null : V.it.id + ':' + V.act) : V.it.id;     // pictures with nothing to play: the whole item
-  if (key && (!moves || showing())) {
+  const key = V.pic ? V.pic.key : showing()?.key;             // the drawing on screen, and only that one
+  if (key) {
     const box = el('div', {className: 'answer'}), now = answers[key] || {}, st = savedState(key);
     const note = el('textarea', {placeholder: 'What is wrong? (saves when you click away)', value: now.note || ''});
     note.onchange = () => { if (answers[key]) answer(key, answers[key].answer, note.value); };
-    box.append(el('h4', {textContent: moves ? `Is "${V.act}" right?` : 'Is this right?'}),
+    box.append(el('h4', {textContent: `Is "${V.pic ? V.pic.label : V.act}" right?`}),
       el('div', {className: 'row'}, el('button', {type: 'button', className: 'yes', textContent: 'Approve', ariaPressed: String(verdictOf(key) === 'approve'), onclick: () => answer(key, 'approve', note.value)}),
         el('button', {type: 'button', className: 'no', textContent: 'Disapprove', ariaPressed: String(verdictOf(key) === 'reject'), onclick: () => answer(key, 'reject', note.value)})),
       el('span', {className: 'saved ' + (st ? st.cls : ''), textContent: st ? st.text : ''}), note);
