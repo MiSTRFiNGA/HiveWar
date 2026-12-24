@@ -208,7 +208,7 @@ def write_index(data: dict, path: Path | None = None) -> str:
 
 def catalog_for(entries: dict, paths: list[str]) -> list[dict]:
     """Catalog entries whose art is one of these files."""
-    want = set(paths)
+    want = {p for p in paths if p}                             # an entry with no concept has none to match
     return [e for e in entries.values() if e.get("current") in want or e.get("concept") in want]
 
 

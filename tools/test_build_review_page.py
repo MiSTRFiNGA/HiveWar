@@ -63,3 +63,9 @@ def test_the_real_game_has_one_catalog_target_per_answer():
         assert len(keys) == len(set(keys)) or it.get("actions"), it["id"]
     for targets in b.answers_on(data).values():
         assert len({t["key"] for t in targets}) == len(targets)
+
+
+def test_a_picture_without_a_concept_keeps_its_own_label():
+    entries = {"a": {"current": "a.png", "art_approved": True}, "b": {"current": "b.png", "art_rejected": True}}
+    assert b.verdicts(entries, ["a.png", None]) == "approved"
+    assert b.verdicts(entries, ["b.png", None]) == "redo"
