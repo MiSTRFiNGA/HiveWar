@@ -135,6 +135,8 @@ entry, when a sheet cut is replaced.
 
 Status 2026-12-16: checked on the headset, unworn, level 1 (`qa/evidence/quest_2026-12-16_headset_all_views.jpg`): chase, tabletop, first person and flat all draw correctly at 70-72 fps in play; tabletop passthrough shows the room and its cheat-menu switch swaps in the sky; holding both sticks opens the cheat menu and the FORGE row (first in the list) opens and closes the editor. The chase lane stands in a landscape: the level's floor carries on outside the walls and fades into haze, under an unmirrored skyline (`BuildLand`, `kSkyline` in `scene3d.cpp`; `qa/evidence/quest_2026-12-16_headset_landscape_forge_first.jpg`, still 71-72 fps). Horde test passes levels 1-8, bridge test `qa/quest_bridge_test.py` passes. Not checked on the headset: levels 2-10, boss fights in the 3D views, long sessions, comfort while worn. Level 9 may be too hard (the test bot died after 18 s); level 10 was not reached.
 
+2026-12-25: installed with the eight new level pictures; levels 3, 4, 6, 8, 9 and 10 checked on the headset, unworn, chase view, 70-72 fps (`qa/evidence/quest_2026-12-25_new_level_pictures.jpg`). Still to do at the next build: Eric's alien loading logo (`D:/Drive/AI/_shared/NEW_GAME_CHECKLIST.md`, row A4b).
+
 ## 2. Roster (0.3.5)
 
 `pickKind()` walks **every** `EDIT.kinds` row gated by `minLvl`. Through 0.3.4 it hard-looped `k < 6`, so kinds 6–13 (Swarm names, old 4-frame strips) **never spawned**.
