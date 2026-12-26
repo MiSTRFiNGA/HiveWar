@@ -62,8 +62,8 @@ export function building(pile, rnd, s, front, z0, z1, floors, deep, fronts = FRO
 }
 
 function car(place, pile, x, z, along, colour, burnt, turn) {
-  const real = burnt || z % 2 > -1 ? 'wreck_sedan' : 'wreck_van';
-  if (place.has(real)) return place(real, x, z, real === 'wreck_van' ? 2.3 : 1.45, (along ? Math.PI / 2 : 0) + turn);
+  const real = burnt || z % 2 > -1 || !place.has('wreck_van') ? 'wreck_sedan' : 'wreck_van';
+  if (place.has(real)) return place(real, x, z, real === 'wreck_van' ? 2.3 : 1.45, (along ? 0 : Math.PI / 2) + turn);
   const body = rgb(burnt ? '#3a302b' : colour), dark = rgb(burnt ? '#1b1715' : '#1d2126'), glass = rgb(burnt ? '#0e0c0b' : '#33434e');
   const box = (dx, y, dz, w, h, d, c, l) => along ? pile.box('flat', x + dx, y, z + dz, w, h, d, c, l) : pile.box('flat', x + dz, y, z + dx, d, h, w, c, l);
   box(0, 0.35, 0, 1.9, 0.62, 4.4, body, body.map(v => v * 0.6));
