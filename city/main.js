@@ -29,6 +29,7 @@ const PAINTINGS = { brick: '#9a5a44', office: '#8d949c', stone: '#b0a08a', plast
   concrete: '#8f918c', steel: '#565e63', comb: '#66623a', resin: '#3f463c', shell: '#335250', brood: '#6e4e5c', queen: '#2e5054', bio_skin: '#2a2f36', bone: '#c9c4b8' };
 const BUMPY = ['brick', 'office', 'stone', 'plaster', 'shops', 'roof', 'asphalt', 'paving', 'bio_skin', 'bone'];   // these also have a bump and a shine picture
 const RAIN = { asphalt: 0.5, paving: 0.35 };                         // how much water lies on them
+const ICHOR = new THREE.Color('#26280f');  // the bits a creature bursts into carry its old cartoon colours; here they are mostly dark blood
 const FLAME = new THREE.Color('#ffa04a'), TRACER = new THREE.Color('#ffc27a');
 const TALL = 0.088;                      // metres of height per pixel of an enemy's radius
 // Quality steps, best first. Phones start on the second; any device that cannot hold the pace steps down by itself.
@@ -446,7 +447,7 @@ function drawEffects(dt) {
   let n = 0;
   splats.each(p => { if (n++ > 420) return;
     if (p.spark) glow.add(laneX(p.x, p.y), 0.8, laneZ(p.y), 0.35, 1, 0.65, 0.25, Math.max(0, p.a));
-    else { tint.set(p._col || (p.red ? '#a02018' : '#4c9a2a')); puffsDark.add(laneX(p.x, p.y), 0.35, laneZ(p.y), 0.16 + p.r * 0.07, tint.r, tint.g, tint.b, Math.max(0, p.a)); } });
+    else { tint.set(p._col || (p.red ? '#a02018' : '#4c9a2a')).lerp(ICHOR, 0.8); puffsDark.add(laneX(p.x, p.y), 0.35, laneZ(p.y), 0.16 + p.r * 0.07, tint.r, tint.g, tint.b, Math.max(0, p.a)); } });
   for (const l of street.lights()) if (l[3] > -75 && l[3] < 14) drawLight(...l);
   smoke = smoke.filter(s => (s.t += dt) < s.life).slice(-160);
   for (const s of smoke) { const f = s.t / s.life; puffsDark.add(s.x, s.y + f * 2.4, s.z, s.size * (1 + f * 1.6), s.dark, s.dark * 0.95, s.dark * 0.9, 0.2 * (1 - f)); }
