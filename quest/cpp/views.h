@@ -39,7 +39,12 @@ struct QuadPlacement
 class Views
 {
 public:
-  static constexpr float kScreenAspect = 1920.f / 1080.f;  // the WebView's height / width
+  // The WebView's height / width (kScreenPixelsH / W in hive_xr.cpp).
+#ifdef HIVE_CITY
+  static constexpr float kScreenAspect = 1080.f / 1920.f;
+#else
+  static constexpr float kScreenAspect = 1920.f / 1080.f;
+#endif
   static constexpr float kEyeM = 1.6f;  // first person: the ground is this far below the LOCAL origin (head at start)
 
   void Load(const std::string& files_dir);
@@ -77,7 +82,11 @@ private:
                      float& scale);
 
   std::string m_files;
+#ifdef HIVE_CITY
+  Mode m_mode = Mode::Flat;  // the page itself draws the city in 3D
+#else
   Mode m_mode = Mode::Chase;
+#endif
   XrVector3f m_flat_pos{0, -0.1f, -2.7f};
   float m_flat_yaw = 0, m_flat_scale = 1;
   XrVector3f m_board_pos{0, -0.55f, -0.75f};

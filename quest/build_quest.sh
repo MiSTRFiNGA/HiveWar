@@ -4,6 +4,8 @@
 # aapt2 -> manifest, then the game page as assets/game, zipalign, apksigner with ~/.android/debug.keystore.
 #   bash quest/build_quest.sh            build + copy to D:/Dev/QuestPorts/_APKs/_Drop and _APKs/HiVE WAR
 #   INSTALL=1 bash quest/build_quest.sh  also adb install -r
+#   CITY=1 VERSION=0.6.0 bash quest/build_quest.sh   the test app "HiVE WAR City": the page's 3D city on a wide screen.
+#     Its own app id, so it installs beside HiVE WAR VR and never touches its saves. Lands in dist/quest.
 set -euo pipefail
 cd "$(dirname "$0")"
 QUEST=$(pwd)
@@ -15,16 +17,24 @@ NDK=$SDK/ndk/28.2.13676358
 NDKBIN=$NDK/toolchains/llvm/prebuilt/windows-x86_64/bin
 OPENXR=D:/Dev/QuestPorts/gcn/rebelstrike-recomp/build-android/_deps/openxr_aar-src
 LOADER=$OPENXR/jni/arm64-v8a/libopenxr_loader.so
-OUT=${OUT:-D:/Dev/QuestPorts/_APKs/_Drop}
-OUT_GAME=${OUT_GAME:-D:/Dev/QuestPorts/_APKs/HiVE WAR}
-NAME=HiveWarVR
-work=$QUEST/build
+CITY=${CITY:-0}
+FLAGS=() LINK=() SKIP='*/city/*' MANIFEST=$QUEST/AndroidManifest.xml
+if [ "$CITY" = 1 ]; then
+  VERSION=${VERSION:?version, e.g. 0.6.0}
+  IFS=. read -r A B C <<<"$VERSION"
+  OUT=${OUT:-$GAME/dist/quest} OUT_GAME=${OUT_GAME:-$OUT} NAME=HiVE-WAR-City-Quest-$VERSION work=$QUEST/build/city
+  FLAGS=(-DHIVE_CITY) SKIP='' MANIFEST=$work/AndroidManifest.xml
+  LINK=(--rename-manifest-package com.eric.hivewar.vr.city --version-code $((A * 10000 + B * 100 + C)) --version-name "$VERSION" --replace-version)
+else
+  OUT=${OUT:-D:/Dev/QuestPorts/_APKs/_Drop} OUT_GAME=${OUT_GAME:-D:/Dev/QuestPorts/_APKs/HiVE WAR} NAME=HiveWarVR work=$QUEST/build/app
+fi
 rm -rf "$work" && mkdir -p "$work/classes" "$work/dex" "$work/stage/lib/arm64-v8a" "$work/stage/assets/game"
+[ "$CITY" = 1 ] && sed 's/HiVE WAR VR/HiVE WAR City/g' "$QUEST/AndroidManifest.xml" > "$MANIFEST"
 
 echo "== native"
-"$NDKBIN/clang++.exe" --target=aarch64-linux-android29 -std=c++17 -O2 -fPIC -shared -Wall \
+"$NDKBIN/clang++.exe" --target=aarch64-linux-android29 -std=c++17 -O2 -fPIC -shared -Wall "${FLAGS[@]}" \
   -I"$QUEST/cpp" -I"$OPENXR/prefab/modules/headers/include" \
-  "$QUEST/cpp/hive_xr.cpp" "$QUEST/cpp/forge_link.cpp" "$QUEST/cpp/scene3d.cpp" "$QUEST/cpp/views.cpp" "$QUEST/cpp/effects.cpp" "$QUEST/cpp/snapshot_markup.cpp" "$QUEST/cpp/snapshot_host.cpp" "$QUEST/cpp/questpad/questpad.cpp" "$QUEST/cpp/questpad/questpad_hivemind.cpp" "$QUEST/cpp/questpad/questpad_xr.cpp" \
+  "$QUEST/cpp/hive_xr.cpp" "$QUEST/cpp/forge_link.cpp" "$QUEST/cpp/scene3d.cpp" "$QUEST/cpp/views.cpp" "$QUEST/cpp/effects.cpp" "$QUEST/cpp/fireworks.cpp" "$QUEST/cpp/fireworks_draw.cpp" "$QUEST/cpp/snapshot_markup.cpp" "$QUEST/cpp/snapshot_host.cpp" "$QUEST/cpp/questpad/questpad.cpp" "$QUEST/cpp/questpad/questpad_hivemind.cpp" "$QUEST/cpp/questpad/questpad_xr.cpp" \
   "$LOADER" -landroid -llog -lz -lEGL -lGLESv3 -static-libstdc++ \
   -Wl,--no-undefined -Wl,-z,max-page-size=16384 -o "$work/stage/lib/arm64-v8a/libhivewar_vr.so"
 "$NDKBIN/llvm-strip.exe" "$work/stage/lib/arm64-v8a/libhivewar_vr.so"
@@ -39,11 +49,13 @@ javac -source 1.8 -target 1.8 -bootclasspath "$(cygpath -w "$JAR")" -classpath "
 echo "== package"
 cp "$GAME/index.html" "$GAME/quest.js" "$GAME/test_tools.js" "$work/stage/assets/game/"
 [ -f "$GAME/quest_scene.js" ] && cp "$GAME/quest_scene.js" "$work/stage/assets/game/"
-# the game's art and sounds, without the backup folders (assets/_bak_*)
-(cd "$GAME" && find assets -type f ! -path '*/_bak*' -print0 | while IFS= read -r -d '' f; do
+cp "$QUEST/vr_splash.png" "$work/stage/assets/"
+[ "$CITY" = 1 ] && cp "$GAME/city3d.js" "$work/stage/assets/game/"
+# the game's art and sounds, without the backup folders (assets/_bak_*); the city's own only in the city app
+(cd "$GAME" && find assets -type f ! -path '*/_bak*' ! -path "$SKIP" -print0 | while IFS= read -r -d '' f; do
   mkdir -p "$work/stage/assets/game/$(dirname "$f")"; cp "$f" "$work/stage/assets/game/$f"; done)
 cp "$work/dex/classes.dex" "$work/stage/"
-"$BT/aapt2.exe" link -o "$work/unsigned.apk" -I "$JAR" --manifest "$QUEST/AndroidManifest.xml" \
+"$BT/aapt2.exe" link -o "$work/unsigned.apk" -I "$JAR" --manifest "$MANIFEST" "${LINK[@]}" \
   --min-sdk-version 29 --target-sdk-version 32
 (cd "$work/stage" && python -c "
 import os, sys, zipfile
@@ -58,6 +70,6 @@ with zipfile.ZipFile(sys.argv[1], 'a', zipfile.ZIP_DEFLATED) as z:
   --ks-key-alias androiddebugkey --out "$work/$NAME.apk" "$work/aligned.apk"
 mkdir -p "$OUT" "$OUT_GAME"
 cp "$work/$NAME.apk" "$OUT/$NAME.apk"
-cp "$work/$NAME.apk" "$OUT_GAME/$NAME.apk"
+[ "$OUT" = "$OUT_GAME" ] || cp "$work/$NAME.apk" "$OUT_GAME/$NAME.apk"
 ls -la "$OUT/$NAME.apk"
 if [ "${INSTALL:-0}" = 1 ]; then adb install -r "$OUT/$NAME.apk"; fi

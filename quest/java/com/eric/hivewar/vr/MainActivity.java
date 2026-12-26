@@ -31,7 +31,10 @@ import android.widget.FrameLayout;
 public class MainActivity extends Activity implements Choreographer.FrameCallback {
     private static final String TAG = "HiveWarVR";
     // Must match kScreenPixelsW / kScreenPixelsH in hive_xr.cpp.
-    private static final int SCREEN_W = 1080, SCREEN_H = 1920;
+    private static final int LONG_SIDE = 1920, SHORT_SIDE = 1080;
+    private static volatile int SCREEN_W = SHORT_SIDE, SCREEN_H = LONG_SIDE;
+    // The test app with the 3D city (CITY=1 quest/build_quest.sh): its own app id, a wide screen, the page's ?city.
+    private static final String CITY_SUFFIX = ".city";
 
     static { System.loadLibrary("hivewar_vr"); }
 
@@ -42,6 +45,7 @@ public class MainActivity extends Activity implements Choreographer.FrameCallbac
     private static native void nativeWorld(String text);
     private static native void nativeScene(String text);
     private static native void nativeForge(String text);
+    private static native void nativeFireworks(String line);
 
     private static volatile android.content.res.AssetManager assets;
 
@@ -64,6 +68,9 @@ public class MainActivity extends Activity implements Choreographer.FrameCallbac
         /** The Forge screen asks for something (quest/cpp/forge_link.h). */
         @JavascriptInterface
         public void forge(String text) { if (text != null) nativeForge(text); }
+        /** One rocket of a cleared level's fireworks (quest/cpp/fireworks.h). */
+        @JavascriptInterface
+        public void fireworks(String line) { if (line != null) nativeFireworks(line); }
     }
 
     /** Called by native code (XR thread): a game picture as {width, height, ARGB pixels...}, or null. */
@@ -113,6 +120,8 @@ public class MainActivity extends Activity implements Choreographer.FrameCallbac
         self = this;
         QuestLog.start(this);
         assets = getAssets();
+        final boolean city = getPackageName().endsWith(CITY_SUFFIX);
+        if (city) { SCREEN_W = LONG_SIDE; SCREEN_H = SHORT_SIDE; }
         java.io.File files = getExternalFilesDir(null);
         // Dev switch: an empty files/debug_webview (adb shell touch) opens the page to chrome://inspect.
         if (new java.io.File(files, "debug_webview").exists()) WebView.setWebContentsDebuggingEnabled(true);
@@ -140,7 +149,7 @@ public class MainActivity extends Activity implements Choreographer.FrameCallbac
                 return GameAssets.serve(assets, request.getUrl());
             }
         });
-        web.loadUrl(GameAssets.START_URL);
+        web.loadUrl(GameAssets.START_URL + (city ? "?city" : ""));
         new java.io.File(files, "logs").mkdirs();
         nativeStart(files.getAbsolutePath());
     }

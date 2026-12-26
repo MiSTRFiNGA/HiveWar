@@ -38,6 +38,7 @@
 #include "questpad/questpad_xr.h"
 #include "forge_link.h"
 #include "effects.h"
+#include "fireworks_draw.h"
 #include "scene3d.h"
 #include "scene_setup.h"
 #include "snapshot_host.h"
@@ -49,7 +50,12 @@
 
 namespace
 {
-constexpr int kScreenPixelsW = 1080, kScreenPixelsH = 1920;  // the WebView's size in Java (MainActivity)
+// The WebView's size in Java (MainActivity). HIVE_CITY is the test app with the 3D city: a wide screen, no other views.
+#ifdef HIVE_CITY
+constexpr int kScreenPixelsW = 1920, kScreenPixelsH = 1080;
+#else
+constexpr int kScreenPixelsW = 1080, kScreenPixelsH = 1920;
+#endif
 constexpr float kHandleHeightM = 0.07f;
 struct Crop  // a part of the game screen, in canvas px (top-left origin)
 {
@@ -120,7 +126,11 @@ using views::kStatePlay;
 constexpr float kGadgetTipM = 0.205f;  // the weapon's tip along the aim ray (effects.cpp DrawGadget)
 constexpr double kClickMaxSeconds = 0.6;  // a right-stick click shorter than this (alone) cycles the view
 // Tabletop and first person need this game's own 3D world (quest_scene.js + scene3d); until then the view stays flat.
+#ifdef HIVE_CITY
+constexpr bool k3DViewsReady = false;
+#else
 constexpr bool k3DViewsReady = true;
+#endif
 constexpr float kStartX = 270, kStartY = views::kSquadY;  // the squad's spot in the lane before the first frame (quest_scene.js)
 // Movement feel in the 3D views. The flat game moves 170 px/s, about 9.5 m/s at first-person scale, so walking
 // tops out lower there unless the left stick is clicked in (sprint). The page ignores sticks under 0.2.
@@ -201,6 +211,7 @@ struct Shared
   std::string pad_json = "{}";
   std::string world_text, frame_text;
   std::vector<std::string> forge_text;  // what the Forge screen asked for, oldest first
+  std::vector<std::string> rockets;     // fireworks for a cleared level (fireworks.h), oldest first
   uint64_t world_seq = 0, frame_seq = 0;
 } g;
 
@@ -274,7 +285,9 @@ private:
   void UpdateView(const questpad::Touch& t, XrTime time, double now, float dt, bool focused);
   void Follow(float dt);
   void Publish(bool focused);
-  void RenderEyes(const XrView* views, XrCompositionLayerProjectionView* out);
+  void StepFireworks(float dt);
+  // `window`: the game screen, when it lies under the eye pictures (fireworks in front of it); null = it lies on top.
+  void RenderEyes(const XrView* views, XrCompositionLayerProjectionView* out, const views::QuadPlacement* window);
   void UpdateLaunch();
   const XrCompositionLayerBaseHeader* ScreenQuad(XrCompositionLayerQuad& layer, Crop crop,
                                                  const views::QuadPlacement& at) const;
@@ -326,6 +339,9 @@ private:
   views::Views views_;
   scene::Scene3D scene_;
   fx::Effects effects_;
+  fireworks::Show show_;
+  fireworks::Renderer show_draw_;
+  std::vector<fireworks::Sprite> show_sprites_;
   scene::Frame frame_;
   Follower cam_, viewer_;
   views::Hands hands_;
@@ -447,6 +463,8 @@ void Host::InitXr(JNIEnv* env)
     throw std::runtime_error("scene shaders failed");
   if (!effects_.Init())
     throw std::runtime_error("effects shaders failed");
+  if (!show_draw_.Init())
+    throw std::runtime_error("fireworks shaders failed");
   views_.Load(g.files);
   LOGI("ready: screen %dx%d px, eyes %dx%d x%d MSAA, view %s", kScreenPixelsW, kScreenPixelsH, eyes_[0].width,
        eyes_[0].height, samples_, views::Name(views_.mode()));
@@ -870,7 +888,30 @@ void Host::Publish(bool focused)
   g.pad_json = json;
 }
 
-void Host::RenderEyes(const XrView* views, XrCompositionLayerProjectionView* out)
+// The page's rockets for a cleared level: they burst around your head, toward the game screen.
+void Host::StepFireworks(float dt)
+{
+  std::vector<std::string> lines;
+  {
+    std::lock_guard<std::mutex> lock(g.lock);
+    lines.swap(g.rockets);
+  }
+  const XrVector3f h = head_.position, s = views_.Screen(h, frame_.view_w, frame_.view_h).pose.position;
+  for (const std::string& line : lines)
+  {
+    fireworks::Launch launch;
+    if (line == "clear")
+      show_.Clear();
+    else if (fireworks::Parse(line, launch))
+      show_.Start(launch, {h.x, h.y, h.z}, {s.x, s.y, s.z});
+    else
+      LOGE("bad rocket: %s", line.c_str());
+  }
+  show_.Step(dt);
+  show_.Sprites({h.x, h.y, h.z}, show_sprites_);
+}
+
+void Host::RenderEyes(const XrView* views, XrCompositionLayerProjectionView* out, const views::QuadPlacement* window)
 {
   const views::Mode mode = views_.mode();
   views::Setup setup = views::SceneSetup(views_, frame_, cam_.x, cam_.y, player_x_, player_y_, scene_.LaneMidX());
@@ -931,6 +972,9 @@ void Host::RenderEyes(const XrView* views, XrCompositionLayerProjectionView* out
     }
     if (show_handles)
       scene_.DrawMarkers(vp, handles.data(), 4, head_.position, kHandleHeightM);
+    if (window)
+      show_draw_.Window(vp, *window);
+    show_draw_.Draw(vp, show_sprites_, {head_.position.x, head_.position.y, head_.position.z});
     if (i == 0 && snap_pending_)
     {
       // The snapshot photo: the left eye exactly as drawn (the screen layers are pasted in by OpenSnapshot).
@@ -1133,6 +1177,7 @@ bool Host::Tick()
   Follow(dt);
   UpdateLaunch();
   UpdatePassthrough();
+  StepFireworks(dt);
   if (views_.mode() != views::Mode::Flat)
   {
     const bool table = views_.mode() == views::Mode::Tabletop;
@@ -1152,6 +1197,11 @@ bool Host::Tick()
   XrCompositionLayerQuad screen{XR_TYPE_COMPOSITION_LAYER_QUAD};
   if (frame.shouldRender)
   {
+    // During a round the 3D views stand alone; the whole game screen comes back between rounds.
+    const bool in_round = views_.mode() != views::Mode::Flat && frame_.valid && frame_.state == kStatePlay;
+    const Crop all{0, 0, kScreenPixelsW, kScreenPixelsH};
+    const views::QuadPlacement at = views_.Screen(head_.position, frame_.view_w, frame_.view_h);
+    const bool screen_under = !in_round && show_.Busy();  // fireworks fly in front of the screen
     XrViewLocateInfo li{XR_TYPE_VIEW_LOCATE_INFO};
     li.viewConfigurationType = XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO;
     li.displayTime = time;
@@ -1163,22 +1213,23 @@ bool Host::Tick()
     const XrViewStateFlags need = XR_VIEW_STATE_POSITION_VALID_BIT | XR_VIEW_STATE_ORIENTATION_VALID_BIT;
     if (count == 2 && (vs.viewStateFlags & need) == need)
     {
-      RenderEyes(views, eye_views);
+      if (screen_under)
+        layers.push_back(ScreenQuad(screen, all, at));
+      RenderEyes(views, eye_views, screen_under ? &at : nullptr);
       projection.space = local_;
       projection.viewCount = 2;
       projection.views = eye_views;
-      if (passthrough_on_)  // the eyes' clear alpha 0 shows the room; blending onto it leaves premultiplied colour
+      if (passthrough_on_ || screen_under)  // the eyes' clear alpha 0 shows the room or the screen; blending onto it leaves premultiplied colour
         projection.layerFlags = XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT;
       layers.push_back(reinterpret_cast<XrCompositionLayerBaseHeader*>(&projection));
     }
-    // During a round the 3D views stand alone; the whole game screen comes back between rounds.
-    const bool in_round = views_.mode() != views::Mode::Flat && frame_.valid && frame_.state == kStatePlay;
+    else if (screen_under)
+      layers.push_back(ScreenQuad(screen, all, at));
     std::vector<snapshot::ShownQuad> shown;  // the same screen layer, for the snapshot photo
     if (!in_round)
     {
-      const Crop all{0, 0, kScreenPixelsW, kScreenPixelsH};
-      const views::QuadPlacement at = views_.Screen(head_.position, frame_.view_w, frame_.view_h);
-      layers.push_back(ScreenQuad(screen, all, at));
+      if (!screen_under)
+        layers.push_back(ScreenQuad(screen, all, at));
       shown.push_back({{all.x, all.y, all.w, all.h}, at.pose, at.width});
     }
     if (snap_pending_ && !snap_eye_.empty())
@@ -1290,6 +1341,20 @@ JNIEXPORT void JNICALL Java_com_eric_hivewar_vr_MainActivity_nativeWorld(JNIEnv*
 JNIEXPORT void JNICALL Java_com_eric_hivewar_vr_MainActivity_nativeScene(JNIEnv* env, jclass, jstring text)
 {
   Store(env, text, g.frame_text, g.frame_seq);
+}
+
+JNIEXPORT void JNICALL Java_com_eric_hivewar_vr_MainActivity_nativeFireworks(JNIEnv* env, jclass, jstring line)
+{
+  constexpr size_t kMaxWaiting = 64;
+  const char* s = env->GetStringUTFChars(line, nullptr);
+  if (!s)
+    return;
+  {
+    std::lock_guard<std::mutex> lock(g.lock);
+    if (g.rockets.size() < kMaxWaiting)
+      g.rockets.push_back(s);
+  }
+  env->ReleaseStringUTFChars(line, s);
 }
 
 JNIEXPORT void JNICALL Java_com_eric_hivewar_vr_MainActivity_nativeForge(JNIEnv* env, jclass, jstring text)

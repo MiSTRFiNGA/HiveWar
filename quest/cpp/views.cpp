@@ -13,7 +13,11 @@ namespace views
 {
 namespace
 {
+#ifdef HIVE_CITY
+constexpr float kScreenWidthM = 3.6f;      // a wide cinema screen
+#else
 constexpr float kScreenWidthM = 1.4f;      // flat screen at scale 1 (portrait game)
+#endif
 constexpr float kBoardWidthM = 0.5f;       // the table board shows the game window (lane plus walls) this wide at scale 1
 // Chase: the squad stands this far below and ahead of your head, on a ramp that tips up toward the hive.
 constexpr float kChaseDropM = 1.15f, kChaseAheadM = 1.9f, kChaseRamp = 0.38f, kChaseMetresPerPx = 0.00315f;

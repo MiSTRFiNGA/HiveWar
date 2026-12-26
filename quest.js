@@ -118,9 +118,20 @@
   document.body.append(dot);
   const panelOpen = () => !!document.querySelector('#forge.open,#spawnTool.open');
 
+  // A cleared level's fireworks burst in the room around you (quest/cpp/fireworks.h); the page keeps their timing and sounds.
+  if (NATIVE && typeof window.QuestNative.fireworks === 'function')
+    SHOW.remote = r => window.QuestNative.fireworks(`rocket ${r.colour.slice(1)} ${r.size.toFixed(2)} ${r.style} ${r.slot.toFixed(3)}`);
+  // The app's sparks outlive the page's rockets: tell it when the next round has begun.
+  let wasInRound = false;
+  function clearFireworks() {
+    const inRound = G.state === 'play' || G.state === 'boss';
+    if (inRound && !wasInRound && SHOW.remote) window.QuestNative.fireworks('clear');
+    wasInRound = inRound;
+  }
+
   let hot = null;                                    // the Forge button under the pointer
   function drawCursor() {
-    const overPanel = !!ctl.point && !blocked() && panelOpen();
+    const overPanel = !!ctl.point && !blocked() && (panelOpen() || window.CITY);   // the city fills the screen, the canvas only its middle
     const under = overPanel ? document.elementFromPoint(ctl.point.u * innerWidth, ctl.point.v * innerHeight) : null;
     const now = under && under.closest('#spawnTool button');
     if (now !== hot) { if (hot) hot.classList.remove('hot'); if (now) now.classList.add('hot'); hot = now; }
@@ -168,6 +179,7 @@
     steer(dt);
     syncForge(dt);
     gameFrame(ts);
+    clearFireworks();
     if (window.QuestScene) window.QuestScene.publish(ctl.view, blocked());   // the 3D views' picture of this frame
     drawTitleHint();
     drawCursor();

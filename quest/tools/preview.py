@@ -60,7 +60,7 @@ def angle_dir():
 
 def build():
     exe, cpp = WORK / "preview.exe", ROOT / "quest" / "cpp"
-    sources = [ROOT / "quest/tools/preview.cpp", cpp / "scene3d.cpp", cpp / "views.cpp", cpp / "effects.cpp"]
+    sources = [ROOT / "quest/tools/preview.cpp", cpp / "scene3d.cpp", cpp / "views.cpp", cpp / "effects.cpp", cpp / "fireworks.cpp", cpp / "fireworks_draw.cpp"]
     newest = max(p.stat().st_mtime for p in [*sources, *cpp.glob("*.h")])
     if exe.exists() and exe.stat().st_mtime > newest:
         return exe

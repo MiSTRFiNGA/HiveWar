@@ -10,7 +10,7 @@ with sync_playwright() as pw:
       G.credits=1800; G.level=2; startDebrief(); })()""")
     p.wait_for_timeout(900); p.screenshot(path=f"{OUT}/01_debrief_counting.png")
     p.wait_for_timeout(4200); p.screenshot(path=f"{OUT}/02_debrief_fireworks.png")
-    print("debrief done:", p.evaluate("G.debriefDone"), "fireworks:", p.evaluate("G.fireworks.length"))
+    print("debrief done:", p.evaluate("G.debriefDone"), "fireworks:", p.evaluate("SHOW.busy"))
     p.evaluate("G.state='shop'"); p.wait_for_timeout(500)
     p.screenshot(path=f"{OUT}/03_armory.png")
     print("start weapon:", p.evaluate("G.meta.startWeapon"), "owned:", p.evaluate("Object.keys(G.meta.weaponsOwned||{})"))
