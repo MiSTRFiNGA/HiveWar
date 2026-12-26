@@ -56,17 +56,22 @@ const muzzles = [], white = new THREE.Color(1, 1, 1), hot = new THREE.Color(3, 2
 const laneX = (x, y) => (x - CFG.W / 2) / roadHalfWidthAtY(y) * LANE;
 const laneZ = y => (y - playerY()) * M;                              // the squad's front row stands at z = 0
 
-function windowGlow(img) {                                          // lit rooms: some of the dark window glass glows orange
-  const n = 512, c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently: true });
+// Where the nine windows are in each wall picture (shares of its width and height): column and row middles, width, height.
+const WINDOWS = {
+  brick: [[0.178, 0.497, 0.822], [0.145, 0.475, 0.805], 0.1, 0.16], office: [[0.18, 0.5, 0.825], [0.155, 0.475, 0.815], 0.19, 0.18],
+  stone: [[0.17, 0.5, 0.825], [0.17, 0.495, 0.82], 0.12, 0.19], plaster: [[0.2, 0.5, 0.79], [0.15, 0.475, 0.8], 0.11, 0.17],
+};
+const LIT = [1, 5, 6];                                              // which of the nine have somebody's light on
+
+function windowGlow(name, img) {                                    // the lit rooms, keeping the window's own bars and panes
+  const n = 512, c = document.createElement('canvas'), g = c.getContext('2d'), [cols, rows, w, h] = WINDOWS[name];
   c.width = c.height = n;
-  g.drawImage(img, 0, 0, n, n);
-  const d = g.getImageData(0, 0, n, n), a = d.data;
-  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
-    const i = (y * n + x) * 4, cell = Math.floor(y * 3 / n) * 3 + Math.floor(x * 3 / n), lit = cell === 1 || cell === 5 || cell === 6;
-    const lum = a[i] * 0.3 + a[i + 1] * 0.6 + a[i + 2] * 0.1, k = lit ? Math.max(0, Math.min(1, (72 - lum) / 34)) : 0;
-    a[i] = 255 * k; a[i + 1] = 118 * k; a[i + 2] = 34 * k; a[i + 3] = 255;
+  g.fillStyle = '#000'; g.fillRect(0, 0, n, n);
+  for (const i of LIT) {
+    const x = (cols[i % 3] - w / 2) * n, y = (rows[Math.floor(i / 3)] - h / 2) * n;
+    g.globalCompositeOperation = 'source-over'; g.fillStyle = '#ff8a30'; g.fillRect(x, y, w * n, h * n);
+    g.globalCompositeOperation = 'overlay'; g.drawImage(img, x / n * img.width, y / n * img.height, w * img.width, h * img.height, x, y, w * n, h * n);
   }
-  g.putImageData(d, 0, 0);
   const t = new THREE.CanvasTexture(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace;
   return t;
@@ -171,7 +176,7 @@ async function start() {
     t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8;
     return [n, t];
   })));
-  const wall = n => new THREE.MeshLambertMaterial({ map: paints[n], vertexColors: true, emissive: '#ffffff', emissiveMap: windowGlow(paints[n].image), emissiveIntensity: 0 });
+  const wall = n => new THREE.MeshLambertMaterial({ map: paints[n], vertexColors: true, emissive: '#ffffff', emissiveMap: windowGlow(n, paints[n].image), emissiveIntensity: 0 });
   const floor = n => new THREE.MeshLambertMaterial({ map: paints[n], vertexColors: true });
   materials = {
     brick: wall('brick'), office: wall('office'), stone: wall('stone'), plaster: wall('plaster'),
@@ -419,7 +424,7 @@ function drawEffects(dt) {
     glow.add(x, 0.3, z, 9, 0.5, 0.32, 0.14, 0.42);
   }
   smoke = smoke.filter(s => (s.t += dt) < s.life).slice(-160);
-  for (const s of smoke) { const f = s.t / s.life; puffsDark.add(s.x, s.y + f * 2.4, s.z, s.size * (1 + f * 1.6), s.dark, s.dark * 0.95, s.dark * 0.9, 0.5 * (1 - f)); }
+  for (const s of smoke) { const f = s.t / s.life; puffsDark.add(s.x, s.y + f * 2.4, s.z, s.size * (1 + f * 1.6), s.dark, s.dark * 0.95, s.dark * 0.9, 0.2 * (1 - f)); }
   hazard.forEach((h, i) => { const r = rollers[i]; h.visible = !!r; if (r) { h.position.set(laneX(r.x, r.y), 0.6, laneZ(r.y)); h.rotation.x = G.t * 6; h.material.color.set(r.armored ? '#565d66' : '#a34b2a'); } });
   dmgnums.each(d => write(String(d.val), at(laneX(d.x, d.y), 2.4, laneZ(d.y)), 24, d.val >= 10 ? '#ff9a2b' : '#ffffff', '#3a1604'));
 }
