@@ -520,4 +520,4 @@ hook('px2game', old => e => {
 CFG.scrollSpd = SCROLL;
 const logo = new Image(); logo.src = 'assets/city/logo.webp';             // the title screen draws it in place of the plain words
 window.CITY3D = { render, sound, logo, info: () => ready && { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, place, quality, ...swarm.info() } };
-start().catch(e => { console.error('city: ' + (e && e.stack || e)); });
+start().catch(e => { console.error('city: ' + (e && e.stack || e)); }).finally(() => $('#boot') && $('#boot').remove());   // the loading logos go when there is a game to see

@@ -45,6 +45,21 @@
 </head>
 <body>
 <canvas id="game"></canvas>
+<script>window.CITY = /[?&]city(?:[=&]|$)/.test(location.search);</script>
+<script>
+// City version: Eric's alien first, then the game's own logo from the moment it has arrived until the city can be drawn.
+if (window.CITY) {
+  const boot = document.createElement('div'), pic = new Image(), logo = new Image();
+  boot.id = 'boot';
+  boot.style.cssText = 'position:fixed;inset:0;z-index:9999;background:#07080c;display:flex;align-items:center;justify-content:center';
+  pic.style.cssText = 'max-width:min(86vw,900px);max-height:70vh';
+  pic.alt = ''; pic.src = 'assets/city/alien.webp'; logo.src = 'assets/city/logo.webp';
+  boot.append(pic); document.body.append(boot);
+  const swap = () => { pic.src = logo.src; pic.alt = 'HiVE WAR'; };
+  const alienSeen = pic.decode().catch(() => {}).then(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+  Promise.all([alienSeen, logo.decode()]).then(swap).catch(e => console.warn('boot: the logo did not load', e));
+}
+</script>
 <div id="hud"></div>
 <script>
 'use strict';

@@ -23,10 +23,31 @@ WWW=$G/src/main/assets/public
 rm -rf "$WWW" && mkdir -p "$WWW"
 cp -r "$SRC/assets" "$SRC/sounds" "$SRC/index.html" "$SRC/city3d.js" "$WWW/"
 sed -i 's#<script>if (/\[?&\]city.*</script>#<script src="city3d.js"></script>#' "$WWW/index.html"
+sed -i 's#<script>window.CITY = .*</script>#<script>window.CITY = true;</script>#' "$WWW/index.html"
+grep -q '^<script>window.CITY = true;' "$WWW/index.html" || { echo "loading logo switch not found in index.html" >&2; exit 1; }
 grep -q '^<script src="city3d.js"></script>' "$WWW/index.html" || { echo "city switch not found in index.html" >&2; exit 1; }
 printf '<?xml version="1.0" encoding="utf-8"?>\n<widget version="1.0.0" xmlns="http://www.w3.org/ns/widgets"><access origin="*" /></widget>\n' > "$G/src/main/res/xml/config.xml"
 cp "$PROJ/capacitor.config.json" "$G/src/main/assets/capacitor.config.json"
 [ -f "$G/src/main/assets/capacitor.plugins.json" ] || echo '[]' > "$G/src/main/assets/capacitor.plugins.json"
+# Eric's alien is the first thing on the screen while the app starts; the game's own logo follows it inside the page.
+mkdir -p "$G/src/main/res/drawable-nodpi"
+python - "$SRC/assets/city/alien.webp" "$G/src/main/res" <<'PY'
+import re, sys
+from PIL import Image
+alien, res = Image.open(sys.argv[1]).convert('RGBA'), sys.argv[2]
+alien.thumbnail((560, 560))                                      # Android shows only the middle circle, two thirds of the square
+square = Image.new('RGBA', (960, 960)); square.alpha_composite(alien, ((960 - alien.width) // 2, (960 - alien.height) // 2))
+square.save(res + '/drawable-nodpi/boot_alien.png')
+path = res + '/values/styles.xml'; text = open(path, encoding='utf-8').read()
+style = """<style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">#07080c</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/boot_alien</item>
+        <item name="postSplashScreenTheme">@style/AppTheme.NoActionBar</item>
+    </style>"""
+text, n = re.subn(r'<style name="AppTheme.NoActionBarLaunch".*?</style>', style, text, flags=re.S)
+assert n == 1, 'launch style not found'
+open(path, 'w', encoding='utf-8').write(text)
+PY
 (cd "$PROJ/android" && ./gradlew.bat assembleDebug -q --console=plain)
 mkdir -p "$OUT"
 cp "$G/build/outputs/apk/debug/app-debug.apk" "$OUT/HiVE-WAR-City-$VERSION.apk"
