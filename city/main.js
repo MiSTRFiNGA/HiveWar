@@ -1,0 +1,487 @@
+// HiVE WAR's city: draws the running game as a real 3D street. The rules live in index.html and are not touched here;
+// this file only reads the game's state each frame (squad, enemies, gates, shots, boss) and draws it.
+// On with index.html?city. Built into city3d.js by city/build.mjs.
+import * as THREE from 'three';
+import { Crowd, still } from './models.js';
+import { Street, ROAD } from './street.js';
+
+/* global G, CFG, EDIT, ENT, IMGS, WEAPONS, enemies, bullets, gates, pickups, dmgnums, strikes, arcs, rollers, BOSS_KINDS, BOSS_ATTACKS */
+const M = 0.06;                          // metres of street per pixel of the game's screen height
+const LANE = 6.4;                        // where the game's lane edge falls, metres from the middle of the road
+const SCROLL = 62, RUSH = 1.5;           // the street rolls slower than the old corridor, the enemies run faster
+const EYE = { y: 17.5, z: 12.5, lookZ: -9.5, fov: 44 };
+const ENEMY = [['rotter', 'shambler'], ['slime'], ['cyber_mutant'], ['node_spawn'], ['crawler'], ['psychoid'], ['shambler'], ['runner'], ['crawler'],
+  ['brute'], ['armored_dead'], ['necro_node'], ['mutant_enforcer'], ['zombie_colossus'], ['slime'], ['node_spawn'], ['rotter']];
+const CROWDS = { rotter: 420, shambler: 420, runner: 220, crawler: 160, slime: 60, cyber_mutant: 80, node_spawn: 60, psychoid: 30, brute: 60,
+  armored_dead: 80, necro_node: 12, mutant_enforcer: 40, zombie_colossus: 12, praetorian: 2 };
+const FLOATS = { node_spawn: 0.9, psychoid: 0.8 };
+const PROPS = ['rubble', 'boxes', 'drum', 'barrier', 'barrel'];
+const PAINTINGS = ['brick', 'office', 'stone', 'plaster', 'shops', 'asphalt', 'paving', 'roof'];
+const TALL = 0.088;                      // metres of height per pixel of an enemy's radius
+const CORPSE_SECONDS = 2.6;
+// Quality steps, best first. Phones start on the second; any device that cannot hold the pace steps down by itself.
+const QUALITY = [{ sharp: 1.5, shadow: 2048, bodies: 90 }, { sharp: 1.15, shadow: 1024, bodies: 50 }, { sharp: 0.9, shadow: 1024, bodies: 30 }, { sharp: 0.75, shadow: 0, bodies: 16 }];
+const TOO_SLOW = 1 / 42, WATCH_SECONDS = 2.5;
+const MOODS = {
+  noon:  { sky: '#a9c6d8', fog: '#b9c9cf', near: 38, far: 105, sun: '#fff0d2', sunK: 3.1, amb: '#b9cfe6', ground: '#8a7a66', ambK: 1.75, windows: 0.0, from: [-22, 34, 14] },
+  dusk:  { sky: '#d98a5c', fog: '#b9785a', near: 32, far: 98, sun: '#ffb27a', sunK: 3.3, amb: '#b3a6cf', ground: '#7a5a4a', ambK: 2.1, windows: 0.9, from: [-20, 30, -12] },
+  night: { sky: '#1b2536', fog: '#26303f', near: 28, far: 88, sun: '#9fc0ff', sunK: 1.7, amb: '#5f78a6', ground: '#5a463c', ambK: 2.2, windows: 1.6, from: [-18, 32, 10] },
+};
+const MOOD_OF = ['noon', 'dusk', 'night', 'noon', 'dusk', 'night', 'noon', 'dusk', 'night', 'night'];
+
+// While the street shows, the game's own display moves out of the crowd's way: numbers top left, buttons top right.
+const STYLE = `
+body.city #hud{left:0!important;top:0!important;width:100vw!important;transform:none!important}
+body.city #hud .lvl{color:#fff!important;font-size:15px!important;text-shadow:0 2px 3px #000!important;opacity:.85}
+body.city #hud .wpnName{font-size:15px!important;color:#fff!important;text-shadow:0 2px 3px #000!important}
+@media (min-aspect-ratio:1/1){
+ body.city #hud .row1,body.city #hud .row2{display:flex!important;justify-content:flex-start!important;gap:16px;width:auto!important;margin:0!important;padding:10px 0 0 18px!important}
+ body.city #hud .cash,body.city #hud .lvl,body.city #hud .squad{margin:0!important;position:static!important;flex:none!important;transform:none!important}
+ body.city #hud .cash{order:2}body.city #hud .lvl{order:3}
+ body.city #hud .ctrls{position:fixed!important;left:auto!important;right:14px!important;top:12px!important}
+}`;
+
+const $ = (name) => document.querySelector(name);
+const load = {
+  buffer: url => fetch(url).then(r => { if (!r.ok) throw new Error(`${url}: ${r.status}`); return r.arrayBuffer(); }),
+  texture: url => new THREE.TextureLoader().loadAsync(url).then(t => { t.colorSpace = THREE.SRGBColorSpace; return t; }),
+};
+
+let quality = /Android|iPhone|iPad|Mobi/i.test(navigator.userAgent) ? 1 : 0, watched = 0, frames = 0;
+let ready = false, drawn = false, renderer, scene, camera, street, sun, sky, fx, ink, crowds = {}, squad, bolts, glow, puffs, puffsDark, panels, tank, hazard, rings;
+let materials, mood = null, corpses = [], smoke = [], lastT = 0, camX = 0, squadX = 0, lastX = 0;
+const muzzles = [], white = new THREE.Color(1, 1, 1), hot = new THREE.Color(3, 2.6, 2.2), tint = new THREE.Color(), v = new THREE.Vector3(), m4 = new THREE.Matrix4();
+
+// ---- the game's screen -> the street ----
+const laneX = (x, y) => (x - CFG.W / 2) / roadHalfWidthAtY(y) * LANE;
+const laneZ = y => (y - playerY()) * M;                              // the squad's front row stands at z = 0
+
+function windowGlow(img) {                                          // lit rooms: some of the dark window glass glows orange
+  const n = 512, c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently: true });
+  c.width = c.height = n;
+  g.drawImage(img, 0, 0, n, n);
+  const d = g.getImageData(0, 0, n, n), a = d.data;
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const i = (y * n + x) * 4, cell = Math.floor(y * 3 / n) * 3 + Math.floor(x * 3 / n), lit = cell === 1 || cell === 5 || cell === 6;
+    const lum = a[i] * 0.3 + a[i + 1] * 0.6 + a[i + 2] * 0.1, k = lit ? Math.max(0, Math.min(1, (72 - lum) / 34)) : 0;
+    a[i] = 255 * k; a[i + 1] = 118 * k; a[i + 2] = 34 * k; a[i + 3] = 255;
+  }
+  g.putImageData(d, 0, 0);
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+function softDot() {
+  const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = c.height = 64;
+  const r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(0.35, 'rgba(255,255,255,.55)'); r.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = r; g.fillRect(0, 0, 64, 64);
+  return new THREE.CanvasTexture(c);
+}
+
+function wornPaint() {
+  const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = c.height = 128;
+  g.fillStyle = '#fff'; g.fillRect(0, 0, 128, 128);
+  g.globalCompositeOperation = 'destination-out';
+  for (let i = 0; i < 260; i++) { g.globalAlpha = 0.25 + Math.random() * 0.5; g.fillRect(Math.random() * 128, Math.random() * 128, 1 + Math.random() * 7, 1 + Math.random() * 4); }
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+}
+
+// A pool of camera-facing soft dots (muzzle flash, fire, smoke), drawn in one call.
+class Dots {
+  constructor(max, map, blending) {
+    this.max = max; this.n = 0;
+    const g = new THREE.BufferGeometry();
+    this.p = new Float32Array(max * 3); this.c = new Float32Array(max * 4); this.s = new Float32Array(max);
+    g.setAttribute('position', new THREE.BufferAttribute(this.p, 3).setUsage(THREE.DynamicDrawUsage));
+    g.setAttribute('tint', new THREE.BufferAttribute(this.c, 4).setUsage(THREE.DynamicDrawUsage));
+    g.setAttribute('size', new THREE.BufferAttribute(this.s, 1).setUsage(THREE.DynamicDrawUsage));
+    this.points = new THREE.Points(g, new THREE.ShaderMaterial({
+      uniforms: { map: { value: map }, px: { value: 1 } }, transparent: true, depthWrite: false, blending,
+      vertexShader: 'attribute vec4 tint; attribute float size; uniform float px; varying vec4 c; void main(){ c = tint; vec4 e = modelViewMatrix * vec4(position,1.); gl_Position = projectionMatrix * e; vec4 n = projectionMatrix * vec4(e.xy, min(-.2, e.z + size * .75), 1.); gl_Position.z = n.z / n.w * gl_Position.w; gl_PointSize = size * px / -e.z; }',
+      fragmentShader: 'uniform sampler2D map; varying vec4 c; void main(){ gl_FragColor = c * texture2D(map, gl_PointCoord).a; }',
+    }));
+    this.points.frustumCulled = false;
+  }
+  add(x, y, z, size, r, g, b, a) {
+    if (this.n >= this.max) return;
+    const i = this.n++;
+    this.p.set([x, y, z], i * 3); this.c.set([r * a, g * a, b * a, a], i * 4); this.s[i] = size;
+  }
+  end() {
+    const g = this.points.geometry; g.setDrawRange(0, this.n); this.n = 0;
+    for (const k of ['position', 'tint', 'size']) g.attributes[k].needsUpdate = true;
+  }
+}
+
+function makeTank() {
+  const g = new THREE.Group(), mat = c => new THREE.MeshLambertMaterial({ color: c });
+  const box = (w, h, d, x, y, z, c) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(c)); b.position.set(x, y, z); b.castShadow = true; g.add(b); };
+  for (const s of [-1, 1]) box(0.75, 0.85, 4.2, s * 1.15, 0.45, 0, '#23282c');
+  box(2.1, 0.75, 3.9, 0, 0.85, 0, '#4f7f92'); box(1.6, 0.6, 1.9, 0, 1.5, 0.2, '#6da7bd'); box(0.26, 0.26, 2.9, 0, 1.55, -2.0, '#2b3338'); box(0.5, 0.1, 0.5, 0.3, 1.85, 0.5, '#7ff4ff');
+  g.visible = false;
+  return g;
+}
+
+// A gate is two posts and a glowing sheet between them. Six are plenty: the game keeps a few at a time.
+function makePanels() {
+  return Array.from({ length: 10 }, () => {
+    const g = new THREE.Group(), steel = new THREE.MeshLambertMaterial({ color: '#59636b' });
+    const sheet = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.5, side: THREE.DoubleSide, depthWrite: false }));
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(1, 0.16, 0.2), new THREE.MeshBasicMaterial());
+    const posts = [0, 1].map(() => { const p = new THREE.Mesh(new THREE.BoxGeometry(0.36, 2.0, 0.42), steel); p.castShadow = true; return p; });
+    g.add(sheet, bar, ...posts);
+    g.userData = { sheet, bar, posts };
+    g.visible = false;
+    scene.add(g);
+    return g;
+  });
+}
+
+async function start() {
+  const base = 'assets/city/';
+  renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.12;
+  renderer.domElement.id = 'city';
+  fx = document.createElement('canvas');
+  fx.id = 'cityInk';
+  ink = fx.getContext('2d');
+  const css = document.createElement('style'); css.textContent = STYLE; document.head.appendChild(css);
+  for (const [el, z] of [[renderer.domElement, 0], [fx, 1]]) {
+    el.style.cssText = `position:fixed;left:0;top:0;width:100vw;height:100vh;z-index:${z};display:none;pointer-events:none`;
+    document.body.appendChild(el);
+  }
+  scene = new THREE.Scene();
+  scene.fog = new THREE.Fog('#fff', 30, 100);
+  camera = new THREE.PerspectiveCamera(EYE.fov, 1, 1, 220);
+  sky = new THREE.HemisphereLight('#fff', '#888', 1.4);
+  sun = new THREE.DirectionalLight('#fff', 3);
+  sun.castShadow = true;
+  Object.assign(sun.shadow.camera, { left: -34, right: 34, top: 40, bottom: -34, near: 1, far: 120 });
+  sun.shadow.bias = -0.0008; sun.shadow.normalBias = 0.05;
+  scene.add(sky, sun, sun.target);
+
+  const paints = Object.fromEntries(await Promise.all(PAINTINGS.map(async n => {
+    const t = await load.texture(`${base}${n}.jpg`);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8;
+    return [n, t];
+  })));
+  const wall = n => new THREE.MeshLambertMaterial({ map: paints[n], vertexColors: true, emissive: '#ffffff', emissiveMap: windowGlow(paints[n].image), emissiveIntensity: 0 });
+  const floor = n => new THREE.MeshLambertMaterial({ map: paints[n], vertexColors: true });
+  materials = {
+    brick: wall('brick'), office: wall('office'), stone: wall('stone'), plaster: wall('plaster'),
+    shops: floor('shops'), asphalt: floor('asphalt'), paving: floor('paving'), roof: floor('roof'),
+    flat: new THREE.MeshLambertMaterial({ vertexColors: true }), lamp: new THREE.MeshBasicMaterial({ color: '#ffd9a0' }),
+    paint: new THREE.MeshLambertMaterial({ vertexColors: true, map: wornPaint(), transparent: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
+  };
+  const props = Object.fromEntries(await Promise.all(PROPS.map(async n =>
+    [n, still(...await Promise.all([load.buffer(`${base}${n}.bin`), load.texture(`${base}${n}.jpg`)]))])));
+  street = new Street(scene, materials, props);
+  await Promise.all(Object.entries(CROWDS).map(async ([n, max]) => {
+    const [b, t] = await Promise.all([load.buffer(`${base}${n}.bin`), load.texture(`${base}${n}.jpg`)]);
+    t.flipY = false; t.needsUpdate = true;
+    crowds[n] = new Crowd(b, t, max, 0.42);
+  }));
+  const skin = await load.texture(`${base}soldier.png`);
+  skin.minFilter = skin.magFilter = THREE.NearestFilter; skin.generateMipmaps = false;
+  squad = new Crowd(await load.buffer(`${base}soldier.bin`), skin, 60, 0.25);
+  for (const c of [...Object.values(crowds), squad]) scene.add(c.mesh);
+
+  bolts = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ toneMapped: false }), 700);
+  bolts.setColorAt(0, white); bolts.frustumCulled = false; scene.add(bolts);
+  const dot = softDot();
+  glow = new Dots(900, dot, THREE.CustomBlending);
+  glow.points.material.blendSrc = THREE.OneFactor; glow.points.material.blendDst = THREE.OneFactor;
+  puffsDark = new Dots(400, dot, THREE.CustomBlending);
+  puffsDark.points.material.blendSrc = THREE.OneFactor; puffsDark.points.material.blendDst = THREE.OneMinusSrcAlphaFactor;
+  puffsDark.points.renderOrder = 1; glow.points.renderOrder = 2;
+  scene.add(puffsDark.points, glow.points);
+  panels = makePanels();
+  tank = [makeTank(), makeTank()]; scene.add(...tank);
+  const flatRing = () => { const r = new THREE.Mesh(new THREE.CircleGeometry(1, 40), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.4, depthWrite: false })); r.rotation.x = -Math.PI / 2; r.visible = false; scene.add(r); return r; };
+  rings = [flatRing(), flatRing()];
+  hazard = Array.from({ length: 6 }, () => { const b = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.6, 1.6, 14), new THREE.MeshLambertMaterial({ color: '#a34b2a' })); b.rotation.z = Math.PI / 2; b.visible = false; b.castShadow = true; scene.add(b); return b; });
+  addEventListener('resize', fitCity);
+  setQuality(quality);
+  Object.assign($('#game').style, { background: 'transparent', position: 'relative', zIndex: 2 });
+  ready = true;
+}
+
+function fitCity() {
+  const w = innerWidth, h = innerHeight, ratio = Math.min(devicePixelRatio || 1, QUALITY[quality].sharp);
+  renderer.setPixelRatio(ratio);
+  renderer.setSize(w, h, false);
+  fx.width = w; fx.height = h;
+  camera.aspect = w / h;
+  // A tall phone screen steps back until the whole road fits across it.
+  camera.userData.back = Math.max(1, 1.02 / camera.aspect);
+  camera.fov = EYE.fov;
+  camera.updateProjectionMatrix();
+  const px = h * ratio / 2 / Math.tan(camera.fov * Math.PI / 360);
+  for (const d of [glow, puffsDark]) d.points.material.uniforms.px.value = px;
+}
+
+function setQuality(step) {
+  quality = step;
+  const { shadow } = QUALITY[step];
+  sun.castShadow = shadow > 0;
+  if (shadow) { sun.shadow.mapSize.set(shadow, shadow); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
+  watched = frames = 0;
+  fitCity();
+}
+
+function keepPace(seconds) {                                       // a pause or a hidden page is not slowness
+  if (seconds <= 0 || seconds > 1 || document.hidden) return;
+  watched += seconds; frames++;
+  if (watched < WATCH_SECONDS) return;
+  if (watched / frames > TOO_SLOW && quality < QUALITY.length - 1) setQuality(quality + 1);
+  else watched = frames = 0;
+}
+
+function setMood(level) {
+  const name = MOOD_OF[(level - 1) % MOOD_OF.length];
+  if (name === mood) return;
+  mood = name;
+  const k = MOODS[name];
+  scene.background = new THREE.Color(k.sky);
+  scene.fog.color.set(k.fog); 
+  sky.color.set(k.amb); sky.groundColor.set(k.ground); sky.intensity = k.ambK;
+  sun.color.set(k.sun); sun.intensity = k.sunK;
+  sun.position.set(...k.from).add(v.set(0, 0, -14)); sun.target.position.set(0, 0, -14);
+  for (const n of ['brick', 'office', 'stone', 'plaster']) materials[n].emissiveIntensity = k.windows;
+  materials.lamp.color.set(name === 'noon' ? '#d8d4c4' : '#ffd08a');
+}
+
+const at = (x, y, z) => { v.set(x, y, z).project(camera); return v.z > 1 ? null : { x: (v.x + 1) / 2 * fx.width, y: (1 - v.y) / 2 * fx.height, k: fx.height / 900 }; };
+function write(text, p, size, fill, edge = '#0b0f14', font = '900', italic = true) {
+  if (!p) return;
+  const s = Math.max(9, size * p.k);
+  ink.font = `${italic ? 'italic ' : ''}${font} ${s}px "Segoe UI",system-ui,sans-serif`;
+  ink.lineWidth = Math.max(2, s * 0.17); ink.strokeStyle = edge; ink.fillStyle = fill;
+  ink.strokeText(text, p.x, p.y); ink.fillText(text, p.x, p.y);
+}
+
+function drawEnemies(dt) {
+  for (const c of Object.values(crowds)) c.begin();
+  enemies.each(e => {
+    if (e.mode === 1) return;
+    const set = ENEMY[e.kind] || ENEMY[0], name = set[e._pi % set.length], z = laneZ(e.y), x = laneX(e.x, e.y);
+    const h = e.r * TALL * (e.horde ? 1.05 : 1.2) * (0.94 + (e._pi % 7) * 0.02);
+    const biting = e.mode === 2 || z > -1.6;
+    const hurt = e.hp < (e._was ?? e.hp); e._was = e.hp;
+    if (hurt) e._lit = 0.07; else if (e._lit > 0) e._lit -= dt;
+    const c = e._lit > 0 ? hot : e.buffed ? tint.set('#e3b6ff') : e.acidT > 0 ? tint.set('#b7ff9a') : white;
+    const yaw = Math.max(-0.6, Math.min(0.6, (squadX - x) * 0.05)) + (e._pi % 5 - 2) * 0.05;
+    crowds[name].add(x, (FLOATS[name] || 0) + 0.02, z, h, yaw, biting ? 'attack' : 'walk', e.t + e._pi * 0.37, c);
+    if (!e.horde && e.hp < e.maxhp) bar(at(x, h + 0.5, z), 34 + h * 6, e.hp / e.maxhp, '#ff4b38');
+  });
+  const B = G.boss;
+  if (B && !B.goneAt) {
+    const s = 300 * ENT(BOSS_KINDS[B.kind].id).scale, z = Math.min(-7, laneZ(B.y + s * 0.45)), x = laneX(B.x, B.y + s * 0.45);
+    const body = B.queen ? 'necro_node' : B.kind === 'praetorian' ? 'praetorian' : 'zombie_colossus', h = 7.4 * s / 300;
+    const drop = B.landed ? 0 : Math.max(0, -laneZ(B.y + s * 0.45) - 7) * 0.25;
+    const clip = B.dead ? 'die' : B.attack ? 'attack' : 'walk';
+    crowds[body].add(x, drop, z, h, 0, clip, B.dead ? 1.6 - Math.max(0, G.bossKillT || 0) : B.attack ? B.attackClock : B.t, white, !B.dead && !B.attack);
+    drawBossThreat(B, x, z, h);
+  } else rings.forEach(r => { r.visible = false; });
+  corpses = corpses.filter(c => (c.t += dt) < CORPSE_SECONDS);
+  for (const c of corpses) {
+    if (!(G.boss && G.boss.landed)) c.z += CFG.scrollSpd * M * dt;
+    const sink = Math.max(0, c.t - CORPSE_SECONDS + 0.7) * 0.9;
+    crowds[c.name].add(c.x, 0.02 - sink, c.z, c.h, c.yaw, 'die', c.t * 1.7, tint.setScalar(Math.max(0.45, 1 - c.t * 0.3)), false);
+  }
+  for (const c of Object.values(crowds)) c.end();
+}
+
+function bar(p, w, frac, col) {
+  if (!p) return;
+  w *= p.k; const h = Math.max(3, 5 * p.k);
+  ink.fillStyle = 'rgba(8,10,14,.8)'; ink.fillRect(p.x - w / 2 - 1, p.y - 1, w + 2, h + 2);
+  ink.fillStyle = col; ink.fillRect(p.x - w / 2, p.y, w * Math.max(0, Math.min(1, frac)), h);
+}
+
+function drawBossThreat(B, x, z, h) {
+  if (!B.dead && B.maxhp > 0) {
+    const w = Math.min(520, fx.width * 0.6), l = (fx.width - w) / 2, y = camera.aspect > 1 ? 40 : 112;
+    ink.fillStyle = 'rgba(8,10,14,.78)'; ink.fillRect(l - 3, y - 3, w + 6, 20);
+    ink.fillStyle = '#d5281f'; ink.fillRect(l, y, w * Math.max(0, B.hp / B.maxhp), 14);
+    write(bossName(B), { x: fx.width / 2, y: y - 9, k: 1 }, 19, '#ffe2dc');
+  }
+  rings.forEach(r => { r.visible = false; });
+  if (B.dead || !B.attack) return;
+  const a = BOSS_ATTACKS[B.attack], strike = B.attackClock >= a.tele, row = playerY(), k = Math.min(1, B.attackClock / a.tele);
+  const show = (ring, rx, rw, rd) => { ring.visible = true; ring.position.set(rx, 0.06, 0.4); ring.scale.set(rw, rd, 1); ring.material.color.set(strike ? '#fff' : a.col); ring.material.opacity = strike ? 0.75 : 0.18 + 0.4 * k; };
+  if (a.half) show(rings[0], laneX(B.attackX, row), a.half / roadHalfWidthAtY(row) * LANE, 1.9);
+  else bossCuts(B).forEach((sx, i) => { show(rings[i], laneX(sx, row), 42 / roadHalfWidthAtY(row) * LANE, 2.6);
+    if (strike) for (let j = 0; j < 7; j++) glow.add(laneX(sx, row), 0.4 + j * 0.5, 0.4, 1.5, 1, 0.45, 0.4, 0.8); });
+}
+
+function drawSquad3(dt) {
+  const n = squadShown(G.squad), y0 = playerY(), wide = roadHalfWidthAtY(y0);
+  squadX = laneX(G.px, y0);
+  const lean = Math.max(-0.45, Math.min(0.45, (squadX - lastX) / Math.max(dt, 0.001) * 0.035)); lastX = squadX;
+  const col = tint.set(SOLDIER_TIER_COLORS[Math.min(G.meta.soldierTier || 1, SOLDIER_TIER_COLORS.length) - 1]).clone().lerp(white, 0.75);
+  const stand = G.boss && G.boss.landed, w = WEAPONS[G.weapon], gun = new THREE.Color(w.col);
+  squad.begin(); muzzles.length = 0;
+  for (let i = 0; i < n; i++) {
+    const row = Math.floor(i / 7), inRow = i - row * 7, rowN = Math.min(7, n - row * 7), off = inRow - (rowN - 1) / 2;
+    const jig = Math.sin(i * 12.9898) * 0.16, x = squadX + off * (n > 10 ? 1.02 : 1.2) + jig, z = row * 1.42 + Math.abs(off) * 0.3 + Math.cos(i * 78.2) * 0.16;
+    squad.add(x, 0.02, z, 1.95, Math.PI - lean, 'walk', stand ? 0.02 : G.t + i * 0.13, G.squadFlash > 0 ? hot : col);
+    if (i < 21) muzzles.push([x + 0.14, z]);
+    if (Math.sin(G.t * w.rof * 6.283 + i * 2.1) > 0.35) { glow.add(x + 0.14, 1.36, z - 1.25, 1.5, gun.r, gun.g, gun.b, 0.9); glow.add(x + 0.14, 1.36, z - 1.2, 0.6, 1, 0.95, 0.8, 1); }
+  }
+  squad.end();
+  write(String(G.squad), at(squadX, 2.9, 0), 34, '#ffffff', '#0c3a55');
+  tank.forEach((t, i) => {
+    t.visible = G.vehicleT > 0;
+    if (t.visible) t.position.set(Math.max(-ROAD + 1.4, Math.min(ROAD - 1.4, squadX + (i ? 1 : -1) * 5.6)), 0, 1.4);
+  });
+  const drones = 2 * (G.perks['Drone Escort'] || 0);
+  for (let i = 0; i < drones; i++) { const a = G.t * 2.6 + i * 6.283 / drones; glow.add(squadX + Math.cos(a) * 3, 3, 0.8 + Math.sin(a) * 2, 1.1, 0.3, 0.95, 1, 1); }
+}
+
+function drawShots() {
+  let n = 0;
+  const c = new THREE.Color(WEAPONS[G.weapon].col).lerp(white, 0.35).multiplyScalar(1.5), big = WEAPONS[G.weapon].wid || 4;
+  bullets.each(b => {
+    if (n >= 700 || (!b.vis && !b.grenade)) return;
+    const z = laneZ(b.y), x = laneX(b.x, b.y);
+    if (z < -54) return;
+    const w = 0.05 + big * 0.012, len = b.grenade ? 0.7 : Math.min(2.2, 0.9 + (WEAPONS[G.weapon].len || 20) * 0.02);
+    m4.makeScale(b.grenade ? 0.3 : w, b.grenade ? 0.3 : w, len).setPosition(x, 1.25, z - 1.2);
+    bolts.setMatrixAt(n, m4); bolts.setColorAt(n++, b.grenade ? tint.set('#ffc060') : c);
+    if (b.grenade || big > 6) glow.add(x, 1.25, z - 0.8, 1.6, c.r * 0.5, c.g * 0.5, c.b * 0.5, 0.7);
+  });
+  const w = WEAPONS[G.weapon], reach = 26, firing = !G.paused && (G.boss || enemies.count() > 0);
+  for (let i = 0; firing && i < muzzles.length && n < 700; i++) {
+    const [mx, mz] = muzzles[i], f = (G.t * Math.min(4, 1.2 + w.rof * 0.25) + i * 0.381) % 1;
+    m4.makeScale(0.06, 0.06, 1.5).setPosition(mx, 1.3, mz - 1 - f * reach);
+    bolts.setMatrixAt(n, m4); bolts.setColorAt(n++, c);
+  }
+  bolts.count = n;
+  bolts.instanceMatrix.needsUpdate = bolts.instanceColor.needsUpdate = true;
+}
+
+function drawGates() {
+  panels.forEach(p => { p.visible = false; });
+  let i = 0;
+  for (const g of gates) {
+    if (!g.live || i >= panels.length) continue;
+    const y = g.y + g.h, z = laneZ(y);
+    if (z < -52) continue;
+    const r = gateRect({ lane: g.lane, y }), x0 = laneX(r.x, y), x1 = laneX(r.x + r.w, y), p = panels[i++], { sheet, bar, posts } = p.userData, w = x1 - x0;
+    const good = (g.kind === 'add' && g.val >= 0) || (g.kind === 'mul' && g.val >= 1) || g.kind.startsWith('wpn'), col = g.spent ? '#6b7278' : good ? '#1fa8ff' : '#ff3a1c';
+    p.visible = true; p.position.set((x0 + x1) / 2, 0, z);
+    sheet.scale.set(w, 1.7, 1); sheet.position.y = 0.95; sheet.material.color.set(col); sheet.material.opacity = g.spent ? 0.2 : 0.55;
+    bar.scale.set(w, 1, 1); bar.position.y = 1.85; bar.material.color.set(g.spent ? '#8b9298' : good ? '#a8e6ff' : '#ffc0a8');
+    posts.forEach((q, k) => q.position.set((k ? 1 : -1) * w / 2, 1, 0));
+    const centre = at((x0 + x1) / 2, 0.95, z); if (!centre) continue;
+    const near = at((x0 + x1) / 2, 2.0, z), size = Math.max(17, Math.abs(centre.y - near.y) / centre.k * 1.25);
+    ink.textBaseline = 'middle';
+    if (g.kind.startsWith('wpn') && !g.spent && IMGS.weaponIcons && IMGS.weaponIcons.ok) {
+      const cs = IMGS.weaponIcons.height, wi = g.wpnId != null ? g.wpnId : Math.min(WEAPON_LAST, G.weapon + 1 + g.val), s = size * 3 * centre.k, top = at((x0 + x1) / 2, 3.1 + Math.sin(G.t * 3) * 0.12, z);
+      glow.add((x0 + x1) / 2, 3.1, z, 4.5, 0.12, 0.5, 0.8, 0.6);
+      if (top) ink.drawImage(IMGS.weaponIcons.img || IMGS.weaponIcons, wi * cs, 0, cs, cs, top.x - s / 2, top.y - s / 2, s, s);
+      write((WEAPONS[wi] || WEAPONS[0]).name, centre, size * 0.55, '#fff', '#07304d');
+    } else write(g.spent ? '0' : g.kind === 'add' ? (g.val >= 0 ? '+' + g.val : String(g.val)) : 'x' + g.val, centre, size, '#fff', good ? '#07304d' : '#4d0f06');
+    ink.textBaseline = 'alphabetic';
+  }
+}
+
+function drawEffects(dt) {
+  pickups.each(p => { const k = p.kind === 0 ? [0.2, 0.6, 1] : [0.2, 1, 0.5]; glow.add(laneX(p.x, p.y), 0.5, laneZ(p.y), 0.8, ...k, 0.9); });
+  for (const s of strikes) {
+    const k = 1 - Math.max(0, Math.min(1, s.t / (s.boom ? 0.42 : 0.6))), x = laneX(s.x, s.y), z = laneZ(s.y), r = s.r * 0.045;
+    glow.add(x, 1 + k * 1.2, z, r * (2.2 + 3.2 * k), 1, 0.62 - 0.3 * k, 0.22, 1 - k);
+    glow.add(x, 1, z, r * 1.6, 1, 0.95, 0.8, Math.max(0, 1 - k * 2.2));
+    if (!s.smoked) { s.smoked = true; for (let i = 0; i < 5; i++) smoke.push({ x: x + (Math.random() - 0.5) * r, y: 0.8, z: z + (Math.random() - 0.5) * r, t: 0, life: 1.1 + Math.random() * 0.6, size: r * 1.6, dark: 0.16 }); }
+    if (!s.boom) for (let i = 0; i < 9; i++) glow.add(x, i * 2.2, z, 2.4 * (1 - k), 0.6, 0.9, 1, 1 - k);
+  }
+  for (const a of arcs) for (let i = 0; i <= 8; i++) { const f = i / 8, y = a.y1 + (a.y2 - a.y1) * f;
+    glow.add(laneX(a.x1 + (a.x2 - a.x1) * f, y) + (Math.random() - 0.5) * 0.4, 1.2 + Math.random() * 0.4, laneZ(y), 0.6, 0.55, 0.8, 1, Math.min(1, a.t / 0.14)); }
+  let n = 0;
+  splats.each(p => { if (n++ > 260) return;
+    if (p.spark) glow.add(laneX(p.x, p.y), 0.8, laneZ(p.y), 0.35, 1, 0.65, 0.25, Math.max(0, p.a));
+    else { tint.set(p._col || (p.red ? '#a02018' : '#4c9a2a')); puffsDark.add(laneX(p.x, p.y), 0.35, laneZ(p.y), 0.16 + p.r * 0.07, tint.r, tint.g, tint.b, Math.max(0, p.a)); } });
+  for (const [x, y, z] of street.fires()) {
+    if (z < -75 || z > 14) continue;
+    for (let i = 0; i < 6; i++) { const f = (G.t * 0.9 + i / 6 + x) % 1; glow.add(x + Math.sin(i * 9 + G.t * 3) * 0.5, y + f * 2.4, z + Math.cos(i * 7) * 0.4, 1.7 * (1 - f * 0.7), 1, 0.36 + 0.14 * (1 - f), 0.05, 0.42 * (1 - f)); }
+    glow.add(x, 0.4, z, 11 + Math.sin(G.t * 13 + x) * 0.6, 0.5, 0.17, 0.03, mood === 'noon' ? 0.22 : 0.5);
+    for (let i = 0; i < 7; i++) { const f = (G.t * 0.16 + i / 7) % 1; puffsDark.add(x + f * 3.4 + Math.sin(i * 5) * 0.4, y + 2 + f * 10, z - f * 2, 2.2 + f * 5.5, 0.09, 0.08, 0.08, 0.42 * Math.sin(f * 3.14)); }
+  }
+  if (mood !== 'noon') for (const [x, z] of street.lamps()) if (z > -60 && z < 12) {
+    glow.add(x, 5.7, z, 2.6, 1, 0.72, 0.36, 0.8);
+    glow.add(x, 0.3, z, 9, 0.5, 0.32, 0.14, 0.42);
+  }
+  smoke = smoke.filter(s => (s.t += dt) < s.life).slice(-160);
+  for (const s of smoke) { const f = s.t / s.life; puffsDark.add(s.x, s.y + f * 2.4, s.z, s.size * (1 + f * 1.6), s.dark, s.dark * 0.95, s.dark * 0.9, 0.5 * (1 - f)); }
+  hazard.forEach((h, i) => { const r = rollers[i]; h.visible = !!r; if (r) { h.position.set(laneX(r.x, r.y), 0.6, laneZ(r.y)); h.rotation.x = G.t * 6; h.material.color.set(r.armored ? '#565d66' : '#a34b2a'); } });
+  dmgnums.each(d => write(String(d.val), at(laneX(d.x, d.y), 2.4, laneZ(d.y)), 24, d.val >= 10 ? '#ff9a2b' : '#ffffff', '#3a1604'));
+}
+
+function progress() {
+  if (G.state !== 'play' || G.boss) return;
+  const w = Math.min(320, fx.width * 0.34), l = (fx.width - w) / 2, y = camera.aspect > 1 ? 18 : 104, p = Math.max(0, Math.min(1, G.levelT / levelDuration(G.level - 1)));
+  ink.fillStyle = 'rgba(8,10,14,.7)'; ink.fillRect(l - 3, y - 3, w + 6, 15);
+  ink.fillStyle = '#e8b21c'; ink.fillRect(l, y, w * p, 9);
+  write('☠', { x: l + w + 18, y: y + 11, k: 1 }, 20, '#ff6a52', '#0b0f14', '900', false);
+}
+
+function render() {
+  if (!ready || !['play', 'boss', 'perk'].includes(G.state)) return false;
+  drawn = true;
+  const now = performance.now() / 1000, still3 = G.paused || G.state === 'perk', dt = still3 ? 0 : Math.min(0.05, now - lastT);
+  if (!still3) keepPace(now - lastT);
+  lastT = now;
+  renderer.domElement.style.display = fx.style.display = 'block';
+  document.body.classList.add('city');
+  setMood(G.level);
+  ink.clearRect(0, 0, fx.width, fx.height);
+  ink.textAlign = 'center'; ink.lineJoin = 'round';
+  street.roll((G.scrollT || 0) * CFG.scrollSpd * M);
+  const shake = Math.min(1, (G.shake || 0) * 0.02), back = camera.userData.back;
+  camX += (squadX * 0.32 - camX) * Math.min(1, dt * 5);
+  camera.position.set(camX + (Math.random() - 0.5) * shake, EYE.y * back + (Math.random() - 0.5) * shake, EYE.z * back);
+  camera.lookAt(camX * 0.8, 0, EYE.lookZ * (1 + (back - 1) * 0.72));
+  const away = Math.hypot(EYE.y, EYE.z) * (back - 1);              // stepping back must not thicken the haze
+  scene.fog.near = MOODS[mood].near + away; scene.fog.far = MOODS[mood].far + away;
+  camera.updateMatrixWorld();
+  drawGates();
+  drawSquad3(dt);
+  drawEnemies(dt);
+  drawShots();
+  drawEffects(dt);
+  progress();
+  glow.end(); puffsDark.end();
+  renderer.render(scene, camera);
+  return true;
+}
+
+// ---- hooks into the game ----
+function hook(name, make) { const old = window[name]; window[name] = make(old); }
+hook('draw', old => function draw() { drawn = false; old(); if (ready && !drawn) { renderer.domElement.style.display = fx.style.display = 'none'; document.body.classList.remove('city'); } });
+hook('gore', old => function gore(x, y, kind) {
+  if (ready && corpses.length < QUALITY[quality].bodies) {
+    const set = ENEMY[kind] || ENEMY[0], row = enemyRow(kind), r = (row.r || 16) * (row.scale || 1) * 0.9;
+    corpses.push({ name: set[Math.floor(Math.random() * set.length)], x: laneX(x, y), z: laneZ(y), h: r * TALL, yaw: (Math.random() - 0.5) * 1.2, t: 0 });
+  }
+  return old(x, y, kind);
+});
+hook('worldCfg', old => () => ({ ...old(), approachMul: RUSH }));
+// The pointer steers in the street itself: the squad runs to the spot under the finger.
+hook('px2game', old => e => {
+  if (!ready || !['play', 'boss'].includes(G.state)) return old(e);
+
+  // Read across at the squad's own row, so moving the finger up or down does not push the squad sideways.
+  v.set(e.clientX / innerWidth * 2 - 1, new THREE.Vector3(0, 0, 0).project(camera).y, 0.5).unproject(camera).sub(camera.position);
+  const x = camera.position.x + v.x * (-camera.position.y / v.y);
+  return CFG.W / 2 + x / LANE * roadHalfWidthAtY(playerY());
+});
+CFG.scrollSpd = SCROLL;
+window.CITY3D = { render, info: () => ready && { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, mood, quality } };
+start().catch(e => { console.error('city: ' + (e && e.stack || e)); });

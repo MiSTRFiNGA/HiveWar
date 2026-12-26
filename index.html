@@ -2933,6 +2933,15 @@ function draw() {
   if (G.state === 'debrief') { drawDebrief(); cx.restore(); return; }
   if (G.state === 'shop')  { drawShop(); cx.restore(); return; }
 
+  const city = !!window.CITY3D && CITY3D.render();   // the 3D street stands in for everything in the corridor
+  if (city) cx.clearRect(-20, -20, CFG.W + 40, CFG.H + 40);
+  else drawCorridorAction();
+  drawRunOverlays(city);
+  cx.restore();
+  drawHud();
+}
+// Everything that happens in the flat corridor: gates, enemies, boss, shots, squad and effects.
+function drawCorridorAction() {
   drawHorizonBoss();
   drawBossProgressBar();
   drawFarHorde();
@@ -3255,6 +3264,9 @@ function draw() {
   cx.restore();
   dmgnums.each(d => { cx.globalAlpha = Math.max(0, d.a); cx.fillStyle = '#fff';   // owner 2026-08-03: white, was amber
     cx.font = 'bold 16px Segoe UI'; cx.textAlign = 'center'; cx.fillText(d.val, d.x, d.y); cx.globalAlpha = 1; });
+}
+// Banners over the action: kill streak, stage title, pause, perks, flash.
+function drawRunOverlays(city) {
   // Kill-streak sits on the BACKGROUND band (above the road/horizon) so it no longer blocks
   // enemies as they appear mid-corridor (task 5.3 — was CFG.W/2, 430).
   if (G.streak > 1 && G.streakT > 0) {
@@ -3283,13 +3295,13 @@ function draw() {
     cx.shadowColor = G.cueCol; cx.shadowBlur = 22; cx.fillStyle = G.cueCol; cx.fillText(G.cueText, 0, 0);
     cx.restore(); cx.globalAlpha = 1;
   }
-  cx.drawImage(ART.vignette, 0, 0);
+  if (!city) cx.drawImage(ART.vignette, 0, 0);
   if (G.paused) drawPausedOverlay();
   if (G.state === 'perk') drawPerks();
-  if(G.flashT>0){cx.globalAlpha=Math.min(.7,G.flashT*4);cx.fillStyle=G.flashT>.2?'#fff':'#6ff';cx.fillRect(0,0,CFG.W,CFG.H);cx.globalAlpha=1;}
+  if(G.flashT>0&&!city){cx.globalAlpha=Math.min(.7,G.flashT*4);cx.fillStyle=G.flashT>.2?'#fff':'#6ff';cx.fillRect(0,0,CFG.W,CFG.H);cx.globalAlpha=1;}
   if(debugCanvas)drawDebugCanvas();
-  cx.restore();
-
+}
+function drawHud() {
   const lvlName = (EDIT.env[G.level - 1] || {}).name || ('LEVEL ' + G.level);   // FORGE-editable per-level name (WORLD tab); falls back to a plain number if unset
   const wpnIconSrc = IMGS.weaponIcons && IMGS.weaponIcons.ok ? IMGS.weaponIcons.src : '';
   const inRun = G.state === 'play' || G.state === 'boss' || G.paused;
@@ -5222,5 +5234,6 @@ try {
 <script src="test_tools.js"></script>
 <script src="quest.js"></script>
 <script src="quest_scene.js"></script>
+<script>if (/[?&]city(?:[=&]|$)/.test(location.search)) document.write('<script src="city3d.js"><\/script>');</script>
 </body>
 </html>
