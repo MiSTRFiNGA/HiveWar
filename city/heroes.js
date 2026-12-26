@@ -2,6 +2,8 @@
 // until then `stand` builds a plain stand-in. h = height in metres, out = how far beyond the kerb its middle stands.
 import { rgb } from './shapes.js';
 import { ROAD } from './size.js';
+import { Vector3 } from 'three';
+import { hose, spine } from './biomech.js';
 
 const DARK = rgb('#2e3a30'), HORN = rgb('#53604d'), TIP = rgb('#c9d3a4'), STEEL = rgb('#5a646b'), RUST = rgb('#8a5636'), SAP = rgb('#8dff3a');
 
@@ -11,7 +13,12 @@ export const HEROES = {
     p.box('flat', x - s * 3.25, 0.1, z + 2, 0.12, 2.3, 1.3, rgb('#39434a')); p.box('glow', x - s * 3.25, 1.3, z - 1.6, 0.12, 1.1, 2.4, rgb('#ffd890')); } },
   neon_tower: { h: 15, out: 8, stand() {} },
   spire: { h: 24, out: 11, stand(p, x, z, s) {
-    for (let i = 0; i < 7; i++) { const a = i / 7 * 6.28; p.horn('comb', x + Math.cos(a) * 3.4, z + Math.sin(a) * 3.4, 15 + (i % 3) * 4, 1.7, -Math.cos(a) * 2.6, -Math.sin(a) * 2.6, [1, 1, 1], [0.6, 0.75, 0.6]); } } },
+    // Bone towers wound round each other, with hoses climbing between them. Taller than the houses it broke through.
+    for (let i = 0; i < 5; i++) {
+      const a = i / 5 * 6.28, h = 17 + (i * 3 % 5) * 2, at = (f, y) => [x + Math.cos(a + f * 1.9) * (3.6 - 2.6 * f), y, z + Math.sin(a + f * 1.9) * (3.6 - 2.6 * f)];
+      spine(p, [at(-0.15, 0), at(0.1, h * 0.2), at(0.4, h * 0.45), at(0.7, h * 0.72), at(1, h)], 0.85 - i * 0.05, new Vector3(Math.cos(a + 1), 0.2, Math.sin(a + 1)).normalize(), 1.7);
+      hose(p, [at(-0.5, 0.2), at(-0.1, h * 0.12), at(0.75, h * 0.34), at(1.2, h * 0.55), at(0.9, h * 0.8)], 0.34);
+    } } },
   factory_arm: { h: 7, out: 5, stand(p, x, z, s) {
     p.drum('flat', x, 0, z, 1.5, 0.9, STEEL); p.tube('flat', [[x, 0.9, z, 0.7], [x + s, 4.6, z, 0.55]], RUST); p.tube('flat', [[x + s, 4.6, z, 0.5], [x - s * 3, 6.2, z, 0.36]], RUST); p.tube('flat', [[x - s * 3, 6.2, z, 0.3], [x - s * 3.6, 4.2, z, 0.2]], STEEL); } },
   reactor_core: { h: 8, out: 6.5, stand(p, x, z) {
