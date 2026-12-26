@@ -707,8 +707,9 @@ const AUDIO = (() => {
     } catch (_) {}
   }
   const SFX='assets/SFX/';
-  const SAMPLES={                       // {file, volume, poolSize}
-    gun:[SFX+'m41a-pulse-rifle.mp3',.22,5], grenade:[SFX+'grenade.mp3',.6,3],
+  const RIFLE=[1,2,3,4,5].map(i=>SFX+'rifle'+i+'.mp3');   // five takes, so the first gun never sounds like a machine repeating itself
+  const SAMPLES={                       // {file or list of takes, volume, poolSize}
+    gun:[RIFLE,.22,10], grenade:[SFX+'grenade.mp3',.6,3],
     explosion:[SFX+'electric-explosive.mp3',.55,4], explosion2:[SFX+'electric-explosive.mp3',.6,3],
     perk:[SFX+'magic-spell.mp3',.6,2], money:[SFX+'money.mp3',.4,4],
     lightning:[SFX+'lightning01.mp3',.5,3], eggs:[SFX+'Eggs Open.mp3',.7,2],
@@ -748,8 +749,8 @@ const AUDIO = (() => {
     }
     try{
       const [src,vol,psz]=SAMPLES[name];
-      const arr=pool[name]||(pool[name]=Array.from({length:psz},()=>{const a=new Audio(src);a.volume=vol;return a;}));
-      const a=arr.find(x=>x.paused)||arr[0];a.currentTime=0;
+      const arr=pool[name]||(pool[name]=Array.from({length:psz},(_,i)=>{const a=new Audio(Array.isArray(src)?src[i%src.length]:src);a.volume=vol;return a;}));
+      const free=arr.filter(x=>x.paused),a=(Array.isArray(src)&&free.length?free[Math.floor(Math.random()*free.length)]:free[0])||arr[0];a.currentTime=0;
       a.volume = (opt && opt.vol !== undefined) ? opt.vol : vol;
       try { a.playbackRate = (opt && opt.rate !== undefined) ? opt.rate : 1; } catch(_){}
       a.play().catch(()=>{});
@@ -759,7 +760,7 @@ const AUDIO = (() => {
     // pre-create every SFX element, then UNLOCK each by a muted play+pause inside this gesture
     // (browsers gate HTML <audio> autoplay until an element has been played during a user gesture)
     for(const name in SAMPLES){ if(!pool[name]){ const [src,vol,psz]=SAMPLES[name];
-      pool[name]=Array.from({length:psz},()=>{const a=new Audio(src);a.volume=vol;return a;}); } }
+      pool[name]=Array.from({length:psz},(_,i)=>{const a=new Audio(Array.isArray(src)?src[i%src.length]:src);a.volume=vol;return a;}); } }
     for(const name in pool){ for(const a of pool[name]){ try{ a.muted=true;
       const p=a.play(); if(p) p.then(()=>{a.pause();a.currentTime=0;a.muted=false;}).catch(()=>{a.muted=false;}); else a.muted=false;
     }catch(_){} } }
