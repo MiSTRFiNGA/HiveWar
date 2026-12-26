@@ -11,6 +11,7 @@ import { surface, skyLight } from './real.js';
 import { hoseMaterial } from './biomech.js';
 import { makeSwarm } from './swarm.js';
 import { makeSound } from './sound.js';
+import { Fireworks, winShow } from './fireworks.js';
 
 /* global HORDE_CROWD:writable, G, CFG, EDIT, ENT, IMGS, WEAPONS, enemies, bullets, gates, pickups, dmgnums, strikes, arcs, rollers, BOSS_KINDS, BOSS_ATTACKS */
 const M = 0.06;                          // metres of street per pixel of the game's screen height
@@ -160,7 +161,7 @@ const swarm = makeSwarm({ laneX, laneZ, M, LANE, shapeOf, muzzles, limits: () =>
 
 async function start() {
   const base = 'assets/city/';
-  renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+  renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -509,7 +510,32 @@ function render() {
 
 // ---- hooks into the game ----
 function hook(name, make) { const old = window[name]; window[name] = make(old); }
-hook('draw', old => function draw() { drawn = false; old(); if (ready && !drawn) { renderer.domElement.style.display = fx.style.display = 'none'; document.body.classList.remove('city'); } });
+hook('draw', old => function draw() {
+  drawn = false; old();
+  if (!ready) return;
+  const canvas = renderer.domElement;
+  if (drawn) { fireworks.clear(); canvas.style.zIndex = 0; return; }
+  document.body.classList.remove('city');
+  fx.style.display = 'none';
+  canvas.style.display = drawFireworks() ? 'block' : 'none';
+});
+// A cleared level: Eric's fireworks from Skull Crush burst in front of the results, in place of the flat ones.
+const fireworks = new Fireworks(sound), LEVEL_ROCKETS = 10, GAME_ROCKETS = 18;
+let fireworksT = 0;
+const celebrate = rockets => { fireworksT = performance.now(); fireworks.play(winShow(rockets), [1, 1, 0.7, 0.5][quality] ?? 0.5); };
+function drawFireworks() {
+  const now = performance.now(), dt = Math.min(0.1, (now - fireworksT) / 1000); fireworksT = now;
+  if (!fireworks.busy) return false;
+  if (!['debrief', 'win'].includes(G.state)) fireworks.finish();       // moved on: what is in the air burns out
+  fireworks.step(dt);
+  renderer.domElement.style.zIndex = 3;
+  renderer.setClearColor(0, 0);
+  fireworks.draw(renderer, innerWidth / innerHeight);
+  return true;
+}
+hook('fireworkBurst', old => function fireworkBurst() { if (!ready) old(); });
+hook('startDebrief', old => function startDebrief() { old(); if (ready) celebrate(LEVEL_ROCKETS); });
+hook('nextLevel', old => function nextLevel() { old(); if (ready && G.state === 'win') celebrate(GAME_ROCKETS); });
 hook('worldCfg', old => () => ({ ...old(), approachMul: RUSH }));
 // The pointer steers in the street itself: the squad runs to the spot under the finger.
 hook('px2game', old => e => {

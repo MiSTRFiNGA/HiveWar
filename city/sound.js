@@ -4,6 +4,7 @@
 const SETS = { gun: 5, hit: 6, fall: 3, die: 8, hurt: 3, snarl: 5, scream: 3, shell: 2, blast: 2 };
 const LOUD = { gun: 0.4, hit: 0.34, fall: 0.3, die: 0.42, hurt: 0.3, snarl: 0.5, scream: 0.5, shell: 0.12, blast: 0.85, roar: 0.55 };
 const GAP = { gun: 0.02, hit: 0.045, fall: 0.07, die: 0.085, hurt: 0.16, snarl: 0.3, scream: 2.6, shell: 0.09, blast: 0.09 };   // seconds between two of a kind
+const SHOW = ['firework-launch', 'firework-burst', 'firework-willow'];   // for a cleared level, from Skull Crush
 const VOICES = 26;
 const DEAD_CUES = /Die$|^xenohit$|^xenopterahit$|^subterrahit$|^eldritchdie$/;
 
@@ -18,7 +19,7 @@ export function makeSound() {
     out = ctx.createGain();
     const press = ctx.createDynamicsCompressor(); press.threshold.value = -16; press.ratio.value = 6;
     out.connect(press).connect(ctx.destination);
-    const names = ['roar', ...Object.entries(SETS).flatMap(([k, n]) => Array.from({ length: n }, (_, i) => k + (i + 1)))];
+    const names = ['roar', ...SHOW, ...Object.entries(SETS).flatMap(([k, n]) => Array.from({ length: n }, (_, i) => k + (i + 1)))];
     await Promise.all(names.map(async n => {
       try {
         const r = await fetch(`assets/city/snd/${n}.mp3`); if (!r.ok) throw new Error(String(r.status));
@@ -45,6 +46,15 @@ export function makeSound() {
     playing++; s.onended = () => { playing--; }; s.start();
   }
 
+  // One clip as it is, for the fireworks: they are heard on the results screen, where nothing else plays.
+  function clip(name, vol, pan = 0) {
+    if (api.keep) heard.push([+now.toFixed(3), name, vol, +pan.toFixed(2), 1]);
+    if (!ctx || !on() || !clips[name]) return;
+    const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = clips[name]; g.gain.value = vol; s.connect(g);
+    if (ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.value = Math.max(-0.8, Math.min(0.8, pan)); g.connect(p).connect(out); } else g.connect(out);
+    s.start();
+  }
+
   const oldSample = AUDIO.sample;
   AUDIO.sample = (name, opt) => {
     if (quiet && DEAD_CUES.test(name)) return;                         // a runner's death has its own voice
@@ -63,7 +73,7 @@ export function makeSound() {
   for (const e of ['pointerdown', 'keydown', 'touchend']) addEventListener(e, wake, { passive: true });
 
   const api = {
-    play, wake, heard, keep: false,
+    play, clip, wake, heard, keep: false,
     hush(fn) { quiet = true; try { return fn(); } finally { quiet = false; } },
     // Every frame, also while paused: how many are coming and how near the first of them is.
     tick(dt, count, nearest) {
