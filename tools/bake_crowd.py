@@ -1,12 +1,13 @@
 """Turn a rigged creature into a small crowd model: few triangles, its motion baked in, for drawing hundreds at once.
 
-    blender -b --factory-startup --python tools/bake_crowd.py -- <rigged.glb> <out dir> <name> [triangles]
+    blender -b --factory-startup --python tools/bake_crowd.py -- <rigged.glb> <out dir> <name> [triangles] [skin pixels]
 
-Writes <name>.jpg (512 px skin) and <name>.bin:
+Writes <name>.jpg (512 px skin unless told otherwise) and <name>.bin:
   uint32 header length, JSON header {verts, tris, clips: {name: [first frame, frames, seconds]}, box: [lo, hi]},
   padded to 4 bytes, then uint16 indices (padded), float32 uvs, and per frame per vertex
   4 x uint16 position (0..65535 inside the box, w unused) then 4 x int8 normal. y is up, the creature faces +z, feet at 0,
-  and it is 1 unit tall standing still. A model without a skeleton (a street prop) gets one frame, called "still".
+  and it is 1 unit tall standing still. A model without a skeleton (a street prop) gets one frame, called "still",
+and keeps the shading of the full model, so its round shapes stay round with few triangles.
 """
 import json
 import struct
@@ -14,9 +15,27 @@ import sys
 
 import bpy
 import numpy as np
+from mathutils.bvhtree import BVHTree
 
 CLIPS = (("walk", 16), ("attack", 12), ("die", 14))
 SKIN = 512
+
+
+def shading(mesh):
+    """Looks up the smooth normal of the full model nearest to a point, before it is thinned."""
+    data = mesh.data
+    data.calc_loop_triangles()
+    co, no = [v.co.copy() for v in data.vertices], [v.normal.copy() for v in data.vertices]
+    tris = [tuple(t.vertices) for t in data.loop_triangles]
+    tree = BVHTree.FromPolygons(co, tris)
+
+    def at(point, normal):
+        spot, _, i, _ = tree.find_nearest(point)
+        a, b, c = tris[i]
+        near = [1 / max((co[k] - spot).length, 1e-6) for k in (a, b, c)]
+        got = no[a] * near[0] + no[b] * near[1] + no[c] * near[2]
+        return got.normalized() if got.dot(normal) > 0 else normal       # the far side of a thin sheet does not count
+    return at
 
 
 def load(path, triangles):
@@ -34,6 +53,7 @@ def load(path, triangles):
     bpy.ops.mesh.select_all(action="SELECT")
     bpy.ops.mesh.remove_doubles(threshold=1e-5)          # glTF splits vertices at seams; weld so thinning stays closed
     bpy.ops.object.mode_set(mode="OBJECT")
+    full = None if rig else shading(mesh)
     thin = mesh.modifiers.new("thin", "DECIMATE")
     thin.ratio = min(1.0, triangles / len(mesh.data.polygons))
     thin.use_collapse_triangulate = True
@@ -41,7 +61,10 @@ def load(path, triangles):
         bpy.ops.object.modifier_move_up(modifier="thin")
     bpy.ops.object.modifier_apply(modifier="thin")
     mesh.data.polygons.foreach_set("use_smooth", [True] * len(mesh.data.polygons))
-    return rig, mesh
+    if full:
+        smooth = [full(v.co, v.normal) for v in mesh.data.vertices]
+        return rig, mesh, np.array(smooth, np.float32)
+    return rig, mesh, None
 
 
 def corners(mesh):
@@ -58,13 +81,15 @@ def corners(mesh):
     return order, index
 
 
-def pose(mesh):
+def pose(mesh, shade=None):
     """Every vertex and normal as posed now, turned so y is up and the creature faces +z."""
     shown = mesh.evaluated_get(bpy.context.evaluated_depsgraph_get())
     m, n = shown.data, len(shown.data.vertices)
     co, no = np.empty(n * 3, np.float32), np.empty(n * 3, np.float32)
     m.vertices.foreach_get("co", co)
     m.vertices.foreach_get("normal", no)
+    if shade is not None:
+        no = shade
     world = np.array(shown.matrix_world)
     co = co.reshape(-1, 3) @ world[:3, :3].T + world[:3, 3]
     no = no.reshape(-1, 3) @ np.linalg.inv(world[:3, :3])
@@ -75,14 +100,14 @@ def pose(mesh):
 
 def main():
     source, out, name, *rest = sys.argv[sys.argv.index("--") + 1:]
-    rig, mesh = load(source, int(rest[0]) if rest else 1500)
+    rig, mesh, shade = load(source, int(rest[0]) if rest else 1500)
     order, index = corners(mesh)
     pick = np.array([k[0] for k in order])
     scene, fps = bpy.context.scene, bpy.context.scene.render.fps
     if rig:
         rig.data.pose_position = "REST"
         bpy.context.view_layer.update()
-    rest_co, rest_no = pose(mesh)
+    rest_co, rest_no = pose(mesh, shade)
     floor, tall = rest_co[:, 1].min(), np.ptp(rest_co[:, 1])
     frames, clips = [], {}
     if rig:
@@ -120,7 +145,8 @@ def main():
     with open(f"{out}/{name}.bin", "wb") as f:
         f.write(struct.pack("<I", len(header)) + header + body)
     skin = max(bpy.data.images, key=lambda i: i.size[0])
-    skin.scale(SKIN, SKIN)
+    size = int(rest[1]) if len(rest) > 1 else SKIN
+    skin.scale(size, size)
     scene.render.image_settings.file_format = "JPEG"
     scene.render.image_settings.quality = 88
     scene.view_settings.view_transform = "Standard"

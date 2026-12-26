@@ -202,6 +202,7 @@ async function start() {
   const heaven = await orNone('sky', load.texture(`${base}sky.jpg`));
   if (heaven) scene.environment = skyLight(renderer, heaven);
   props = Object.fromEntries(models.filter(([, got]) => got).map(([n, got]) => [n, still(...got)]));
+  for (const [n, { tint, wet }] of Object.entries(HEROES)) if (props[n]) { if (tint) props[n].material.color.set(tint); if (wet) props[n].material.roughness = wet; }
   await Promise.all(Object.entries(CROWDS).map(async ([n, max]) => {
     const [b, t] = await Promise.all([load.buffer(`${base}${n}.bin`), load.texture(`${base}${n}.jpg`)]);
     t.flipY = false; t.needsUpdate = true;

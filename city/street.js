@@ -10,11 +10,11 @@ export class Street {
     this.scene = scene;
     this.blocks = Array.from({ length: BLOCKS }, (_, nth) => {
       const group = new THREE.Group(), pile = new Pile(), lights = [];
-      const place = (name, x, z, h, yaw, tilt = 0) => {
+      const place = (name, x, z, h, yaw, tilt = 0, wide = 1) => {      // wide stretches it sideways
         const p = props[name];
         if (!p) return false;
         const m = new THREE.Mesh(p.geometry, p.material);
-        m.position.set(x, 0.1, z); m.scale.setScalar(h); m.rotation.set(0, yaw, tilt); m.castShadow = m.receiveShadow = true;
+        m.position.set(x, 0.1, z); m.scale.set(h * wide, h, h); m.rotation.set(0, yaw, tilt); m.castShadow = m.receiveShadow = true;
         group.add(m);
         return true;
       };
