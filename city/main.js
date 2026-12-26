@@ -3,7 +3,10 @@
 // On with index.html?city. Built into city3d.js by city/build.mjs.
 import * as THREE from 'three';
 import { Crowd, still } from './models.js';
-import { Street, ROAD } from './street.js';
+import { Street } from './street.js';
+import { ROAD } from './size.js';
+import { levelOf } from './levels.js';
+import { HEROES } from './heroes.js';
 
 /* global G, CFG, EDIT, ENT, IMGS, WEAPONS, enemies, bullets, gates, pickups, dmgnums, strikes, arcs, rollers, BOSS_KINDS, BOSS_ATTACKS */
 const M = 0.06;                          // metres of street per pixel of the game's screen height
@@ -15,19 +18,16 @@ const ENEMY = [['rotter', 'shambler'], ['slime'], ['cyber_mutant'], ['node_spawn
 const CROWDS = { rotter: 420, shambler: 420, runner: 220, crawler: 160, slime: 60, cyber_mutant: 80, node_spawn: 60, psychoid: 30, brute: 60,
   armored_dead: 80, necro_node: 12, mutant_enforcer: 40, zombie_colossus: 12, praetorian: 2 };
 const FLOATS = { node_spawn: 0.9, psychoid: 0.8 };
-const PROPS = ['rubble', 'boxes', 'drum', 'barrier', 'barrel'];
-const PAINTINGS = ['brick', 'office', 'stone', 'plaster', 'shops', 'asphalt', 'paving', 'roof'];
+const PROPS = ['rubble', 'boxes', 'drum', 'barrier', 'barrel', 'icecream', ...Object.keys(HEROES)];
+const FRONTS = ['brick', 'office', 'stone', 'plaster', 'factory'];      // walls with windows that light up
+// Every painted surface, and the plain colour that stands in when its picture is missing.
+const PAINTINGS = { brick: '#9a5a44', office: '#8d949c', stone: '#b0a08a', plaster: '#a9ab9a', factory: '#7a5f50', shops: '#6f675d', asphalt: '#55585a', paving: '#8a857c', roof: '#6b6860',
+  concrete: '#8f918c', steel: '#565e63', comb: '#66623a', resin: '#3f463c', shell: '#335250', brood: '#6e4e5c', queen: '#2e5054' };
 const TALL = 0.088;                      // metres of height per pixel of an enemy's radius
 const CORPSE_SECONDS = 2.6;
 // Quality steps, best first. Phones start on the second; any device that cannot hold the pace steps down by itself.
-const QUALITY = [{ sharp: 1.5, shadow: 2048, bodies: 90 }, { sharp: 1.15, shadow: 1024, bodies: 50 }, { sharp: 0.9, shadow: 1024, bodies: 30 }, { sharp: 0.75, shadow: 0, bodies: 16 }];
+const QUALITY = [{ sharp: 1.5, shadow: 2048, bodies: 90, more: 2 }, { sharp: 1.15, shadow: 1024, bodies: 50, more: 1 }, { sharp: 0.9, shadow: 1024, bodies: 30, more: 1 }, { sharp: 0.75, shadow: 0, bodies: 16, more: 0 }];
 const TOO_SLOW = 1 / 42, WATCH_SECONDS = 2.5;
-const MOODS = {
-  noon:  { sky: '#a9c6d8', fog: '#b9c9cf', near: 38, far: 105, sun: '#fff0d2', sunK: 3.1, amb: '#b9cfe6', ground: '#8a7a66', ambK: 1.75, windows: 0.0, from: [-22, 34, 14] },
-  dusk:  { sky: '#d98a5c', fog: '#b9785a', near: 32, far: 98, sun: '#ffb27a', sunK: 3.3, amb: '#b3a6cf', ground: '#7a5a4a', ambK: 2.1, windows: 0.9, from: [-20, 30, -12] },
-  night: { sky: '#1b2536', fog: '#26303f', near: 28, far: 88, sun: '#9fc0ff', sunK: 1.7, amb: '#5f78a6', ground: '#5a463c', ambK: 2.2, windows: 1.6, from: [-18, 32, 10] },
-};
-const MOOD_OF = ['noon', 'dusk', 'night', 'noon', 'dusk', 'night', 'noon', 'dusk', 'night', 'night'];
 
 // While the street shows, the game's own display moves out of the crowd's way: numbers top left, buttons top right.
 const STYLE = `
@@ -49,7 +49,7 @@ const load = {
 
 let quality = /Android|iPhone|iPad|Mobi/i.test(navigator.userAgent) ? 1 : 0, watched = 0, frames = 0;
 let ready = false, drawn = false, renderer, scene, camera, street, sun, sky, fx, ink, crowds = {}, squad, bolts, glow, puffs, puffsDark, panels, tank, hazard, rings;
-let materials, mood = null, corpses = [], smoke = [], lastT = 0, camX = 0, squadX = 0, lastX = 0;
+let props, materials, look = null, place = 0, corpses = [], smoke = [], lastT = 0, camX = 0, squadX = 0, lastX = 0;
 const muzzles = [], white = new THREE.Color(1, 1, 1), hot = new THREE.Color(3, 2.6, 2.2), tint = new THREE.Color(), v = new THREE.Vector3(), m4 = new THREE.Matrix4();
 
 // ---- the game's screen -> the street ----
@@ -59,6 +59,7 @@ const laneZ = y => (y - playerY()) * M;                              // the squa
 // Where the nine windows are in each wall picture (shares of its width and height): column and row middles, width, height.
 const WINDOWS = {
   brick: [[0.178, 0.497, 0.822], [0.145, 0.475, 0.805], 0.1, 0.16], office: [[0.18, 0.5, 0.825], [0.155, 0.475, 0.815], 0.19, 0.18],
+  factory: [[0.18, 0.5, 0.82], [0.16, 0.48, 0.81], 0.16, 0.17],
   stone: [[0.17, 0.5, 0.825], [0.17, 0.495, 0.82], 0.12, 0.19], plaster: [[0.2, 0.5, 0.79], [0.15, 0.475, 0.8], 0.11, 0.17],
 };
 const LIT = [1, 5, 6];                                              // which of the nine have somebody's light on
@@ -171,22 +172,22 @@ async function start() {
   sun.shadow.bias = -0.0008; sun.shadow.normalBias = 0.05;
   scene.add(sky, sun, sun.target);
 
-  const paints = Object.fromEntries(await Promise.all(PAINTINGS.map(async n => {
-    const t = await load.texture(`${base}${n}.jpg`);
-    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8;
-    return [n, t];
-  })));
-  const wall = n => new THREE.MeshLambertMaterial({ map: paints[n], vertexColors: true, emissive: '#ffffff', emissiveMap: windowGlow(n, paints[n].image), emissiveIntensity: 0 });
-  const floor = n => new THREE.MeshLambertMaterial({ map: paints[n], vertexColors: true });
+  const orNone = (name, wait) => wait.catch(e => { console.warn(`city: ${name} is missing, a plain shape stands in`, e); return null; });
+  const [paints, models] = await Promise.all([
+    Promise.all(Object.keys(PAINTINGS).map(async n => [n, await orNone(n, load.texture(`${base}${n}.jpg`))])),
+    Promise.all(PROPS.map(async n => [n, await orNone(n, Promise.all([load.buffer(`${base}${n}.bin`), load.texture(`${base}${n}.jpg`)]))])),
+  ]);
   materials = {
-    brick: wall('brick'), office: wall('office'), stone: wall('stone'), plaster: wall('plaster'),
-    shops: floor('shops'), asphalt: floor('asphalt'), paving: floor('paving'), roof: floor('roof'),
-    flat: new THREE.MeshLambertMaterial({ vertexColors: true }), lamp: new THREE.MeshBasicMaterial({ color: '#ffd9a0' }),
+    flat: new THREE.MeshLambertMaterial({ vertexColors: true }), glow: new THREE.MeshBasicMaterial({ vertexColors: true }), lamp: new THREE.MeshBasicMaterial({ color: '#ffd9a0' }),
     paint: new THREE.MeshLambertMaterial({ vertexColors: true, map: wornPaint(), transparent: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
   };
-  const props = Object.fromEntries(await Promise.all(PROPS.map(async n =>
-    [n, still(...await Promise.all([load.buffer(`${base}${n}.bin`), load.texture(`${base}${n}.jpg`)]))])));
-  street = new Street(scene, materials, props);
+  for (const [n, map] of paints) {
+    const m = materials[n] = new THREE.MeshLambertMaterial({ vertexColors: true, map });
+    if (!map) { m.color.set(PAINTINGS[n]); continue; }
+    map.wrapS = map.wrapT = THREE.RepeatWrapping; map.anisotropy = 8;
+    if (FRONTS.includes(n)) { m.emissive.set('#ffffff'); m.emissiveMap = windowGlow(n, map.image); }
+  }
+  props = Object.fromEntries(models.filter(([, got]) => got).map(([n, got]) => [n, still(...got)]));
   await Promise.all(Object.entries(CROWDS).map(async ([n, max]) => {
     const [b, t] = await Promise.all([load.buffer(`${base}${n}.bin`), load.texture(`${base}${n}.jpg`)]);
     t.flipY = false; t.needsUpdate = true;
@@ -248,18 +249,19 @@ function keepPace(seconds) {                                       // a pause or
   else watched = frames = 0;
 }
 
-function setMood(level) {
-  const name = MOOD_OF[(level - 1) % MOOD_OF.length];
-  if (name === mood) return;
-  mood = name;
-  const k = MOODS[name];
+function setPlace(level) {                                            // each level has its own place, light and haze
+  if (level === place) return;
+  place = level; look = levelOf(level);
+  if (street) street.clear();
+  street = new Street(scene, look, n => materials[n], props);
+  const k = look.light;
   scene.background = new THREE.Color(k.sky);
-  scene.fog.color.set(k.fog); 
+  scene.fog.color.set(k.fog);
   sky.color.set(k.amb); sky.groundColor.set(k.ground); sky.intensity = k.ambK;
   sun.color.set(k.sun); sun.intensity = k.sunK;
   sun.position.set(...k.from).add(v.set(0, 0, -14)); sun.target.position.set(0, 0, -14);
-  for (const n of ['brick', 'office', 'stone', 'plaster']) materials[n].emissiveIntensity = k.windows;
-  materials.lamp.color.set(name === 'noon' ? '#d8d4c4' : '#ffd08a');
+  for (const n of FRONTS) materials[n].emissiveIntensity = k.windows;
+  materials.lamp.color.set(k.lamps ? '#ffd08a' : '#d8d4c4');
 }
 
 const at = (x, y, z) => { v.set(x, y, z).project(camera); return v.z > 1 ? null : { x: (v.x + 1) / 2 * fx.width, y: (1 - v.y) / 2 * fx.height, k: fx.height / 900 }; };
@@ -269,6 +271,13 @@ function write(text, p, size, fill, edge = '#0b0f14', font = '900', italic = tru
   ink.font = `${italic ? 'italic ' : ''}${font} ${s}px "Segoe UI",system-ui,sans-serif`;
   ink.lineWidth = Math.max(2, s * 0.17); ink.strokeStyle = edge; ink.fillStyle = fill;
   ink.strokeText(text, p.x, p.y); ink.fillText(text, p.x, p.y);
+}
+
+// The horde looks thicker than the game counts: each of its runners brings a few more bodies, which stream in along the walls and join it.
+function followers(e, name, x, z, h, yaw, biting, k, color) {
+  const side = (e._pi + k) % 2 ? 1 : -1, late = Math.max(0, Math.min(1, (-z - 12) / 30));
+  const fx = Math.max(-11.4, Math.min(11.4, x + side * (0.5 + (e._pi % 3) * 0.22 + late * late * 9))), fz = z - 0.65 - k * 0.55 - (e._pi % 4) * 0.16;
+  crowds[name].add(fx, 0.02, fz, h * (0.93 + ((e._pi + k * 3) % 5) * 0.03), yaw - side * late * 0.5, biting ? 'attack' : 'walk', e.t + e._pi * 0.61 + k * 0.4, color);
 }
 
 function drawEnemies(dt) {
@@ -283,6 +292,7 @@ function drawEnemies(dt) {
     const c = e._lit > 0 ? hot : e.buffed ? tint.set('#e3b6ff') : e.acidT > 0 ? tint.set('#b7ff9a') : white;
     const yaw = Math.max(-0.6, Math.min(0.6, (squadX - x) * 0.05)) + (e._pi % 5 - 2) * 0.05;
     crowds[name].add(x, (FLOATS[name] || 0) + 0.02, z, h, yaw, biting ? 'attack' : 'walk', e.t + e._pi * 0.37, c);
+    if (e.horde) for (let k = 0; k < QUALITY[quality].more; k++) followers(e, name, x, z, h, yaw, biting, k, c);
     if (!e.horde && e.hp < e.maxhp) bar(at(x, h + 0.5, z), 34 + h * 6, e.hp / e.maxhp, '#ff4b38');
   });
   const B = G.boss;
@@ -413,20 +423,24 @@ function drawEffects(dt) {
   splats.each(p => { if (n++ > 260) return;
     if (p.spark) glow.add(laneX(p.x, p.y), 0.8, laneZ(p.y), 0.35, 1, 0.65, 0.25, Math.max(0, p.a));
     else { tint.set(p._col || (p.red ? '#a02018' : '#4c9a2a')); puffsDark.add(laneX(p.x, p.y), 0.35, laneZ(p.y), 0.16 + p.r * 0.07, tint.r, tint.g, tint.b, Math.max(0, p.a)); } });
-  for (const [x, y, z] of street.fires()) {
-    if (z < -75 || z > 14) continue;
-    for (let i = 0; i < 6; i++) { const f = (G.t * 0.9 + i / 6 + x) % 1; glow.add(x + Math.sin(i * 9 + G.t * 3) * 0.5, y + f * 2.4, z + Math.cos(i * 7) * 0.4, 1.7 * (1 - f * 0.7), 1, 0.36 + 0.14 * (1 - f), 0.05, 0.42 * (1 - f)); }
-    glow.add(x, 0.4, z, 11 + Math.sin(G.t * 13 + x) * 0.6, 0.5, 0.17, 0.03, mood === 'noon' ? 0.22 : 0.5);
-    for (let i = 0; i < 7; i++) { const f = (G.t * 0.16 + i / 7) % 1; puffsDark.add(x + f * 3.4 + Math.sin(i * 5) * 0.4, y + 2 + f * 10, z - f * 2, 2.2 + f * 5.5, 0.09, 0.08, 0.08, 0.42 * Math.sin(f * 3.14)); }
-  }
-  if (mood !== 'noon') for (const [x, z] of street.lamps()) if (z > -60 && z < 12) {
-    glow.add(x, 5.7, z, 2.6, 1, 0.72, 0.36, 0.8);
-    glow.add(x, 0.3, z, 9, 0.5, 0.32, 0.14, 0.42);
-  }
+  for (const l of street.lights()) if (l[3] > -75 && l[3] < 14) drawLight(...l);
   smoke = smoke.filter(s => (s.t += dt) < s.life).slice(-160);
   for (const s of smoke) { const f = s.t / s.life; puffsDark.add(s.x, s.y + f * 2.4, s.z, s.size * (1 + f * 1.6), s.dark, s.dark * 0.95, s.dark * 0.9, 0.2 * (1 - f)); }
   hazard.forEach((h, i) => { const r = rollers[i]; h.visible = !!r; if (r) { h.position.set(laneX(r.x, r.y), 0.6, laneZ(r.y)); h.rotation.x = G.t * 6; h.material.color.set(r.armored ? '#565d66' : '#a34b2a'); } });
   dmgnums.each(d => write(String(d.val), at(laneX(d.x, d.y), 2.4, laneZ(d.y)), 24, d.val >= 10 ? '#ff9a2b' : '#ffffff', '#3a1604'));
+}
+
+// The living lights of the scenery: burning wrecks, lamps, chimneys and the glow of signs and slime.
+function drawLight(kind, x, y, z, color, size) {
+  const { lamps } = look.light;
+  if (kind === 'glow') { tint.set(color); const k = 0.34 + 0.05 * Math.sin(G.t * 2.4 + x + z * 0.3); glow.add(x, y, z, size, tint.r, tint.g, tint.b, k); return; }
+  if (kind === 'lamp') { if (lamps) { glow.add(x, y, z, 2.6, 1, 0.72, 0.36, 0.8 * lamps); glow.add(x, 0.3, z, 9, 0.5, 0.32, 0.14, 0.42 * lamps); } return; }
+  if (kind === 'fire') {
+    for (let i = 0; i < 6; i++) { const f = (G.t * 0.9 + i / 6 + x) % 1; glow.add(x + Math.sin(i * 9 + G.t * 3) * 0.5, y + f * 2.4, z + Math.cos(i * 7) * 0.4, 1.7 * (1 - f * 0.7), 1, 0.36 + 0.14 * (1 - f), 0.05, 0.42 * (1 - f)); }
+    glow.add(x, 0.4, z, 11 + Math.sin(G.t * 13 + x) * 0.6, 0.5, 0.17, 0.03, lamps ? 0.5 : 0.22);
+  }
+  const up = kind === 'fire' ? 2 : 0;
+  for (let i = 0; i < 7; i++) { const f = (G.t * 0.16 + i / 7) % 1; puffsDark.add(x + f * 3.4 + Math.sin(i * 5) * 0.4, y + up + f * 10, z - f * 2, 2.2 + f * 5.5, 0.09, 0.08, 0.08, 0.42 * Math.sin(f * 3.14)); }
 }
 
 function progress() {
@@ -445,7 +459,7 @@ function render() {
   lastT = now;
   renderer.domElement.style.display = fx.style.display = 'block';
   document.body.classList.add('city');
-  setMood(G.level);
+  setPlace(G.level);
   ink.clearRect(0, 0, fx.width, fx.height);
   ink.textAlign = 'center'; ink.lineJoin = 'round';
   street.roll((G.scrollT || 0) * CFG.scrollSpd * M);
@@ -454,7 +468,7 @@ function render() {
   camera.position.set(camX + (Math.random() - 0.5) * shake, EYE.y * back + (Math.random() - 0.5) * shake, EYE.z * back);
   camera.lookAt(camX * 0.8, 0, EYE.lookZ * (1 + (back - 1) * 0.72));
   const away = Math.hypot(EYE.y, EYE.z) * (back - 1);              // stepping back must not thicken the haze
-  scene.fog.near = MOODS[mood].near + away; scene.fog.far = MOODS[mood].far + away;
+  scene.fog.near = look.light.near + away; scene.fog.far = look.light.far + away;
   camera.updateMatrixWorld();
   drawGates();
   drawSquad3(dt);
@@ -473,7 +487,8 @@ hook('draw', old => function draw() { drawn = false; old(); if (ready && !drawn)
 hook('gore', old => function gore(x, y, kind) {
   if (ready && corpses.length < QUALITY[quality].bodies) {
     const set = ENEMY[kind] || ENEMY[0], row = enemyRow(kind), r = (row.r || 16) * (row.scale || 1) * 0.9;
-    corpses.push({ name: set[Math.floor(Math.random() * set.length)], x: laneX(x, y), z: laneZ(y), h: r * TALL, yaw: (Math.random() - 0.5) * 1.2, t: 0 });
+for (let i = 0; i <= (row.boss ? 0 : QUALITY[quality].more); i++)
+      corpses.push({ name: set[Math.floor(Math.random() * set.length)], x: laneX(x, y) + (Math.random() - 0.5) * i * 1.6, z: laneZ(y) - i * 0.6, h: r * TALL, yaw: (Math.random() - 0.5) * 1.2, t: -i * 0.08 });
   }
   return old(x, y, kind);
 });
@@ -488,5 +503,5 @@ hook('px2game', old => e => {
   return CFG.W / 2 + x / LANE * roadHalfWidthAtY(playerY());
 });
 CFG.scrollSpd = SCROLL;
-window.CITY3D = { render, info: () => ready && { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, mood, quality } };
+window.CITY3D = { render, info: () => ready && { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, place, quality } };
 start().catch(e => { console.error('city: ' + (e && e.stack || e)); });
