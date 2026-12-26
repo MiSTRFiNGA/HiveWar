@@ -4,13 +4,13 @@ import { cityBlock } from './blocks_city.js';
 import { outpostBlock, factoryBlock, reactorBlock, gateBlock, shellBlock, broodBlock, queenBlock } from './blocks_hive.js';
 
 const day =   { sky: '#a9c6d8', fog: '#b9c9cf', near: 38, far: 105, sun: '#fff0d2', sunK: 3.1, amb: '#b9cfe6', ground: '#8a7a66', ambK: 1.75, windows: 0, lamps: 0, from: [-22, 34, 14] };
-const dusk =  { sky: '#d98a5c', fog: '#b9785a', near: 32, far: 98, sun: '#ffb27a', sunK: 3.3, amb: '#b3a6cf', ground: '#7a5a4a', ambK: 2.1, windows: 0.9, lamps: 0.6, from: [-20, 30, -12] };
+const dusk =  { sky: '#7f8893', fog: '#59616b', near: 20, far: 86, sun: '#ffd9b4', sunK: 3.4, amb: '#8fa3bd', ground: '#33302f', ambK: 0.9, windows: 0.55, lamps: 0.35, air: 0.85, from: [-13, 17, -34] };
 const night = { sky: '#1b2536', fog: '#26303f', near: 28, far: 88, sun: '#9fc0ff', sunK: 1.7, amb: '#6d80b0', ground: '#5a463c', ambK: 2.2, windows: 1.6, lamps: 1, from: [-18, 32, 10] };
 const hive = (sky, sun, amb, ground, more) => ({ ...night, sky, fog: sky, sun, amb, ground, sunK: 2.3, ambK: 2.5, windows: 1.1, ...more });
 
 export const LEVELS = [
   { build: outpostBlock, light: day },
-  { build: cityBlock, light: dusk, van: true },
+  { build: cityBlock, light: dusk, van: true, bio: 0.8 },
   { build: cityBlock, light: night, neon: true, tall: 1, roots: 0.15, hero: 'neon_tower' },
   { build: cityBlock, light: hive('#3c5a44', '#d8ffb0', '#8fb89a', '#4a5a40', { near: 34, far: 96 }), roots: 1, tall: 1, hero: 'spire' },
   { build: factoryBlock, light: hive('#54503a', '#ffd08a', '#a8a68a', '#5a4a38', { near: 34, far: 98 }), roots: 0.45 },

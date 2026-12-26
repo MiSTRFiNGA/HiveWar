@@ -7,6 +7,8 @@ import { Street } from './street.js';
 import { ROAD } from './size.js';
 import { levelOf } from './levels.js';
 import { HEROES } from './heroes.js';
+import { surface, skyLight } from './real.js';
+import { hoseMaterial } from './biomech.js';
 import { makeSwarm } from './swarm.js';
 import { makeSound } from './sound.js';
 
@@ -20,11 +22,14 @@ const ENEMY = [['rotter', 'shambler'], ['slime'], ['cyber_mutant'], ['node_spawn
 const CROWDS = { rotter: 420, shambler: 420, runner: 520, crawler: 260, slime: 60, cyber_mutant: 80, node_spawn: 60, psychoid: 30, brute: 60,
   armored_dead: 80, necro_node: 12, mutant_enforcer: 40, zombie_colossus: 12, praetorian: 2 };
 const FLOATS = { node_spawn: 0.9, psychoid: 0.8 };
-const PROPS = ['rubble', 'boxes', 'drum', 'barrier', 'barrel', 'icecream', ...Object.keys(HEROES)];
+const PROPS = ['rubble', 'boxes', 'drum', 'barrier', 'barrel', 'icecream', 'street_lamp', 'hydrant', 'trashbag', 'trashcan', 'sofa', 'television', 'wreck_sedan', 'wreck_van', 'bio_climber', 'bio_mound', ...Object.keys(HEROES)];
 const FRONTS = ['brick', 'office', 'stone', 'plaster', 'factory'];      // walls with windows that light up
 // Every painted surface, and the plain colour that stands in when its picture is missing.
 const PAINTINGS = { brick: '#9a5a44', office: '#8d949c', stone: '#b0a08a', plaster: '#a9ab9a', factory: '#7a5f50', shops: '#6f675d', asphalt: '#55585a', paving: '#8a857c', roof: '#6b6860',
-  concrete: '#8f918c', steel: '#565e63', comb: '#66623a', resin: '#3f463c', shell: '#335250', brood: '#6e4e5c', queen: '#2e5054' };
+  concrete: '#8f918c', steel: '#565e63', comb: '#66623a', resin: '#3f463c', shell: '#335250', brood: '#6e4e5c', queen: '#2e5054', bio_skin: '#2a2f36', bone: '#c9c4b8' };
+const BUMPY = ['brick', 'office', 'stone', 'plaster', 'shops', 'roof', 'asphalt', 'paving', 'bio_skin', 'bone'];   // these also have a bump and a shine picture
+const RAIN = { asphalt: 0.5, paving: 0.35 };                         // how much water lies on them
+const FLAME = new THREE.Color('#ffa04a'), TRACER = new THREE.Color('#ffc27a');
 const TALL = 0.088;                      // metres of height per pixel of an enemy's radius
 // Quality steps, best first. Phones start on the second; any device that cannot hold the pace steps down by itself.
 const QUALITY = [{ sharp: 1.5, shadow: 2048, bodies: 260, swarm: 10, runners: 700 }, { sharp: 1.15, shadow: 1024, bodies: 110, swarm: 7, runners: 380 }, { sharp: 0.9, shadow: 1024, bodies: 60, swarm: 5, runners: 240 }, { sharp: 0.75, shadow: 0, bodies: 30, swarm: 3, runners: 150 }];
@@ -45,6 +50,7 @@ body.city #hud .wpnName{font-size:15px!important;color:#fff!important;text-shado
 const $ = (name) => document.querySelector(name);
 const load = {
   buffer: url => fetch(url).then(r => { if (!r.ok) throw new Error(`${url}: ${r.status}`); return r.arrayBuffer(); }),
+  data: url => new THREE.TextureLoader().loadAsync(url),                // a bump or shine picture: numbers, not colours
   texture: url => new THREE.TextureLoader().loadAsync(url).then(t => { t.colorSpace = THREE.SRGBColorSpace; return t; }),
 };
 
@@ -72,7 +78,7 @@ function windowGlow(name, img) {                                    // the lit r
   g.fillStyle = '#000'; g.fillRect(0, 0, n, n);
   for (const i of LIT) {
     const x = (cols[i % 3] - w / 2) * n, y = (rows[Math.floor(i / 3)] - h / 2) * n;
-    g.globalCompositeOperation = 'source-over'; g.fillStyle = '#ff8a30'; g.fillRect(x, y, w * n, h * n);
+    g.globalCompositeOperation = 'source-over'; g.fillStyle = '#eeb378'; g.fillRect(x, y, w * n, h * n);
     g.globalCompositeOperation = 'overlay'; g.drawImage(img, x / n * img.width, y / n * img.height, w * img.width, h * img.height, x, y, w * n, h * n);
   }
   const t = new THREE.CanvasTexture(c);
@@ -179,28 +185,30 @@ async function start() {
 
   const orNone = (name, wait) => wait.catch(e => { console.warn(`city: ${name} is missing, a plain shape stands in`, e); return null; });
   const [paints, models] = await Promise.all([
-    Promise.all(Object.keys(PAINTINGS).map(async n => [n, await orNone(n, load.texture(`${base}${n}.jpg`))])),
+    Promise.all(Object.keys(PAINTINGS).map(async n => { const more = tail => BUMPY.includes(n) ? orNone(n + tail, load.data(`${base}${n}${tail}.jpg`)) : null; return [n, ...await Promise.all([orNone(n, load.texture(`${base}${n}.jpg`)), more('_n'), more('_r')])]; })),
     Promise.all(PROPS.map(async n => [n, await orNone(n, Promise.all([load.buffer(`${base}${n}.bin`), load.texture(`${base}${n}.jpg`)]))])),
   ]);
   materials = {
-    flat: new THREE.MeshLambertMaterial({ vertexColors: true }), glow: new THREE.MeshBasicMaterial({ vertexColors: true }), lamp: new THREE.MeshBasicMaterial({ color: '#ffd9a0' }),
+    flat: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78 }), glow: new THREE.MeshBasicMaterial({ vertexColors: true }), lamp: new THREE.MeshBasicMaterial({ color: '#ffd9a0' }),
+    hose: hoseMaterial('#a8b0bb'), oil: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.22, metalness: 0.4 }),
     paint: new THREE.MeshLambertMaterial({ vertexColors: true, map: wornPaint(), transparent: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
   };
-  for (const [n, map] of paints) {
-    const m = materials[n] = new THREE.MeshLambertMaterial({ vertexColors: true, map });
-    if (!map) { m.color.set(PAINTINGS[n]); continue; }
-    map.wrapS = map.wrapT = THREE.RepeatWrapping; map.anisotropy = 8;
+  for (const [n, map, bump, shine] of paints) {
+    const m = materials[n] = surface({ map, bump, shine, plain: PAINTINGS[n], rain: RAIN[n] });
+    if (!map) continue;
     if (FRONTS.includes(n)) { m.emissive.set('#ffffff'); m.emissiveMap = windowGlow(n, map.image); }
   }
+  const heaven = await orNone('sky', load.texture(`${base}sky.jpg`));
+  if (heaven) scene.environment = skyLight(renderer, heaven);
   props = Object.fromEntries(models.filter(([, got]) => got).map(([n, got]) => [n, still(...got)]));
   await Promise.all(Object.entries(CROWDS).map(async ([n, max]) => {
     const [b, t] = await Promise.all([load.buffer(`${base}${n}.bin`), load.texture(`${base}${n}.jpg`)]);
     t.flipY = false; t.needsUpdate = true;
-    crowds[n] = new Crowd(b, t, max, 0.42);
+    crowds[n] = new Crowd(b, t, max, 0.12);
   }));
-  const skin = await load.texture(`${base}soldier.png`);
-  skin.minFilter = skin.magFilter = THREE.NearestFilter; skin.generateMipmaps = false;
-  squad = new Crowd(await load.buffer(`${base}soldier.bin`), skin, 60, 0.25);
+  const skin = await load.texture(`${base}soldier.jpg`);
+  skin.flipY = false; skin.needsUpdate = true;
+  squad = new Crowd(await load.buffer(`${base}soldier.bin`), skin, 60, 0.1);
   for (const c of [...Object.values(crowds), squad]) scene.add(c.mesh);
 
   bolts = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ toneMapped: false }), 700);
@@ -265,6 +273,7 @@ function setPlace(level) {                                            // each le
   scene.background = new THREE.Color(k.sky);
   scene.fog.color.set(k.fog);
   sky.color.set(k.amb); sky.groundColor.set(k.ground); sky.intensity = k.ambK;
+  scene.environmentIntensity = k.air ?? 0.35;
   sun.color.set(k.sun); sun.intensity = k.sunK;
   sun.position.set(...k.from).add(v.set(0, 0, -14)); sun.target.position.set(0, 0, -14);
   for (const n of FRONTS) materials[n].emissiveIntensity = k.windows;
@@ -349,14 +358,14 @@ function drawSquad3(dt) {
   squadX = laneX(G.px, y0);
   const lean = Math.max(-0.45, Math.min(0.45, (squadX - lastX) / Math.max(dt, 0.001) * 0.035)); lastX = squadX;
   const col = tint.set(SOLDIER_TIER_COLORS[Math.min(G.meta.soldierTier || 1, SOLDIER_TIER_COLORS.length) - 1]).clone().lerp(white, 0.75);
-  const stand = G.boss && G.boss.landed, w = WEAPONS[G.weapon], gun = new THREE.Color(w.col);
+  const stand = G.boss && G.boss.landed, w = WEAPONS[G.weapon], gun = new THREE.Color(w.col).lerp(FLAME, G.weapon ? 0.55 : 1);
   squad.begin(); muzzles.length = 0;
   for (let i = 0; i < n; i++) {
     const row = Math.floor(i / 7), inRow = i - row * 7, rowN = Math.min(7, n - row * 7), off = inRow - (rowN - 1) / 2;
     const jig = Math.sin(i * 12.9898) * 0.16, x = squadX + off * (n > 10 ? 1.02 : 1.2) + jig, z = row * 1.42 + Math.abs(off) * 0.3 + Math.cos(i * 78.2) * 0.16;
     squad.add(x, 0.02, z, 1.95, Math.PI - lean, 'walk', stand ? 0.02 : G.t + i * 0.13, G.squadFlash > 0 ? hot : col);
     if (i < 21) muzzles.push([x + 0.14, z]);
-    if (Math.sin(G.t * w.rof * 6.283 + i * 2.1) > 0.35) { glow.add(x + 0.14, 1.36, z - 1.25, 1.5, gun.r, gun.g, gun.b, 0.9); glow.add(x + 0.14, 1.36, z - 1.2, 0.6, 1, 0.95, 0.8, 1); }
+    if (Math.sin(G.t * w.rof * 6.283 + i * 2.1) > 0.35) { const f = 0.7 + Math.random() * 0.6; glow.add(x + 0.14, 1.36, z - 1.3, 0.62 * f, gun.r, gun.g, gun.b, 0.85); glow.add(x + 0.14, 1.36, z - 1.75, 0.5 * f, gun.r, gun.g, gun.b, 0.8); glow.add(x + 0.14, 1.36, z - 1.2, 0.36 * f, 1, 0.92, 0.7, 1); glow.add(x + 0.14, 0.1, z - 1.6, 4, gun.r * 0.4, gun.g * 0.4, gun.b * 0.4, 0.22); }
   }
   squad.end();
   write(String(G.squad), at(squadX, 2.9, 0), 34, '#ffffff', '#0c3a55');
@@ -370,12 +379,12 @@ function drawSquad3(dt) {
 
 function drawShots() {
   let n = 0;
-  const c = new THREE.Color(WEAPONS[G.weapon].col).lerp(white, 0.35).multiplyScalar(1.5), big = WEAPONS[G.weapon].wid || 4;
+  const c = new THREE.Color(WEAPONS[G.weapon].col).lerp(TRACER, G.weapon ? 0.5 : 1).multiplyScalar(2.2), big = WEAPONS[G.weapon].wid || 4;
   bullets.each(b => {
     if (n >= 700 || (!b.vis && !b.grenade)) return;
     const z = laneZ(b.y), x = laneX(b.x, b.y);
     if (z < -54) return;
-    const w = 0.05 + big * 0.012, len = b.grenade ? 0.7 : Math.min(2.2, 0.9 + (WEAPONS[G.weapon].len || 20) * 0.02);
+    const w = 0.028 + big * 0.007, len = b.grenade ? 0.7 : Math.min(2.2, 0.9 + (WEAPONS[G.weapon].len || 20) * 0.02);
     m4.makeScale(b.grenade ? 0.3 : w, b.grenade ? 0.3 : w, len).setPosition(x, 1.25, z - 1.2);
     bolts.setMatrixAt(n, m4); bolts.setColorAt(n++, b.grenade ? tint.set('#ffc060') : c);
     if (b.grenade || big > 6) glow.add(x, 1.25, z - 0.8, 1.6, c.r * 0.5, c.g * 0.5, c.b * 0.5, 0.7);
@@ -383,13 +392,13 @@ function drawShots() {
   swarm.shots((s, x, z) => {                                         // the shot meant for this one body
     if (n >= 700) return;
     const f = s.f || 0, dx = x - s.x0, dz = z - s.z0;
-    m4.makeRotationY(Math.atan2(dx, dz)).scale(v.set(0.07, 0.07, 1.7)).setPosition(s.x0 + dx * f, 1.25, s.z0 + dz * f);
+    m4.makeRotationY(Math.atan2(dx, dz)).scale(v.set(0.035, 0.035, 1.5)).setPosition(s.x0 + dx * f, 1.25, s.z0 + dz * f);
     bolts.setMatrixAt(n, m4); bolts.setColorAt(n++, c);
   });
   const w = WEAPONS[G.weapon], reach = 26, firing = !G.paused && (G.boss || enemies.count() > 0);
   for (let i = 0; firing && i < muzzles.length && n < 700; i++) {
     const [mx, mz] = muzzles[i], f = (G.t * Math.min(4, 1.2 + w.rof * 0.25) + i * 0.381) % 1;
-    m4.makeScale(0.06, 0.06, 1.5).setPosition(mx, 1.3, mz - 1 - f * reach);
+    m4.makeScale(0.03, 0.03, 1.4).setPosition(mx, 1.3, mz - 1 - f * reach);
     bolts.setMatrixAt(n, m4); bolts.setColorAt(n++, c);
   }
   bolts.count = n;
@@ -447,7 +456,7 @@ function drawEffects(dt) {
 // The living lights of the scenery: burning wrecks, lamps, chimneys and the glow of signs and slime.
 function drawLight(kind, x, y, z, color, size) {
   const { lamps } = look.light;
-  if (kind === 'glow') { tint.set(color); const k = 0.34 + 0.05 * Math.sin(G.t * 2.4 + x + z * 0.3); glow.add(x, y, z, size, tint.r, tint.g, tint.b, k); return; }
+  if (kind === 'glow') { tint.set(color); const k = (look.bio ? 0.1 : 0.34) + 0.05 * Math.sin(G.t * 2.4 + x + z * 0.3); glow.add(x, y, z, size, tint.r, tint.g, tint.b, k); return; }
   if (kind === 'lamp') { if (lamps) { glow.add(x, y, z, 2.6, 1, 0.72, 0.36, 0.8 * lamps); glow.add(x, 0.3, z, 9, 0.5, 0.32, 0.14, 0.42 * lamps); } return; }
   if (kind === 'fire') {
     for (let i = 0; i < 6; i++) { const f = (G.t * 0.9 + i / 6 + x) % 1; glow.add(x + Math.sin(i * 9 + G.t * 3) * 0.5, y + f * 2.4, z + Math.cos(i * 7) * 0.4, 1.7 * (1 - f * 0.7), 1, 0.36 + 0.14 * (1 - f), 0.05, 0.42 * (1 - f)); }

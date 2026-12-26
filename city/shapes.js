@@ -29,11 +29,11 @@ export class Pile {
       size ? [x0 / size, -z0 / size, x1 / size, -z1 / size] : [0, 0, 1, 1], shade);
   }
   // A skin over rings of points (each ring the same length): horns, roots, eggs, tanks. `smooth` shares corners.
-  skin(mat, rings, shade, tip = shade, size = 4) {
+  skin(mat, rings, shade, tip = shade, size = 4, down = null) {
     const s = this.sets[mat] || (this.sets[mat] = { p: [], u: [], c: [], i: [] }), n = s.p.length / 3, w = rings[0].length;
     rings.forEach((ring, r) => ring.forEach((p, k) => {
       const f = r / (rings.length - 1);
-      s.p.push(...p); s.u.push(k / (w - 1) * 2, r * 2 / size); s.c.push(...shade.map((v, i) => v + (tip[i] - v) * f));
+      s.p.push(...p); s.u.push(k / (w - 1) * 2, down ? down(r) : r * 2 / size); s.c.push(...shade.map((v, i) => v + (tip[i] - v) * f));
     }));
     for (let r = 0; r < rings.length - 1; r++) for (let k = 0; k < w - 1; k++) {
       const a = n + r * w + k, b = a + 1, c = a + w, d = c + 1;
@@ -41,13 +41,13 @@ export class Pile {
     }
   }
   // A tube through points [x, y, z, radius].
-  tube(mat, path, shade, tip, sides = 7) {
+  tube(mat, path, shade, tip, sides = 7, down = null) {   // down(i) = how far along the picture ring i is
     const v = path.map(p => new THREE.Vector3(p[0], p[1], p[2])), up = new THREE.Vector3(0, 0, 1);
     this.skin(mat, v.map((p, i) => {
       const along = new THREE.Vector3().subVectors(v[Math.min(v.length - 1, i + 1)], v[Math.max(0, i - 1)]).normalize();
       const a = new THREE.Vector3().crossVectors(along, Math.abs(along.z) > 0.9 ? new THREE.Vector3(1, 0, 0) : up).normalize(), b = new THREE.Vector3().crossVectors(along, a);
       return Array.from({ length: sides + 1 }, (_, k) => { const t = -k / sides * Math.PI * 2, r = path[i][3]; return [p.x + (a.x * Math.cos(t) + b.x * Math.sin(t)) * r, p.y + (a.y * Math.cos(t) + b.y * Math.sin(t)) * r, p.z + (a.z * Math.cos(t) + b.z * Math.sin(t)) * r]; });
-    }), shade, tip);
+    }), shade, tip, 4, down);
   }
   // A curved horn from the ground at x, z: height h, thick r at the root, its tip leaning over by (lx, lz).
   horn(mat, x, z, h, r, lx, lz, shade, tip) {

@@ -76,7 +76,7 @@ export class Crowd {
       boxSize: { value: new THREE.Vector3(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) },
       vertCount: { value: head.verts },
     };
-    const skinned = new THREE.MeshLambertMaterial({ map: skin });
+    const skinned = new THREE.MeshStandardMaterial({ map: skin, roughness: 0.62 });
     if (glow) { skinned.emissive = new THREE.Color(0xffffff); skinned.emissiveMap = skin; skinned.emissiveIntensity = glow; }
     this.mesh = new THREE.InstancedMesh(g, animate(skinned, uniforms), max);
     this.mesh.customDepthMaterial = animate(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), uniforms);
@@ -121,5 +121,5 @@ export function still(buffer, skin) {
   g.setAttribute('position', new THREE.BufferAttribute(p, 3));
   g.setAttribute('normal', new THREE.BufferAttribute(n, 3));
   g.setAttribute('uv', new THREE.BufferAttribute(uv.slice(), 2));
-  return { geometry: g, material: new THREE.MeshLambertMaterial({ map: skin }) };
+  return { geometry: g, material: new THREE.MeshStandardMaterial({ map: skin, roughness: 0.62 }) };
 }

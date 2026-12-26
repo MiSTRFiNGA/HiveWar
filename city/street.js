@@ -18,6 +18,7 @@ export class Street {
         group.add(m);
         return true;
       };
+      place.has = name => !!props[name];
       look.build({ rnd: dice(911 + nth * 377), pile, lights, place, nth }, look);
       this.built = pile.meshes(materials);
       group.add(...this.built);

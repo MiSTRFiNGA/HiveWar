@@ -1,12 +1,13 @@
 // City blocks (levels 2 to 4): a side street, then a row of buildings each side. Metres; the block runs from z = 0 to -BLOCK.
 import { rgb } from './shapes.js';
 import { hero } from './heroes.js';
+import { overrun, ribcage } from './biomech.js';
 import { ROAD, WALK, BLOCK, CROSS } from './size.js';
 
 const TILE = 9.6, FLOOR = 3.2, SHOP_H = 4.6;
 const LAMPS = [-6, -24, -39];
 const FRONTS = ['brick', 'office', 'stone', 'plaster'];
-const ROOF_TINT = ['#b9b2a6', '#8d949c', '#c3b49b', '#9aa39a'];
+const ROOF_TINT = ['#5f5a53', '#4d5257', '#625a4e', '#5b605b'];
 const NEON = ['#ff3d8b', '#35e0ff', '#ffb02e', '#8a5bff', '#4dff9a'];
 const ROOT = rgb('#6d5a49'), ROOT_TIP = rgb('#8a7f5a');
 
@@ -60,7 +61,9 @@ export function building(pile, rnd, s, front, z0, z1, floors, deep, fronts = FRO
   }
 }
 
-function car(pile, x, z, along, colour, burnt) {
+function car(place, pile, x, z, along, colour, burnt, turn) {
+  const real = burnt || z % 2 > -1 ? 'wreck_sedan' : 'wreck_van';
+  if (place.has(real)) return place(real, x, z, real === 'wreck_van' ? 2.3 : 1.45, (along ? Math.PI / 2 : 0) + turn);
   const body = rgb(burnt ? '#3a302b' : colour), dark = rgb(burnt ? '#1b1715' : '#1d2126'), glass = rgb(burnt ? '#0e0c0b' : '#33434e');
   const box = (dx, y, dz, w, h, d, c, l) => along ? pile.box('flat', x + dx, y, z + dz, w, h, d, c, l) : pile.box('flat', x + dz, y, z + dx, d, h, w, c, l);
   box(0, 0.35, 0, 1.9, 0.62, 4.4, body, body.map(v => v * 0.6));
@@ -70,7 +73,8 @@ function car(pile, x, z, along, colour, burnt) {
   box(0, 0.5, 2.2, 1.7, 0.2, 0.08, rgb('#d9d3c0'));
 }
 
-function lamp(pile, s, z) {
+function lamp(place, pile, s, z) {
+  if (place('street_lamp', s * (ROAD + 0.7), z, 5.2, s < 0 ? 0 : Math.PI)) return;
   const x = s * (ROAD + 0.7), c = rgb('#4b5258');
   pile.box('flat', x, 0.15, z, 0.34, 0.5, 0.34, c);
   pile.box('flat', x, 0.5, z, 0.16, 5.6, 0.16, c);
@@ -107,7 +111,7 @@ export function cityBlock({ rnd, pile, lights, place, nth }, look) {
     const a = s * ROAD, b = s * (ROAD + WALK), far2 = s * 60, lohi = (p, q) => [Math.min(p, q), Math.max(p, q)];
     pile.flat('asphalt', ...lohi(a, far2), near, corner, 0, 8, [0.95, 0.95, 0.95]);
     pile.flat('paving', ...lohi(a, far2), corner, far, 0.16, 4.8, [1, 1, 1]);
-    const kerb = rgb('#a9a69d');
+    const kerb = rgb(look.bio ? '#66645f' : '#a9a69d');
     pile.box('flat', a, 0, (corner + far) / 2, 0.3, 0.19, corner - far, kerb);
     pile.box('flat', (a + far2) / 2, 0, corner, Math.abs(far2 - a), 0.19, 0.3, kerb);
     pile.box('flat', (a + far2) / 2, 0, far, Math.abs(far2 - a), 0.19, 0.3, kerb);
@@ -121,28 +125,38 @@ export function cityBlock({ rnd, pile, lights, place, nth }, look) {
       building(pile, rnd, s, b, z, end, floors, 11 + rnd() * 4, look.fronts);
       if (look.neon) neon(pile, rnd, lights, s, b, z, end, floors);
       if (look.roots) roots(pile, rnd, lights, s, b, z, end, floors * FLOOR, look.roots);
+      if (look.bio) overrun(pile, rnd, lights, s, b, z, end, floors * FLOOR + 1, look.bio);
       z -= len; done = e;
     }
     building(pile, rnd, s, s * (ROAD + WALK + 19), corner - 2, corner - 21, 3 + Math.floor(rnd() * 3), 14);
     building(pile, rnd, s, s * (ROAD + WALK + 19), corner - 23, far + 2, 3 + Math.floor(rnd() * 3), 14);
-    for (const dz of LAMPS) { lamp(pile, s, corner + dz); lights.push(['lamp', s * (ROAD - 1.1), 5.7, corner + dz]); }
+    for (const dz of LAMPS) { lamp(place, pile, s, corner + dz); lights.push(['lamp', s * (ROAD + (place.has('street_lamp') ? 0.7 : -1.1)), place.has('street_lamp') ? 4.9 : 5.7, corner + dz]); }
     // Wrecks at the kerb and in the side street.
     const paint = ['#c9932b', '#7d2f2a', '#3c5d78', '#7f8a86', '#41583f'];
     if (rnd() < 0.8) {
       const zc = corner - 6 - rnd() * 26, burnt = rnd() < 0.6;
-      car(pile, s * (ROAD - 0.6), zc, true, paint[Math.floor(rnd() * 5)], burnt);
+      car(place, pile, s * (ROAD - 0.6), zc, true, paint[Math.floor(rnd() * 5)], burnt, (rnd() - 0.5) * 0.7);
       if (burnt) lights.push(['fire', s * (ROAD - 0.6), 1.2, zc]);
     }
-    car(pile, s * (ROAD + 6 + rnd() * 6), -3 - rnd() * 6, false, paint[Math.floor(rnd() * 5)], rnd() < 0.4);
+    car(place, pile, s * (ROAD + 6 + rnd() * 6), -3 - rnd() * 6, false, paint[Math.floor(rnd() * 5)], rnd() < 0.4, (rnd() - 0.5) * 0.9);
+    if (look.bio) {
+      for (let i = 0; i < 2; i++) place('bio_climber', s * (ROAD + WALK - 0.9), corner - 5 - i * 21 - rnd() * 9, 6 + rnd() * 2.5, rnd() * 6.28);
+      for (let i = 0; i < 3; i++) place('bio_mound', s * (ROAD + 1.2 + rnd() * 1.6), corner - 2 - i * 14 - rnd() * 8, 1 + rnd() * 0.6, rnd() * 6.28);
+    }
+    place('hydrant', s * (ROAD + 0.8), corner - 10 - rnd() * 4, 0.85, rnd() * 6);
+    for (let i = 0; i < 7; i++) { const can = rnd() < 0.3; place(can ? 'trashcan' : 'trashbag', b - s * (0.5 + rnd() * 0.6), corner - 3 - rnd() * 38, can ? 0.95 : 0.5 + rnd() * 0.25, rnd() * 6.28); }
     if (rnd() < 0.45) lights.push(['fire', b - s * 1.1, 0.4, corner - 4 - rnd() * 30]);
-    const pick = ['rubble', 'boxes', 'drum', 'barrier', 'boxes', 'drum'], size = { rubble: 1.5, boxes: 1.3, drum: 1.2, barrier: 1.2 };
+    const pick = look.bio ? ['trashbag', 'sofa', 'trashcan', 'television', 'trashbag', 'rubble'] : ['rubble', 'boxes', 'drum', 'barrier', 'boxes', 'drum'];
+    const size = { rubble: 1.3, boxes: 1.3, drum: 1.2, barrier: 1.2, sofa: 0.9, television: 0.6, trashbag: 0.7, trashcan: 0.95 };
     for (let i = 0; i < 6; i++) { const n = pick[Math.floor(rnd() * pick.length)]; place(n, a + s * (1.5 + rnd() * 1.4), corner - 3 - i * 6.5 - rnd() * 3, size[n], rnd() * 6.28); }
-    place('barrier', s * (ROAD + 3.2), -CROSS / 2, 1.3, Math.PI / 2 + rnd() * 0.4);
+    if (look.bio) place('wreck_sedan', s * (ROAD + 2.6), -CROSS / 2, 1.45, 0.5 + rnd() * 0.7);
+    else place('barrier', s * (ROAD + 3.2), -CROSS / 2, 1.3, Math.PI / 2 + rnd() * 0.4);
     if (look.van && nth === 0 && s > 0) { place('icecream', ROAD + 1.4, corner - 17, 3.9, 2.5, 0.3); lights.push(['smoke', ROAD + 1.2, 2.6, corner - 15.5]); }
     if (look.hero && (nth + (s > 0 ? 1 : 0)) % 2 === 0) hero(place, pile, look.hero, s, corner - 25);
   }
+  if (look.bio && nth !== 2) ribcage(pile, rnd, corner - 14 - nth * 9);
   // Road paint: double centre line, edge lines, zebra crossings and stop lines either side of the junction.
-  const white = [0.86, 0.85, 0.8], y = 0.02;
+  const white = look.bio ? [0.4, 0.4, 0.37] : [0.86, 0.85, 0.8], y = 0.02;
   const stripe = (x, w, z0, z1) => pile.flat('paint', x - w / 2, x + w / 2, z0, z1, y, 3, white);
   for (const x of [-0.16, 0.16]) stripe(x, 0.13, corner - 4.6, far);
   for (const s of [-1, 1]) {
