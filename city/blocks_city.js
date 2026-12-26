@@ -94,16 +94,6 @@ function neon(pile, rnd, lights, s, front, z0, z1, floors) {
   lights.push(['glow', front - s * 1.4, SHOP_H + 2, z, c, 6], ['glow', front - s * 2.4, 0.4, mid, d, 7]);
 }
 
-// The hive growing through the city: roots down the walls and over the pavement, with sap drops that glow.
-export function roots(pile, rnd, lights, s, front, z0, z1, high, much) {
-  const n = Math.round(4 + much * 8);
-  for (let i = 0; i < n; i++) {
-    const z = z0 - 1 - rnd() * (z0 - z1 - 2), h = high * (0.6 + rnd() * 0.5) + 3, r = 0.1 + rnd() * rnd() * 0.42 * (0.5 + much), w = (rnd() - 0.5) * 6, out = 0.8 + rnd() * (WALK - 0.8);
-    pile.tube('flat', [[front + s * 1.5, h + 0.4, z + w * 0.6, r * 0.5], [front - s * 0.1, h, z + w * 0.5, r * 0.8], [front - s * 0.3, h * 0.72, z + w * 0.15, r], [front - s * 0.34, h * 0.45, z + w * 0.45, r], [front - s * 0.3, h * 0.2, z - w * 0.1, r * 1.15], [front - s * 0.7, 0.35, z, r * 1.2], [front - s * out * 0.7, 0.22, z + w * 0.35, r * 0.8], [front - s * out, 0.12, z + w * 0.2, r * 0.3]], ROOT, ROOT_TIP, 6);
-    if (rnd() < 0.5 + much * 0.3) { const y = h * (0.3 + rnd() * 0.4); pile.egg('glow', front - s * 0.45, y, z + w * 0.4, 0.24, 0.36, 0.24, rgb('#5fbf2a'), rgb('#b9ff6a')); if (i % 2) lights.push(['glow', front - s * 0.9, y, z, '#7dff3a', 3.4]); }
-  }
-}
-
 export function cityBlock({ rnd, pile, lights, place, nth }, look) {
   const near = 0, corner = -CROSS, far = -BLOCK;                      // z: side street first, then the row of buildings
   pile.flat('asphalt', -ROAD, ROAD, near, far, 0, 8, [1, 1, 1]);
@@ -124,7 +114,6 @@ export function cityBlock({ rnd, pile, lights, place, nth }, look) {
       const floors = 1 + Math.floor(rnd() * 3) + (look.tall || 0), end = z - len + (rnd() < 0.35 ? 2.6 : 0.05);
       building(pile, rnd, s, b, z, end, floors, 11 + rnd() * 4, look.fronts);
       if (look.neon) neon(pile, rnd, lights, s, b, z, end, floors);
-      if (look.roots) roots(pile, rnd, lights, s, b, z, end, floors * FLOOR, look.roots);
       if (look.bio) overrun(pile, rnd, lights, s, b, z, end, floors * FLOOR + 1, look.bio);
       z -= len; done = e;
     }

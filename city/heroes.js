@@ -5,7 +5,7 @@ import { ROAD } from './size.js';
 import { Vector3 } from 'three';
 import { hose, spine } from './biomech.js';
 
-const DARK = rgb('#2e3a30'), HORN = rgb('#53604d'), TIP = rgb('#c9d3a4'), STEEL = rgb('#5a646b'), RUST = rgb('#8a5636'), SAP = rgb('#8dff3a');
+const DARK = rgb('#2b3036'), STEEL = rgb('#5a646b'), RUST = rgb('#6b4533');
 
 export const HEROES = {
   outpost_hut: { h: 4.6, out: 6, stand(p, x, z, s) {
@@ -22,20 +22,23 @@ export const HEROES = {
   factory_arm: { h: 7, out: 5, stand(p, x, z, s) {
     p.drum('flat', x, 0, z, 1.5, 0.9, STEEL); p.tube('flat', [[x, 0.9, z, 0.7], [x + s, 4.6, z, 0.55]], RUST); p.tube('flat', [[x + s, 4.6, z, 0.5], [x - s * 3, 6.2, z, 0.36]], RUST); p.tube('flat', [[x - s * 3, 6.2, z, 0.3], [x - s * 3.6, 4.2, z, 0.2]], STEEL); } },
   reactor_core: { h: 8, out: 6.5, stand(p, x, z) {
-    p.drum('flat', x, 0, z, 3.2, 1.4, STEEL); p.egg('glow', x, 4.2, z, 2.4, 2.4, 2.4, rgb('#48ff5a')); for (let i = 0; i < 4; i++) { const a = i * 1.57 + 0.8; p.horn('flat', x + Math.cos(a) * 3.2, z + Math.sin(a) * 3.2, 7.4, 0.6, -Math.cos(a) * 2, -Math.sin(a) * 2, STEEL, DARK); } } },
-  pod: { h: 3.4, out: 2, stand(p, x, z) { p.drum('flat', x, 0, z, 1.05, 0.6, DARK); p.egg('glow', x, 2, z, 0.85, 1.5, 0.85, rgb('#5dff5a'), rgb('#1f9a3a')); } },
-  hive_gate: { h: 15, out: 3, across: true, stand(p, x, z, s) {
-    p.horn('comb', s * (ROAD + 2.6), z, 9, 2.4, s * 1.5, 0, [1, 1, 1], [0.8, 0.9, 0.8]); p.horn('flat', s * (ROAD + 1.4), z, 15, 1.2, -s * 5.2, 0, HORN, TIP); p.egg('glow', s * (ROAD + 0.4), 4.4, z + 1.6, 0.8, 1.1, 0.8, SAP); } },
+    p.drum('flat', x, 0, z, 3.2, 1.2, STEEL); p.egg('oil', x, 4.2, z, 2.7, 3.2, 2.7, rgb('#252a33'), rgb('#39404c'), 14);
+    for (let i = 0; i < 6; i++) { const a = i * 1.05, c = Math.cos(a), d = Math.sin(a); hose(p, [[x + c * 3, 0.6, z + d * 3], [x + c * 4.2, 3.4, z + d * 4.2], [x + c * 2.4, 6.6, z + d * 2.4], [x, 7.6, z]], 0.34); } } },
+  pod: { h: 3.4, out: 2, stand(p, x, z) { p.drum('flat', x, 0, z, 1.05, 0.6, DARK); p.egg('glow', x, 2, z, 0.7, 1.3, 0.7, rgb('#8fa9b4'), rgb('#4c5c66')); } },
+  hive_gate: { h: 15, out: 3, across: true, stand(p, x, z) {
+    for (const s of [-1, 1]) for (let i = 0; i < 6; i++) { const a = i * 1.05, r = 1.5; hose(p, [[s * (ROAD + 2.4) + Math.cos(a) * r, 0, z + Math.sin(a) * r], [s * (ROAD + 1.9) + Math.cos(a) * r * 0.7, 7, z + Math.sin(a) * r * 0.7], [s * (ROAD + 0.8), 13.5, z + Math.sin(a) * 0.5]], 0.55); }
+    spine(p, [[-ROAD - 1.6, 12.6, z], [-ROAD * 0.5, 14.6, z], [0, 15.2, z], [ROAD * 0.5, 14.6, z], [ROAD + 1.6, 12.6, z]], 0.8, new Vector3(0, 1, 0), 1.6); } },
   shell_spikes: { h: 6, out: 3.4, stand(p, x, z, s) {
-    p.egg('shell', x, 0, z, 3, 1, 2.6, [1, 1, 1]); for (let i = 0; i < 5; i++) p.horn('flat', x + (i - 2) * 1.1, z + (i % 2 ? 1 : -1), 3.4 + (i * 7 % 4), 0.62, (i - 2) * 0.8, (i % 2) * 1.4, rgb('#1f3338'), rgb('#8fb8a8')); } },
+    for (let i = 0; i < 5; i++) p.horn('bone', x + (i - 2) * 0.8, z + (i % 2 ? 0.8 : -0.8), 3.4 + (i * 7 % 4), 0.4, (i - 2) * 0.7, (i % 2) * 1.2, rgb('#4d4a44'), rgb('#a39d8f')); } },
   egg_cluster: { h: 2.6, out: 2.6, stand(p, x, z) {
-    for (let i = 0; i < 12; i++) { const a = i * 2.4, r = 0.45 * Math.sqrt(i); p.egg('flat', x + Math.cos(a) * r, 0.7 + (1 - r / 1.6) * 0.7, z + Math.sin(a) * r, 0.42, 0.62, 0.42, rgb('#b9a78c'), rgb('#f1e6c8')); } } },
+    for (let i = 0; i < 9; i++) { const a = i * 2.4, r = 0.5 * Math.sqrt(i); p.egg('flat', x + Math.cos(a) * r, 0.8 + (1 - r / 1.6) * 0.6, z + Math.sin(a) * r, 0.42, 0.62, 0.42, rgb('#3f3933'), rgb('#7d7468')); } } },
   queen_heart: { h: 13, out: 9, stand(p, x, z, s) {
-    p.egg('flat', x, 6.4, z, 4.6, 5.6, 3.8, rgb('#39474a'), rgb('#6b7a78'), 14); p.box('glow', x - s * 1.6, 3.4, z + 3.2, 0.5, 6.4, 0.5, rgb('#38f0ff')); for (let i = 0; i < 8; i++) { const a = i / 8 * 6.28; p.horn('flat', x + Math.cos(a) * 6, z + Math.sin(a) * 5, 9, 0.7, -Math.cos(a) * 3, -Math.sin(a) * 2.4, rgb('#4a3d33'), rgb('#2f2a26')); } } },
+    p.egg('oil', x, 6, z, 2.6, 4.6, 2.4, rgb('#252a33'), rgb('#39404c'), 14);
+    for (let i = 0; i < 8; i++) { const a = i / 8 * 6.28, c = Math.cos(a), d = Math.sin(a); spine(p, [[x + c * 2, 0.2, z + d * 2], [x + c * 4, 4, z + d * 4], [x + c * 3.6, 8.5, z + d * 3.6], [x + c * 0.8, 12, z + d * 0.8]], 0.36, new Vector3(c, 0, d)); } } },
 };
 
 // Stand one at the side `s` of the road. The model wins; the stand-in fills the gap.
 export function hero(place, pile, name, s, z, turn = 0) {
-  const it = HEROES[name], x = s * (ROAD + it.out);
-  if (!place(name, x, z, it.h, (s < 0 ? 0.7 : -0.7) + turn)) it.stand(pile, x, z, s);
+  const it = HEROES[name], x = it.across ? 0 : s * (ROAD + it.out);
+  if (!place(name, x, z, it.h, it.across ? 0 : (s < 0 ? 0.7 : -0.7) + turn)) it.stand(pile, x, z, s);
 }

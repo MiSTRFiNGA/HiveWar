@@ -26,9 +26,9 @@ const PROPS = ['rubble', 'boxes', 'drum', 'barrier', 'barrel', 'icecream', 'stre
 const FRONTS = ['brick', 'office', 'stone', 'plaster', 'factory'];      // walls with windows that light up
 // Every painted surface, and the plain colour that stands in when its picture is missing.
 const PAINTINGS = { brick: '#9a5a44', office: '#8d949c', stone: '#b0a08a', plaster: '#a9ab9a', factory: '#7a5f50', shops: '#6f675d', asphalt: '#55585a', paving: '#8a857c', roof: '#6b6860',
-  concrete: '#8f918c', steel: '#565e63', comb: '#66623a', resin: '#3f463c', shell: '#335250', brood: '#6e4e5c', queen: '#2e5054', bio_skin: '#2a2f36', bone: '#c9c4b8' };
-const BUMPY = ['brick', 'office', 'stone', 'plaster', 'shops', 'roof', 'asphalt', 'paving', 'bio_skin', 'bone'];   // these also have a bump and a shine picture
-const RAIN = { asphalt: 0.5, paving: 0.35 };                         // how much water lies on them
+  concrete: '#8f918c', steel: '#565e63', resin: '#3f463c', shell: '#335250', brood: '#6e4e5c', queen: '#2e5054', bio_skin: '#2a2f36', bone: '#c9c4b8' };
+const BUMPY = ['brick', 'office', 'stone', 'plaster', 'shops', 'roof', 'asphalt', 'paving', 'bio_skin', 'bone', 'resin', 'shell', 'brood', 'queen', 'concrete', 'steel', 'factory'];   // these also have a bump and a shine picture
+const RAIN = { asphalt: 0.5, paving: 0.35, steel: 0.25, resin: 0.3, queen: 0.4 };                         // how much water lies on them
 const ICHOR = new THREE.Color('#26280f');  // the bits a creature bursts into carry its old cartoon colours; here they are mostly dark blood
 const FLAME = new THREE.Color('#ffa04a'), TRACER = new THREE.Color('#ffc27a');
 const TALL = 0.088;                      // metres of height per pixel of an enemy's radius
@@ -68,7 +68,7 @@ const laneZ = y => (y - playerY()) * M;                              // the squa
 // Where the nine windows are in each wall picture (shares of its width and height): column and row middles, width, height.
 const WINDOWS = {
   brick: [[0.178, 0.497, 0.822], [0.145, 0.475, 0.805], 0.1, 0.16], office: [[0.18, 0.5, 0.825], [0.155, 0.475, 0.815], 0.19, 0.18],
-  factory: [[0.189, 0.501, 0.815], [0.17, 0.496, 0.819], 0.24, 0.185],
+  factory: [[0.229, 0.505, 0.772], [0.16, 0.49, 0.83], 0.15, 0.29],
   stone: [[0.17, 0.5, 0.825], [0.17, 0.495, 0.82], 0.12, 0.19], plaster: [[0.2, 0.5, 0.79], [0.15, 0.475, 0.8], 0.11, 0.17],
 };
 const LIT = [1, 5, 6];                                              // which of the nine have somebody's light on
