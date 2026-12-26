@@ -9,7 +9,7 @@
 //   stick up/down  move        A  rebind (then press the new input)     X  add a second input
 //   B  restore this action's default        Menu / both sticks  save and close
 //   (adb: create "<ini>.open" to open the menu remotely, for headset checks)
-// For the first seconds after start a hint band says how to open the menu (the game keeps its input).
+// Nothing on screen says how to open the menu (Eric 2026-12-26: the hold stays, its wording is gone).
 // The ini records a fingerprint of the port's defaults: when a port changes its default layout, a file saved
 // with the old defaults (or none: files from before 2026-10-11) is replaced by the new defaults.
 //
@@ -101,9 +101,8 @@ public:
   bool MenuOpen() const { return m_menu_open; }
   // Opens the menu from a port's own button (e.g. the left Menu button as pause). No-op when open.
   void Open(const char* why);
-  bool HintVisible() const { return m_hint_visible; }
-  // Show the panel (MenuPixels) when this is true: the menu, or the start-up hint.
-  bool PanelVisible() const { return m_menu_open || m_hint_visible; }
+  // Show the panel (MenuPixels) when this is true.
+  bool PanelVisible() const { return m_menu_open; }
   // True once after the panel image changed; the pixels are RGBA8, kMenuWidth x kMenuHeight, top row first.
   bool TakeMenuDirty();
   const uint32_t* MenuPixels() const { return m_pixels.data(); }
@@ -121,7 +120,7 @@ private:
   void HandleMenu(double now);
   void Close(const char* status);
   void Render();
-  void RenderHint();
+  void WarmPanel();
   std::string DefaultsTag() const;
   // Rows: settings, then actions, then "Reset all" and "Save and close".
   int SettingCount() const { return (int)m_settings.size(); }
@@ -158,8 +157,7 @@ private:
   std::string DescribeHeld() const;  // inputs currently past the release threshold, for the log
   double m_last_capture_log = 0;
   std::string m_defaults_tag;
-  double m_hint_until = -1;  // set on the first Update
-  bool m_hint_visible = false;
+  bool m_warm = false;  // the menu's panel is built, on the first Update
   bool m_dirty = false;
   std::vector<uint32_t> m_pixels;
 };

@@ -143,8 +143,7 @@
     const s = cv.width / CFG.W;
     cx.save(); cx.setTransform(1, 0, 0, 1, 0, 0);
     cx.font = `bold ${Math.round(13 * s)}px system-ui`; cx.textAlign = 'center'; cx.fillStyle = '#9cff57';
-    cx.fillText('QUEST: point + trigger = tap · left stick steers · Y pause', cv.width / 2, cv.height - 44 * s);
-    cx.fillText('hold both sticks = WAR FORGE: items, spawning, cheats, buttons', cv.width / 2, cv.height - 26 * s);
+    cx.fillText('QUEST: point + trigger = tap · left stick steers · Y pause', cv.width / 2, cv.height - 26 * s);
     cx.restore();
   }
 

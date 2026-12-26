@@ -56,7 +56,6 @@ constexpr int kVisibleRows = 13;  // thirteen rows fit between the header and th
 constexpr int kStatusBase = kRowsTop + kVisibleRows * kRowH + 26;
 constexpr int kFooterBase = H - 22;
 constexpr int kValueRight = W - kPad - 14;
-constexpr int kHintH = 140;
 
 using Pixels = std::vector<uint32_t>;
 
@@ -313,15 +312,14 @@ void DrawPanel(Pixels& px, int y0, int y1)
   });
 }
 
-// The panel, drawn once per height and copied after: drawing it is most of a redraw.
-void Panel(Pixels& px, int h)
+// The panel, drawn once and copied after: drawing it is most of a redraw.
+void Panel(Pixels& px)
 {
-  static Pixels menu, hint;
-  Pixels& bg = h == kHintH ? hint : menu;
+  static Pixels bg;
   if (bg.empty())
   {
     bg.assign(size_t(W) * H, 0u);
-    DrawPanel(bg, 0, h);
+    DrawPanel(bg, 0, H);
   }
   px = bg;
 }
@@ -434,7 +432,7 @@ void Footer(Pixels& px)
 void Mapper::Render()
 {
   const Fonts& f = GetFonts();
-  Panel(m_pixels, H);
+  Panel(m_pixels);
   Header(m_pixels, m_title);
 
   if (m_row < m_scroll)
@@ -504,18 +502,10 @@ void Mapper::Render()
   Footer(m_pixels);
 }
 
-void Mapper::RenderHint()
+// Build the menu's panel while the game is starting, not on the first menu open.
+void Mapper::WarmPanel()
 {
-  const Fonts& f = GetFonts();
-  Panel(m_pixels, kHintH);
-  Logo(m_pixels, kPad - 6, (kHintH - kLogoSize) / 2 + 6);
-  const float x = float(kPad + kLogoSize + 10);
-  Text(m_pixels, f.bold, 14.f, x, 36, "HiVEMiND", kCyan, 3.5f);
-  Text(m_pixels, f.bold, 28.f, x, 76, "Hold BOTH thumbsticks in for 1.5 s", kWhite, 0.3f);
-  // Build the menu's panel now, while the game is starting, not on the first menu open.
   Pixels warm;
-  Panel(warm, H);
-  const char* what = m_settings.empty() ? "to change the controls" : "for controls, settings and cheats";
-  Text(m_pixels, f.semi, 20.f, x, 110, what, kCyan, 0.3f);
+  Panel(warm);
 }
 }  // namespace questpad

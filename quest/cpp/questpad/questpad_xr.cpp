@@ -118,7 +118,7 @@ bool MenuLayer::PlaceInFrontOfHead(XrTime display_time)
 
 const XrCompositionLayerBaseHeader* MenuLayer::Frame(Mapper& mapper, XrTime display_time)
 {
-  const bool open = mapper.PanelVisible();  // the menu, or the start-up hint
+  const bool open = mapper.PanelVisible();
   if (open && !m_was_open && !PlaceInFrontOfHead(display_time))
     m_pose = {{0, 0, 0, 1}, {0, 0, -kPanelDistance}};
   m_was_open = open;

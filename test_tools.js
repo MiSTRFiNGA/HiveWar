@@ -297,7 +297,7 @@
     const scroll = panel.scrollTop;
     panel.innerHTML = `<header><img src="assets/icons/hivemind_alien.png" alt=""><h2><small>HiVEMiND</small>WAR FORGE</h2><i>Game paused</i>${btn('CLOSE', () => open(false))}</header>` +
       row(TABS.map(t => choice(t, () => { tab = t; note = ''; }, t === tab))) + VIEWS[tab]().join('') +
-      `<footer><p role="status">${note || (inRun() ? 'Ready.' : NEED_LEVEL)}</p>${app ? 'Point with the right controller and pull the trigger. Hold both sticks or pick CLOSE to go back.' : 'F4, Esc or CLOSE goes back to the game.'}</footer>`;
+      `<footer><p role="status">${note || (inRun() ? 'Ready.' : NEED_LEVEL)}</p>${app ? 'Point with the right controller and pull the trigger. Pick CLOSE to go back.' : 'F4, Esc or CLOSE goes back to the game.'}</footer>`;
     panel.scrollTop = scroll;
     paintPictures();
   }

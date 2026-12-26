@@ -19,7 +19,6 @@ constexpr double kMenuHoldSeconds = 1.5;
 constexpr double kHoldGraceSeconds = 0.25;
 constexpr double kCaptureSeconds = 6.0;
 constexpr double kNavRepeatSeconds = 0.2;
-constexpr double kHintSeconds = 10.0;
 constexpr float kStickDeadzone = 0.12f;
 constexpr float kNavThreshold = 0.6f;
 constexpr float kCaptureThreshold = 0.6f;
@@ -176,17 +175,10 @@ void Mapper::Update(const Touch& touch, double now)
   m_prev = m_touch;
   m_touch = touch;
 
-  if (m_hint_until < 0)
+  if (!m_warm)
   {
-    m_hint_until = now + kHintSeconds;
-    m_hint_visible = true;
-    RenderHint();
-    m_dirty = true;
-  }
-  else if (m_hint_visible && now >= m_hint_until)
-  {
-    m_hint_visible = false;
-    m_dirty = true;
+    m_warm = true;
+    WarmPanel();
   }
 
   // Inputs still held from the menu (e.g. the Menu press that closed it) stay silent until released, so
@@ -214,7 +206,6 @@ void Mapper::Update(const Touch& touch, double now)
     if (std::remove(request.c_str()) == 0)
     {
       m_menu_open = true;
-      m_hint_visible = false;
       Log("menu opened (adb request)");
       m_capture = Capture::kNone;
       m_status = "Opened over adb";
@@ -255,9 +246,8 @@ void Mapper::Update(const Touch& touch, double now)
     else
     {
       m_menu_open = true;
-      m_hint_visible = false;
       m_capture = Capture::kNone;
-      m_status = "Hold both sticks again, or press Menu, to save and close";
+      m_status = "Press Menu to save and close";
       Log("menu opened (both sticks)");
       m_dirty = true;
       // Draw it now: the port takes the dirty flag this frame, and an undrawn panel stayed blank until
@@ -277,9 +267,8 @@ void Mapper::Open(const char* why)
   if (m_menu_open)
     return;
   m_menu_open = true;
-  m_hint_visible = false;
   m_capture = Capture::kNone;
-  m_status = "Hold both sticks again, or press Menu, to save and close";
+  m_status = "Press Menu to save and close";
   Log(std::string("menu opened (") + why + ")");
   m_dirty = true;
   Render();
@@ -437,7 +426,7 @@ bool Mapper::TakeMenuDirty()
   return dirty;
 }
 
-// Render and RenderHint: questpad_hivemind.cpp.
+// Render and WarmPanel: questpad_hivemind.cpp.
 
 void Mapper::Load()
 {

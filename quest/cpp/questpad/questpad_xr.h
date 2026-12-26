@@ -29,7 +29,7 @@ class MenuLayer
 {
 public:
   bool Init(XrSession session, XrSpace base_space, MenuImageHooks hooks = {});
-  // nullptr while no panel shows. The panel (menu or start-up hint) appears ~1.1 m in front of the head when it
+  // nullptr while no panel shows. The panel (the menu) appears ~1.1 m in front of the head when it
   // opens and stays there (world-locked) until it closes.
   const XrCompositionLayerBaseHeader* Frame(Mapper& mapper, XrTime display_time);
 
