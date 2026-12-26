@@ -13,7 +13,7 @@ STEP = """([seconds, squad]) => { const dt = 1/60; let i = 0;
     let tx = G.px, best = -1e9;
     enemies.each(e => { if (e.y > best && e.y < playerY()) { best = e.y; tx = e.x; } });
     for (const g of gates) if (g.live && !g.spent && (g.val > 0 || g.kind === 'wpn') && g.y > 250) { const r = gateRect(g); tx = r.x + r.w / 2; }
-    G.px += Math.max(-300*dt, Math.min(300*dt, tx - G.px));
+    G.px = Math.max(60, Math.min(CFG.W - 60, G.px + Math.max(-300*dt, Math.min(300*dt, tx - G.px))));
     if (squad && G.squad < squad) G.squad = squad;
     update(dt);
     if (i++ % 6 === 0) CITY3D.render();
@@ -47,6 +47,7 @@ def main():
         except Exception:
             print("not ready", bad[:6]); sys.exit(1)
         page.evaluate("(l) => { G.meta.music = G.meta.sfx = false; startRun(); G.level = l; levelStart(); G.state = 'play'; G.paused = false; window.requestAnimationFrame = () => 0; }", a.level)
+        page.evaluate("() => { CITY3D.steady = true; }")
         if a.boss:
             page.evaluate("() => { G.squad = 60; spawnBoss(); }")
         was = 0
@@ -55,9 +56,11 @@ def main():
             page.screenshot(path=str(out / f"L{a.level}{'_boss' if a.boss else ''}_{w}x{h}_{t:g}.jpg"), type="jpeg", quality=90)
             print(json.dumps(info))
         if a.film:
+            page.evaluate("() => { CITY3D.sound.keep = true; }")
             for i in range(int(a.film * 30)):
                 page.evaluate(STEP, [1 / 30, a.squad])
                 page.screenshot(path=str(out / f"f{i:04d}.jpg"), type="jpeg", quality=88)
+            (out / "heard.json").write_text(json.dumps(page.evaluate("CITY3D.sound.heard")))      # what was heard and when, for a sound track
         b.close()
     print("errors:", bad[:8])
 

@@ -91,12 +91,12 @@ function rr(a, b) { return a + rng() * (b - a); }
 function makePool(n, factory) {
   const items = new Array(n), free = new Array(n);
   for (let i = 0; i < n; i++) { items[i] = factory(); items[i]._pi = i; free[i] = n - 1 - i; }
-  let top = n;
+  let top = n, high = 0;                              // high: nothing is live from this slot on, so a walk can stop there
   return {
     items,
-    alloc() { if (!top) return null; const it = items[free[--top]]; it.live = true; return it; },
-    release(it) { if (!it.live) return; it.live = false; free[top++] = it._pi; },
-    each(fn) { for (let i = 0; i < n; i++) if (items[i].live) fn(items[i]); },
+    alloc() { if (!top) return null; const it = items[free[--top]]; it.live = true; if (it._pi >= high) high = it._pi + 1; return it; },
+    release(it) { if (!it.live) return; it.live = false; free[top++] = it._pi; while (high && !items[high - 1].live) high--; },
+    each(fn) { for (let i = 0; i < high; i++) if (items[i].live) fn(items[i]); },
     count() { return n - top; }
   };
 }
@@ -1361,9 +1361,17 @@ function spawnWave(dt) {
 }
 // The horde (BAL.horde): packs of one-hit fodder that blanket the lane from the first second.
 let hordeAcc = 0;
-function hordeCfg() { return Object.assign({}, BAL.horde, (EDIT && EDIT.horde) || {}); }
+// A renderer that can draw a real swarm raises HORDE_CROWD: that many times the bodies, each with that share of the
+// health, the bite and the rewards, so the fight stays as hard.
+let HORDE_CROWD = 1;
+function hordeCfg() {
+  const H = Object.assign({}, BAL.horde, (EDIT && EDIT.horde) || {}), n = HORDE_CROWD;
+  if (n <= 1) return H;
+  return Object.assign(H, { rate: (H.rate || []).map(r => r * n), perSoldier: H.perSoldier * n, maxRate: H.maxRate * n, hp: H.hp / n, hpLvl: H.hpLvl / n, pickup: 0.025 / n, bite: 1 / n,
+    creditEvery: H.creditEvery * n, recruitEvery: H.recruitEvery * n });
+}
 function hordeRate(H, lvl, squad) {
-  const base = Number(H.rate && H.rate[lvl - 1]) || BAL.horde.rate[0];
+  const base = Number(H.rate && H.rate[lvl - 1]) || BAL.horde.rate[0] * HORDE_CROWD;
   return Math.min(Number(H.maxRate) || 14, base + (Number(H.perSoldier) || 0) * Math.max(1, squad || 1));
 }
 function spawnHorde(dt, mul) {
@@ -1389,7 +1397,7 @@ function spawnHorde(dt, mul) {
       const appr = Number(worldCfg().approachMul);
       e.vx = 0; e.vy = ((Number(K.spd) || 60) + lvl * 5 + CFG.scrollSpd * 0.35) * (Number(H.speedMul) || 0.72)
         * (Number.isFinite(appr) && appr > 0 ? Math.min(4, appr) : 1);
-      e.maxhp = e.hp = Math.max(0.1, (Number(H.hp) || 1) + (Number(H.hpLvl) || 0) * (lvl - 1));
+      e.maxhp = e.hp = Math.max(0.1 / HORDE_CROWD, (Number(H.hp) || 1) + (Number(H.hpLvl) || 0) * (lvl - 1));
       const sc = K.scale; e.r = (K.r || 14) * (Number.isFinite(sc) ? sc : 1) * 0.85;
       e.t = 0; e.acidT = 0; e.poisonT = 0; e.poisonDps = 0; e.buffed = 0; e.kb = 0; e.burnT = 0; e.burnDps = 0;
       codexSee('enemy:' + e.kind, 0);
@@ -1486,12 +1494,12 @@ function damageEnemy(e, dmg, x, y) {
     G.lvlKills[e.kind] = (G.lvlKills[e.kind] || 0) + 1;
     codexSee('enemy:' + e.kind);                      // page already unlocked on sight; this counts the kill
     G.streak++; G.streakT=0.5; G.streakPeak=Math.max(G.streakPeak,G.streak);   // tighter combo window — resets in lulls
-    const tiers=[10,25,50,100,250,500],bonus=[3,6,12,25,50,80];while(G.streakAward<tiers.length&&G.streak>=tiers[G.streakAward])G.credits+=bonus[G.streakAward++];
+    const tiers=[10,25,50,100,250,500],bonus=[3,6,12,25,50,80];while(G.streakAward<tiers.length&&G.streak>=tiers[G.streakAward]*HORDE_CROWD)G.credits+=bonus[G.streakAward++];
     const K = enemyRow(e.kind);
     const hordePay = !e.horde || (G.hordeKills = (G.hordeKills || 0) + 1) % Math.max(1, hordeCfg().creditEvery || 6) === 0;
     if (e.horde) hordeRecruit();
     if (hordePay) G.credits += Math.round(K.credits*balanceMul('killCreditMul')*(G.mode==='endless'?Math.pow(1.12,G.loop):1));
-    if (e.kind >= 3) G.hitStop = 0.04;
+    if (e.kind >= 3 && !(e.horde && HORDE_CROWD > 1)) G.hitStop = 0.04;
     // throttled per-enemy death sound (~4/sec max, so a dense swarm doesn't machine-gun the SFX)
     if (G.t - (G.hitSfxT || 0) > 0.22) { G.hitSfxT = G.t;
       AUDIO.sample(enemyRow(e.kind).sfxDie || 'xenohit'); }   // FORGE-assignable per-enemy death cue
@@ -1501,7 +1509,7 @@ function damageEnemy(e, dmg, x, y) {
     // Shatter: with a Die strip it fires when that strip FINISHES (see drawDeathFx), otherwise now.
     else shatter(e.x, e.y, e.kind, e.r, e._pi);
     if (e.kind === 2) queueBlast(e.x, e.y, 55, 6);    // cyber-mutant explodes (queued: chains iterate, never recurse)
-    if (rng() < (e.horde ? 0.025 : 0.20)) { const p = pickups.alloc(); if (p) { p.x = e.x; p.y = e.y; p.kind = rng() < 0.5 ? 0 : 1; } }  // 50% money orbs (coin sfx audible)
+    if (rng() < (e.horde ? hordeCfg().pickup || 0.025 : 0.20)) { const p = pickups.alloc(); if (p) { p.x = e.x; p.y = e.y; p.kind = rng() < 0.5 ? 0 : 1; } }  // 50% money orbs (coin sfx audible)
     enemies.release(e);
   }
 }
@@ -2034,7 +2042,7 @@ function update(dt) {
       const safeHw = Number.isFinite(hw) && hw > 0 ? hw : CFG.W * 0.08;
       const targetLane = funnel === 0 ? e.lane
         : (px - CFG.W / 2) / Math.max(1, safeHw) + e.crowd * (1 - ez) * 0.6;
-      const homing = funnel * 2.6 * (e.buffed ? 1.5 : 1) * (e.horde ? 0.3 : 1);   // the horde mostly walks its own line: dodge or mow it
+      const homing = funnel * 2.6 * (e.buffed ? 1.5 : 1) * (e.horde && HORDE_CROWD <= 1 ? 0.3 : 1);   // the horde mostly walks its own line: dodge or mow it
       if (e.kind === 3) {                                // winged diver: swoop wide, dive at the squad late
         const swoop = Math.sin(e.t * 4 + e.phase) * (0.35 * (1 - funnel * 0.7));
         e.lane += (targetLane - e.lane) * homing * 1.4 * dt;
@@ -2048,20 +2056,24 @@ function update(dt) {
         if (!Number.isFinite(e.lane)) e.lane = 0;
         const lane = Math.max(-0.96, Math.min(0.96, e.lane + weave));
         e.x = CFG.W/2 + lane * safeHw;
-        const crawl = 0.5 + 0.8 * Math.max(0, Math.sin(e.t * (2.3 + (e.phase % 1.0)) + e.phase));  // creep surges
+        const crawl = e.horde && HORDE_CROWD > 1 ? 0.75 : 0.5 + 0.8 * Math.max(0, Math.sin(e.t * (2.3 + (e.phase % 1.0)) + e.phase));  // creep surges
         e.y += e.vy * crawl * (e.buffed ? 1.45 : 1) * dt;
       }
-      { const ehw = Math.max(10, hw - e.r); e.x = Math.max(CFG.W/2 - ehw, Math.min(CFG.W/2 + ehw, e.x)); }  // keep the FULL sprite radius inside the road clip — 0.4r let edge enemies get visibly sliced
+      { const ehw = Math.max(10, hw - (e.horde && HORDE_CROWD > 1 ? 0 : e.r)); e.x = Math.max(CFG.W/2 - ehw, Math.min(CFG.W/2 + ehw, e.x)); }  // keep the FULL sprite radius inside the road clip — 0.4r let edge enemies get visibly sliced
       if (e.y > CFG.H + 40) { enemies.release(e); return; }
       // reached the squad's front line → latch on and start attacking (first bite comes fast)
       if (e.y > playerY() - 130 && Math.abs(e.x - G.px) < 90) {
         if (e.horde) {                                 // horde bodies trade one for one with the squad
-          gore(e.x, e.y, e.kind); enemies.release(e); loseUnits(1, e.x, e.y, `enemy:${e.kind}`); return;
+          gore(e.x, e.y, e.kind); enemies.release(e);
+          G.hordeBite = (G.hordeBite || 0) + (hordeCfg().bite || 1);      // a crowd's bodies take a soldier between them
+          if (G.hordeBite >= 0.999) { G.hordeBite = 0; loseUnits(1, e.x, e.y, `enemy:${e.kind}`); }
+          return;
         }
         e.mode = 2; e.atkT = 0.25; sfx('hit');
       }
     }
     bullets.each(b => {
+      if (HORDE_CROWD > 1 && e.horde && !b.grenade && !b.aoe && !b.pierce && !(b.burn > 0)) return;   // a swarm must not shield gates and big enemies: its own shots are dealt out by the renderer
       const dx = e.x - b.x, dy = e.y - b.y, rr2 = (e.r + b.r) * (e.r + b.r);
       if (dx*dx + dy*dy < rr2) {
         if (b.grenade) { b.x = e.x; b.y = e.y; grenadeBlast(b); bullets.release(b); return; }  // impact detonation
@@ -3274,7 +3286,8 @@ function drawRunOverlays(city) {
     // (HORIZON_Y*0.62 ≈ 242, well above the ~330 safety line; was HORIZON_Y*0.48 ≈ 188 @ 48px).
     const streakY = Math.max(96, HORIZON_Y * 0.62);
     const pop = 1 + Math.min(.18, G.streak * .002);
-    cx.save(); cx.translate(CFG.W / 2, streakY); cx.scale(pop, pop); cx.textAlign = 'center';
+    const slim = city && innerHeight > innerWidth ? 0.62 : 1;        // on a phone the weapon's name stands above it
+    cx.save(); cx.translate(CFG.W / 2, streakY + (slim < 1 ? 26 : 0)); cx.scale(pop * slim, pop * slim); cx.textAlign = 'center';
     cx.font = '900 60px Segoe UI'; cx.lineWidth = 7; cx.strokeStyle = '#130524';
     cx.strokeText(G.streak, 0, 0); cx.fillStyle = '#fff'; cx.shadowColor = '#8f4'; cx.shadowBlur = 16;
     cx.fillText(G.streak, 0, 0); cx.font = 'bold 16px Segoe UI'; cx.fillStyle = '#9ff';

@@ -90,15 +90,16 @@ export class Crowd {
 
   begin() { this.n = 0; }
 
-  // Stand one body at x, y, z: height in metres, turned by `yaw`, `t` seconds into `clip`.
-  add(x, y, z, height, yaw, clip, t, color, loop = true) {
+  // Stand one body at x, y, z: height in metres, turned by `yaw`, tipped forward by `pitch`, `t` seconds into `clip`.
+  add(x, y, z, height, yaw, clip, t, color, loop = true, pitch = 0) {
     if (this.n >= this.max) return;
     const c = this.clips[clip] || this.clips.walk || this.clips.still, i = this.n++;
     const at = t / c[2] * (loop ? c[1] : c[1] - 1);
     const f = loop ? ((at % c[1]) + c[1]) % c[1] : Math.max(0, Math.min(c[1] - 1, at)), a = Math.floor(f);
     this.moment.setXYZ(i, c[0] + a, c[0] + (loop ? (a + 1) % c[1] : Math.min(c[1] - 1, a + 1)), f - a);
     const s = Math.sin(yaw) * height, k = Math.cos(yaw) * height;
-    this.mesh.instanceMatrix.array.set([k, 0, -s, 0, 0, height, 0, 0, s, 0, k, 0, x, y, z, 1], i * 16);
+    const p = Math.sin(pitch), q = Math.cos(pitch);
+    this.mesh.instanceMatrix.array.set([k, 0, -s, 0, s * p, height * q, k * p, 0, s * q, -height * p, k * q, 0, x, y, z, 1], i * 16);
     this.mesh.instanceColor.array.set([color.r, color.g, color.b], i * 3);
   }
 

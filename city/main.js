@@ -7,15 +7,17 @@ import { Street } from './street.js';
 import { ROAD } from './size.js';
 import { levelOf } from './levels.js';
 import { HEROES } from './heroes.js';
+import { makeSwarm } from './swarm.js';
+import { makeSound } from './sound.js';
 
-/* global G, CFG, EDIT, ENT, IMGS, WEAPONS, enemies, bullets, gates, pickups, dmgnums, strikes, arcs, rollers, BOSS_KINDS, BOSS_ATTACKS */
+/* global HORDE_CROWD:writable, G, CFG, EDIT, ENT, IMGS, WEAPONS, enemies, bullets, gates, pickups, dmgnums, strikes, arcs, rollers, BOSS_KINDS, BOSS_ATTACKS */
 const M = 0.06;                          // metres of street per pixel of the game's screen height
 const LANE = 6.4;                        // where the game's lane edge falls, metres from the middle of the road
 const SCROLL = 62, RUSH = 1.5;           // the street rolls slower than the old corridor, the enemies run faster
-const EYE = { y: 17.5, z: 12.5, lookZ: -9.5, fov: 44 };
+const EYE = { y: 15.5, z: 13, lookZ: -11, fov: 44 };
 const ENEMY = [['rotter', 'shambler'], ['slime'], ['cyber_mutant'], ['node_spawn'], ['crawler'], ['psychoid'], ['shambler'], ['runner'], ['crawler'],
   ['brute'], ['armored_dead'], ['necro_node'], ['mutant_enforcer'], ['zombie_colossus'], ['slime'], ['node_spawn'], ['rotter']];
-const CROWDS = { rotter: 420, shambler: 420, runner: 220, crawler: 160, slime: 60, cyber_mutant: 80, node_spawn: 60, psychoid: 30, brute: 60,
+const CROWDS = { rotter: 420, shambler: 420, runner: 520, crawler: 260, slime: 60, cyber_mutant: 80, node_spawn: 60, psychoid: 30, brute: 60,
   armored_dead: 80, necro_node: 12, mutant_enforcer: 40, zombie_colossus: 12, praetorian: 2 };
 const FLOATS = { node_spawn: 0.9, psychoid: 0.8 };
 const PROPS = ['rubble', 'boxes', 'drum', 'barrier', 'barrel', 'icecream', ...Object.keys(HEROES)];
@@ -24,9 +26,8 @@ const FRONTS = ['brick', 'office', 'stone', 'plaster', 'factory'];      // walls
 const PAINTINGS = { brick: '#9a5a44', office: '#8d949c', stone: '#b0a08a', plaster: '#a9ab9a', factory: '#7a5f50', shops: '#6f675d', asphalt: '#55585a', paving: '#8a857c', roof: '#6b6860',
   concrete: '#8f918c', steel: '#565e63', comb: '#66623a', resin: '#3f463c', shell: '#335250', brood: '#6e4e5c', queen: '#2e5054' };
 const TALL = 0.088;                      // metres of height per pixel of an enemy's radius
-const CORPSE_SECONDS = 2.6;
 // Quality steps, best first. Phones start on the second; any device that cannot hold the pace steps down by itself.
-const QUALITY = [{ sharp: 1.5, shadow: 2048, bodies: 90, more: 2 }, { sharp: 1.15, shadow: 1024, bodies: 50, more: 1 }, { sharp: 0.9, shadow: 1024, bodies: 30, more: 1 }, { sharp: 0.75, shadow: 0, bodies: 16, more: 0 }];
+const QUALITY = [{ sharp: 1.5, shadow: 2048, bodies: 260, swarm: 10, runners: 700 }, { sharp: 1.15, shadow: 1024, bodies: 110, swarm: 7, runners: 380 }, { sharp: 0.9, shadow: 1024, bodies: 60, swarm: 5, runners: 240 }, { sharp: 0.75, shadow: 0, bodies: 30, swarm: 3, runners: 150 }];
 const TOO_SLOW = 1 / 42, WATCH_SECONDS = 2.5;
 
 // While the street shows, the game's own display moves out of the crowd's way: numbers top left, buttons top right.
@@ -47,10 +48,11 @@ const load = {
   texture: url => new THREE.TextureLoader().loadAsync(url).then(t => { t.colorSpace = THREE.SRGBColorSpace; return t; }),
 };
 
+const muzzles = [];
 let quality = /Android|iPhone|iPad|Mobi/i.test(navigator.userAgent) ? 1 : 0, watched = 0, frames = 0;
 let ready = false, drawn = false, renderer, scene, camera, street, sun, sky, fx, ink, crowds = {}, squad, bolts, glow, puffs, puffsDark, panels, tank, hazard, rings;
-let props, materials, look = null, place = 0, corpses = [], smoke = [], lastT = 0, camX = 0, squadX = 0, lastX = 0;
-const muzzles = [], white = new THREE.Color(1, 1, 1), hot = new THREE.Color(3, 2.6, 2.2), tint = new THREE.Color(), v = new THREE.Vector3(), m4 = new THREE.Matrix4();
+let props, materials, look = null, place = 0, smoke = [], lastT = 0, camX = 0, squadX = 0, lastX = 0;
+const white = new THREE.Color(1, 1, 1), hot = new THREE.Color(3, 2.6, 2.2), tint = new THREE.Color(), v = new THREE.Vector3(), m4 = new THREE.Matrix4();
 
 // ---- the game's screen -> the street ----
 const laneX = (x, y) => (x - CFG.W / 2) / roadHalfWidthAtY(y) * LANE;
@@ -59,7 +61,7 @@ const laneZ = y => (y - playerY()) * M;                              // the squa
 // Where the nine windows are in each wall picture (shares of its width and height): column and row middles, width, height.
 const WINDOWS = {
   brick: [[0.178, 0.497, 0.822], [0.145, 0.475, 0.805], 0.1, 0.16], office: [[0.18, 0.5, 0.825], [0.155, 0.475, 0.815], 0.19, 0.18],
-  factory: [[0.18, 0.5, 0.82], [0.16, 0.48, 0.81], 0.16, 0.17],
+  factory: [[0.189, 0.501, 0.815], [0.17, 0.496, 0.819], 0.24, 0.185],
   stone: [[0.17, 0.5, 0.825], [0.17, 0.495, 0.82], 0.12, 0.19], plaster: [[0.2, 0.5, 0.79], [0.15, 0.475, 0.8], 0.11, 0.17],
 };
 const LIT = [1, 5, 6];                                              // which of the nine have somebody's light on
@@ -146,6 +148,9 @@ function makePanels() {
   });
 }
 
+const sound = makeSound();
+const swarm = makeSwarm({ laneX, laneZ, M, LANE, shapeOf, muzzles, limits: () => QUALITY[quality], sound });
+
 async function start() {
   const base = 'assets/city/';
   renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -203,7 +208,7 @@ async function start() {
   const dot = softDot();
   glow = new Dots(900, dot, THREE.CustomBlending);
   glow.points.material.blendSrc = THREE.OneFactor; glow.points.material.blendDst = THREE.OneFactor;
-  puffsDark = new Dots(400, dot, THREE.CustomBlending);
+  puffsDark = new Dots(620, dot, THREE.CustomBlending);
   puffsDark.points.material.blendSrc = THREE.OneFactor; puffsDark.points.material.blendDst = THREE.OneMinusSrcAlphaFactor;
   puffsDark.points.renderOrder = 1; glow.points.renderOrder = 2;
   scene.add(puffsDark.points, glow.points);
@@ -236,12 +241,14 @@ function setQuality(step) {
   quality = step;
   const { shadow } = QUALITY[step];
   sun.castShadow = shadow > 0;
+  HORDE_CROWD = QUALITY[step].swarm;
   if (shadow) { sun.shadow.mapSize.set(shadow, shadow); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
   watched = frames = 0;
   fitCity();
 }
 
-function keepPace(seconds) {                                       // a pause or a hidden page is not slowness
+function keepPace(seconds) {
+  if (window.CITY3D.steady) return;                                  // filming: the picture is saved far slower than it is played                                       // a pause or a hidden page is not slowness
   if (seconds <= 0 || seconds > 1 || document.hidden) return;
   watched += seconds; frames++;
   if (watched < WATCH_SECONDS) return;
@@ -273,27 +280,30 @@ function write(text, p, size, fill, edge = '#0b0f14', font = '900', italic = tru
   ink.strokeText(text, p.x, p.y); ink.fillText(text, p.x, p.y);
 }
 
-// The horde looks thicker than the game counts: each of its runners brings a few more bodies, which stream in along the walls and join it.
-function followers(e, name, x, z, h, yaw, biting, k, color) {
-  const side = (e._pi + k) % 2 ? 1 : -1, late = Math.max(0, Math.min(1, (-z - 12) / 30));
-  const fx = Math.max(-11.4, Math.min(11.4, x + side * (0.5 + (e._pi % 3) * 0.22 + late * late * 9))), fz = z - 0.65 - k * 0.55 - (e._pi % 4) * 0.16;
-  crowds[name].add(fx, 0.02, fz, h * (0.93 + ((e._pi + k * 3) % 5) * 0.03), yaw - side * late * 0.5, biting ? 'attack' : 'walk', e.t + e._pi * 0.61 + k * 0.4, color);
+// Which model an enemy wears, how tall it stands and which way it faces: the same alive and fallen.
+function shapeOf(e) {
+  const set = ENEMY[e.kind] || ENEMY[0], name = e.horde ? swarm.lookOf(e) : set[e._pi % set.length];
+  const h = e.r * TALL * (!e.horde ? 1.2 : name === 'runner' ? 0.76 : 1.12) * (0.9 + (e._look % 9) * 0.028);
+  const yaw = Math.max(-0.7, Math.min(0.7, (squadX - laneX(e.x, e.y)) * 0.06)) + (e._look % 7 - 3) * 0.05;
+  return { name, h, yaw };
 }
 
 function drawEnemies(dt) {
   for (const c of Object.values(crowds)) c.begin();
   enemies.each(e => {
     if (e.mode === 1) return;
-    const set = ENEMY[e.kind] || ENEMY[0], name = set[e._pi % set.length], z = laneZ(e.y), x = laneX(e.x, e.y);
-    const h = e.r * TALL * (e.horde ? 1.05 : 1.2) * (0.94 + (e._pi % 7) * 0.02);
-    const biting = e.mode === 2 || z > -1.6;
+    const { name, h, yaw } = shapeOf(e), z = laneZ(e.y), x = laneX(e.x, e.y);
     const hurt = e.hp < (e._was ?? e.hp); e._was = e.hp;
     if (hurt) e._lit = 0.07; else if (e._lit > 0) e._lit -= dt;
-    const c = e._lit > 0 ? hot : e.buffed ? tint.set('#e3b6ff') : e.acidT > 0 ? tint.set('#b7ff9a') : white;
-    const yaw = Math.max(-0.6, Math.min(0.6, (squadX - x) * 0.05)) + (e._pi % 5 - 2) * 0.05;
-    crowds[name].add(x, (FLOATS[name] || 0) + 0.02, z, h, yaw, biting ? 'attack' : 'walk', e.t + e._pi * 0.37, c);
-    if (e.horde) for (let k = 0; k < QUALITY[quality].more; k++) followers(e, name, x, z, h, yaw, biting, k, c);
-    if (!e.horde && e.hp < e.maxhp) bar(at(x, h + 0.5, z), 34 + h * 6, e.hp / e.maxhp, '#ff4b38');
+    const shade = 1.15 + (e._look % 11) * 0.05;
+    const c = e._lit > 0 ? hot : e.buffed ? tint.set('#e3b6ff') : e.acidT > 0 ? tint.set('#b7ff9a') : tint.setRGB(shade, shade, shade * 0.96);
+    if (e.horde) {
+      const way = swarm.entry(e, x, z), run = crowds[name].clips.walk[2] / swarm.stride(name), hit = e._stag > 0 ? e._stag * 2.6 : 0;
+      crowds[name].add(way ? way.x : x, (way ? way.y : 0) + e._up + 0.02, z, h, yaw + (way ? way.yaw : 0) + hit * (e._look % 2 ? 1 : -1), z > -10 ? 'attack' : 'walk', (e.t + e._look) * run, c, true, way && way.pitch ? way.pitch : 0.2 - hit);
+      return;
+    }
+    crowds[name].add(x, (FLOATS[name] || 0) + 0.02, z, h, yaw, e.mode === 2 || z > -1.6 ? 'attack' : 'walk', e.t + e._pi * 0.37, c);
+    if (e.hp < e.maxhp) bar(at(x, h + 0.5, z), 34 + h * 6, e.hp / e.maxhp, '#ff4b38');
   });
   const B = G.boss;
   if (B && !B.goneAt) {
@@ -304,12 +314,10 @@ function drawEnemies(dt) {
     crowds[body].add(x, drop, z, h, 0, clip, B.dead ? 1.6 - Math.max(0, G.bossKillT || 0) : B.attack ? B.attackClock : B.t, white, !B.dead && !B.attack);
     drawBossThreat(B, x, z, h);
   } else rings.forEach(r => { r.visible = false; });
-  corpses = corpses.filter(c => (c.t += dt) < CORPSE_SECONDS);
-  for (const c of corpses) {
-    if (!(G.boss && G.boss.landed)) c.z += CFG.scrollSpd * M * dt;
-    const sink = Math.max(0, c.t - CORPSE_SECONDS + 0.7) * 0.9;
-    crowds[c.name].add(c.x, 0.02 - sink, c.z, c.h, c.yaw, 'die', c.t * 1.7, tint.setScalar(Math.max(0.45, 1 - c.t * 0.3)), false);
-  }
+  swarm.fallen((b, sink) => {
+    if (b.wait > 0) crowds[b.name].add(b.x, b.y + 0.02, b.z, b.h, b.yaw, b.leap ? 'attack' : 'walk', b.phase + (b.leap ? 0.8 - b.wait : -b.wait), white, true, 0.25);
+    else crowds[b.name].add(b.x, b.y + 0.02 - sink, b.z, b.h, b.yaw, 'die', b.t * b.rate, tint.setScalar(Math.max(0.42, 1 - b.t * 0.3)), false, b.pitch);
+  });
   for (const c of Object.values(crowds)) c.end();
 }
 
@@ -372,6 +380,12 @@ function drawShots() {
     bolts.setMatrixAt(n, m4); bolts.setColorAt(n++, b.grenade ? tint.set('#ffc060') : c);
     if (b.grenade || big > 6) glow.add(x, 1.25, z - 0.8, 1.6, c.r * 0.5, c.g * 0.5, c.b * 0.5, 0.7);
   });
+  swarm.shots((s, x, z) => {                                         // the shot meant for this one body
+    if (n >= 700) return;
+    const f = s.f || 0, dx = x - s.x0, dz = z - s.z0;
+    m4.makeRotationY(Math.atan2(dx, dz)).scale(v.set(0.07, 0.07, 1.7)).setPosition(s.x0 + dx * f, 1.25, s.z0 + dz * f);
+    bolts.setMatrixAt(n, m4); bolts.setColorAt(n++, c);
+  });
   const w = WEAPONS[G.weapon], reach = 26, firing = !G.paused && (G.boss || enemies.count() > 0);
   for (let i = 0; firing && i < muzzles.length && n < 700; i++) {
     const [mx, mz] = muzzles[i], f = (G.t * Math.min(4, 1.2 + w.rof * 0.25) + i * 0.381) % 1;
@@ -420,7 +434,7 @@ function drawEffects(dt) {
   for (const a of arcs) for (let i = 0; i <= 8; i++) { const f = i / 8, y = a.y1 + (a.y2 - a.y1) * f;
     glow.add(laneX(a.x1 + (a.x2 - a.x1) * f, y) + (Math.random() - 0.5) * 0.4, 1.2 + Math.random() * 0.4, laneZ(y), 0.6, 0.55, 0.8, 1, Math.min(1, a.t / 0.14)); }
   let n = 0;
-  splats.each(p => { if (n++ > 260) return;
+  splats.each(p => { if (n++ > 420) return;
     if (p.spark) glow.add(laneX(p.x, p.y), 0.8, laneZ(p.y), 0.35, 1, 0.65, 0.25, Math.max(0, p.a));
     else { tint.set(p._col || (p.red ? '#a02018' : '#4c9a2a')); puffsDark.add(laneX(p.x, p.y), 0.35, laneZ(p.y), 0.16 + p.r * 0.07, tint.r, tint.g, tint.b, Math.max(0, p.a)); } });
   for (const l of street.lights()) if (l[3] > -75 && l[3] < 14) drawLight(...l);
@@ -484,14 +498,6 @@ function render() {
 // ---- hooks into the game ----
 function hook(name, make) { const old = window[name]; window[name] = make(old); }
 hook('draw', old => function draw() { drawn = false; old(); if (ready && !drawn) { renderer.domElement.style.display = fx.style.display = 'none'; document.body.classList.remove('city'); } });
-hook('gore', old => function gore(x, y, kind) {
-  if (ready && corpses.length < QUALITY[quality].bodies) {
-    const set = ENEMY[kind] || ENEMY[0], row = enemyRow(kind), r = (row.r || 16) * (row.scale || 1) * 0.9;
-for (let i = 0; i <= (row.boss ? 0 : QUALITY[quality].more); i++)
-      corpses.push({ name: set[Math.floor(Math.random() * set.length)], x: laneX(x, y) + (Math.random() - 0.5) * i * 1.6, z: laneZ(y) - i * 0.6, h: r * TALL, yaw: (Math.random() - 0.5) * 1.2, t: -i * 0.08 });
-  }
-  return old(x, y, kind);
-});
 hook('worldCfg', old => () => ({ ...old(), approachMul: RUSH }));
 // The pointer steers in the street itself: the squad runs to the spot under the finger.
 hook('px2game', old => e => {
@@ -503,5 +509,5 @@ hook('px2game', old => e => {
   return CFG.W / 2 + x / LANE * roadHalfWidthAtY(playerY());
 });
 CFG.scrollSpd = SCROLL;
-window.CITY3D = { render, info: () => ready && { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, place, quality } };
+window.CITY3D = { render, sound, info: () => ready && { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, place, quality, ...swarm.info() } };
 start().catch(e => { console.error('city: ' + (e && e.stack || e)); });
