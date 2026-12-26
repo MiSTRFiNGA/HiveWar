@@ -518,5 +518,6 @@ hook('px2game', old => e => {
   return CFG.W / 2 + x / LANE * roadHalfWidthAtY(playerY());
 });
 CFG.scrollSpd = SCROLL;
-window.CITY3D = { render, sound, info: () => ready && { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, place, quality, ...swarm.info() } };
+const logo = new Image(); logo.src = 'assets/city/logo.webp';             // the title screen draws it in place of the plain words
+window.CITY3D = { render, sound, logo, info: () => ready && { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, place, quality, ...swarm.info() } };
 start().catch(e => { console.error('city: ' + (e && e.stack || e)); });
