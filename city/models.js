@@ -121,5 +121,6 @@ export function still(buffer, skin) {
   g.setAttribute('position', new THREE.BufferAttribute(p, 3));
   g.setAttribute('normal', new THREE.BufferAttribute(n, 3));
   g.setAttribute('uv', new THREE.BufferAttribute(uv.slice(), 2));
+  skin.flipY = false; skin.needsUpdate = true;                        // baked paint starts at the top, as in the crowds
   return { geometry: g, material: new THREE.MeshStandardMaterial({ map: skin, roughness: 0.62 }) };
 }

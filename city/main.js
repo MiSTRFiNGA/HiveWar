@@ -353,19 +353,20 @@ function drawBossThreat(B, x, z, h) {
     if (strike) for (let j = 0; j < 7; j++) glow.add(laneX(sx, row), 0.4 + j * 0.5, 0.4, 1.5, 1, 0.45, 0.4, 0.8); });
 }
 
+const NAVY = new THREE.Color(1.9, 2.1, 2.7);                            // the armour is painted dark; lifted so the squad reads on a phone in the mist
 function drawSquad3(dt) {
   const n = squadShown(G.squad), y0 = playerY(), wide = roadHalfWidthAtY(y0);
   squadX = laneX(G.px, y0);
   const lean = Math.max(-0.45, Math.min(0.45, (squadX - lastX) / Math.max(dt, 0.001) * 0.035)); lastX = squadX;
-  const col = tint.set(SOLDIER_TIER_COLORS[Math.min(G.meta.soldierTier || 1, SOLDIER_TIER_COLORS.length) - 1]).clone().lerp(white, 0.75);
+  const col = tint.set(SOLDIER_TIER_COLORS[Math.min(G.meta.soldierTier || 1, SOLDIER_TIER_COLORS.length) - 1]).clone().lerp(white, 0.75).multiply(NAVY);
   const stand = G.boss && G.boss.landed, w = WEAPONS[G.weapon], gun = new THREE.Color(w.col).lerp(FLAME, G.weapon ? 0.55 : 1);
   squad.begin(); muzzles.length = 0;
   for (let i = 0; i < n; i++) {
     const row = Math.floor(i / 7), inRow = i - row * 7, rowN = Math.min(7, n - row * 7), off = inRow - (rowN - 1) / 2;
     const jig = Math.sin(i * 12.9898) * 0.16, x = squadX + off * (n > 10 ? 1.02 : 1.2) + jig, z = row * 1.42 + Math.abs(off) * 0.3 + Math.cos(i * 78.2) * 0.16;
-    squad.add(x, 0.02, z, 1.95, Math.PI - lean, 'walk', stand ? 0.02 : G.t + i * 0.13, G.squadFlash > 0 ? hot : col);
+    squad.add(x, 0.02, z, 2.2, Math.PI - lean, 'walk', stand ? 0.02 : G.t + i * 0.13, G.squadFlash > 0 ? hot : col);
     if (i < 21) muzzles.push([x + 0.14, z]);
-    if (Math.sin(G.t * w.rof * 6.283 + i * 2.1) > 0.35) { const f = 0.7 + Math.random() * 0.6; glow.add(x + 0.14, 1.36, z - 1.3, 0.62 * f, gun.r, gun.g, gun.b, 0.85); glow.add(x + 0.14, 1.36, z - 1.75, 0.5 * f, gun.r, gun.g, gun.b, 0.8); glow.add(x + 0.14, 1.36, z - 1.2, 0.36 * f, 1, 0.92, 0.7, 1); glow.add(x + 0.14, 0.1, z - 1.6, 4, gun.r * 0.4, gun.g * 0.4, gun.b * 0.4, 0.22); }
+    if (Math.sin(G.t * w.rof * 6.283 + i * 2.1) > 0.35) { const f = 0.7 + Math.random() * 0.6; glow.add(x + 0.16, 1.53, z - 1.45, 0.62 * f, gun.r, gun.g, gun.b, 0.85); glow.add(x + 0.16, 1.53, z - 1.95, 0.5 * f, gun.r, gun.g, gun.b, 0.8); glow.add(x + 0.14, 1.36, z - 1.2, 0.36 * f, 1, 0.92, 0.7, 1); glow.add(x + 0.14, 0.1, z - 1.6, 4, gun.r * 0.4, gun.g * 0.4, gun.b * 0.4, 0.22); }
   }
   squad.end();
   write(String(G.squad), at(squadX, 2.9, 0), 34, '#ffffff', '#0c3a55');
