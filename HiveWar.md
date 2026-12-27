@@ -24,7 +24,7 @@ If they disagree with this file, this file wins. Update this file in place when 
 | **Pages** | https://mistrfinga.github.io/HiveWar/ |
 | **Phone app** | `HiVE-WAR-0.9.1.apk`, id `com.empiregames.hivewar.city`, in `Desktop\Apk` and `D:\Drive\Dev\My Games\Phone\HiVE War` |
 | **Quest app** | `HiVE-WAR-Quest-0.9.1.apk`, id `com.eric.hivewar.vr.city`, on Eric's headset since 2026-12-27 and in Quest Ports' `_APKs` |
-| **Not in git** | `assets/city` (city models and sounds), `art_src/city3d`, `assets/SFX/firework-*.mp3`. **A fresh clone does not run without them** |
+| **Not in git** | `art_src/city3d` (source art) and the new `assets/city/gun_*` models. City models and sounds are in git since 2026-12-27 (Eric: "Yes, add them"), so a fresh clone runs |
 | **Genre** | Lane / corridor shooter (refs: Real War, Z Route). |
 | **Not** | HiVE SWARM (`D:\Dev\HiveSwarm`) is the 360° survivors-like. Borrow a *behaviour* from it; do not edit that repo from this lane. |
 
@@ -227,7 +227,7 @@ Pictures, scripts and raw models: `art_src/city3d/guns_in_progress` in the workt
 full models are beside it in `art_src/city3d/models`. The scripts still point at an old temporary folder: change that path before running them.
 Steps: `to3d.py` (picture to 3D, waits its turn on the graphics card), `export.sh` (turn and shrink), `sat.py` (finds grey paint).
 
-**Open for Eric:** approve the guns above. Whether `assets/city` may go in this public repo. Whether to keep the new tank.
+**Open for Eric:** approve the guns above. Whether to keep the new tank.
 
 ### 2026-12-16 — Claude · Quest rework after Eric's playtest
 
