@@ -70,7 +70,7 @@ if (window.CITY) {
 
 // Player-facing build version. Bump this AND sw.js CACHE_VERSION together — the service worker
 // serves the shell from cache, so a version bump without a cache bump ships nothing to players.
-const GAME_VERSION = '0.9.0';
+const GAME_VERSION = '0.9.1';
 const CFG = {
   W: 540, H: 960,                 // logical portrait playfield
   // road is full-screen-width at the bottom now (see roadHalfWidth) — the player only needs
@@ -3907,7 +3907,6 @@ function drawTitle(){
   if(logo&&logo.naturalWidth){const w=CFG.W-30,h=w*logo.naturalHeight/logo.naturalWidth;
     cx.fillStyle='rgba(6,8,12,.82)';cx.fillRect(0,0,CFG.W,CFG.H);cx.drawImage(logo,15,300-h*.94,w,h);}
   else{cx.fillStyle='#4ff';cx.shadowColor='#f4f';cx.shadowBlur=20;cx.font='bold 58px Segoe UI';cx.fillText('HiVE WAR',CFG.W/2,300);cx.shadowBlur=0;}
-  if(window.CITY3D&&CITY3D.mod&&CITY3D.mod.on){cx.fillStyle='#7fffe6';cx.shadowColor='#19c9ae';cx.shadowBlur=16;cx.font='italic 900 30px Segoe UI';cx.fillText('THE VHORR BROOD',CFG.W/2,392);cx.shadowBlur=0;}
   cx.fillStyle='rgba(150,200,230,.45)';cx.font='13px Segoe UI';cx.fillText('v'+GAME_VERSION,CFG.W/2,332);   // build version
   cx.fillStyle='rgba(40,255,220,.16)';cx.fillRect(85,430,CFG.W-170,80);cx.strokeStyle='#4ff';cx.strokeRect(85,430,CFG.W-170,80);
   cx.fillStyle='#dff';cx.font='bold 24px Segoe UI';cx.fillText('CAMPAIGN',CFG.W/2,472);

@@ -253,7 +253,6 @@
         toggle('Only what I spawn', onlyMine, on => { onlyMine = on; heldT = G.levelT; }),
         ...(app ? [toggle('Tabletop: see your room', !!app.state().room, on => app.send(`set Passthrough ${on ? 'On' : 'Off'}`))] : []),
       ]),
-      ...(window.CITY3D && CITY3D.mod && CITY3D.mod.has ? [row([toggle('MODS: Alien (the game starts again)', CITY3D.mod.on, on => CITY3D.setMod(on))])] : []),
       row([btn('OPEN HiVE FORGE (GAME EDITOR)', openEditor)]),
     ],
   };
