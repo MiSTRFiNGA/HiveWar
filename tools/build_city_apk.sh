@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the phone test app "HiVE WAR City": the game with the 3D city switched on.
+# Builds the phone test app of HiVE WAR.
 # Its own app id, so it installs beside the real HiVE WAR and never touches that app's saves. Test-signed, not for a store.
 #   bash tools/build_city_apk.sh 0.1.0
 set -euo pipefail
@@ -15,14 +15,14 @@ if [ ! -d "$PROJ/android" ]; then
   cp -r "$BASE/node_modules" "$BASE/package.json" "$PROJ/"
   (cd "$BASE" && tar -cf - --exclude=build --exclude=.gradle --exclude=public android) | tar -xf - -C "$PROJ"
 fi
-printf '{"appId":"com.empiregames.hivewar.city","appName":"HiVE WAR City","webDir":"www"}\n' > "$PROJ/capacitor.config.json"
+printf '{"appId":"com.empiregames.hivewar.city","appName":"HiVE WAR","webDir":"www"}\n' > "$PROJ/capacitor.config.json"
 G=$PROJ/android/app
 sed -i -E "s/applicationId \"[^\"]*\"/applicationId \"com.empiregames.hivewar.city\"/; s/versionCode [0-9]+/versionCode $CODE/; s/versionName \"[^\"]*\"/versionName \"$VERSION\"/" "$G/build.gradle"
-sed -i -E 's#(name="(app_name|title_activity_main)">)[^<]*#\1HiVE WAR City#; s#(name="(package_name|custom_url_scheme)">)[^<]*#\1com.empiregames.hivewar.city#' "$G/src/main/res/values/strings.xml"
+sed -i -E 's#(name="(app_name|title_activity_main)">)[^<]*#\1HiVE WAR#; s#(name="(package_name|custom_url_scheme)">)[^<]*#\1com.empiregames.hivewar.city#' "$G/src/main/res/values/strings.xml"
 WWW=$G/src/main/assets/public
 rm -rf "$WWW" && mkdir -p "$WWW"
 cp -r "$SRC/assets" "$SRC/sounds" "$SRC/index.html" "$SRC/city3d.js" "$WWW/"
-sed -i 's#<script>if (/\[?&\]city.*</script>#<script src="city3d.js"></script>#' "$WWW/index.html"
+sed -i 's#<script>if (window.CITY) document.write.*</script>#<script src="city3d.js"></script>#' "$WWW/index.html"
 sed -i 's#<script>window.CITY = .*</script>#<script>window.CITY = true;</script>#' "$WWW/index.html"
 grep -q '^<script>window.CITY = true;' "$WWW/index.html" || { echo "loading logo switch not found in index.html" >&2; exit 1; }
 grep -q '^<script src="city3d.js"></script>' "$WWW/index.html" || { echo "city switch not found in index.html" >&2; exit 1; }
@@ -48,8 +48,13 @@ text, n = re.subn(r'<style name="AppTheme.NoActionBarLaunch".*?</style>', style,
 assert n == 1, 'launch style not found'
 open(path, 'w', encoding='utf-8').write(text)
 PY
+# The icon: the bone logo; the adaptive one (newer phones) cuts a circle out of the middle, so it sits smaller there.
+for d in "$G"/src/main/res/mipmap-*dpi; do
+  for n in ic_launcher ic_launcher_round; do (cd "$SRC" && python tools/make_app_icon.py "$(cygpath -m "$d/$n.png")" 192 0.86); done
+  (cd "$SRC" && python tools/make_app_icon.py "$(cygpath -m "$d/ic_launcher_foreground.png")" 432 0.8)
+done
 (cd "$PROJ/android" && ./gradlew.bat assembleDebug -q --console=plain)
 mkdir -p "$OUT"
-cp "$G/build/outputs/apk/debug/app-debug.apk" "$OUT/HiVE-WAR-City-$VERSION.apk"
-/c/Android/Sdk/build-tools/35.0.1/aapt2.exe dump badging "$OUT/HiVE-WAR-City-$VERSION.apk" | grep -E "^package|application-label:|sdkVersion"
-ls -la "$OUT/HiVE-WAR-City-$VERSION.apk"
+cp "$G/build/outputs/apk/debug/app-debug.apk" "$OUT/HiVE-WAR-$VERSION.apk"
+/c/Android/Sdk/build-tools/35.0.1/aapt2.exe dump badging "$OUT/HiVE-WAR-$VERSION.apk" | grep -E "^package|application-label:|sdkVersion"
+ls -la "$OUT/HiVE-WAR-$VERSION.apk"

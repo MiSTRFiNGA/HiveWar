@@ -59,8 +59,8 @@ class ForgeBrowserTests(unittest.TestCase):
     def tearDown(self):
         self.context.close()
 
-    def open_tab(self, tab):
-        self.page.goto(f'{self.base}/index.html?forge=1&ftab={tab}', wait_until='domcontentloaded')
+    def open_tab(self, tab, extra=''):
+        self.page.goto(f'{self.base}/index.html?forge=1&ftab={tab}{extra}', wait_until='domcontentloaded')
         self.page.wait_for_timeout(450)
         self.assertFalse(self.errors, self.errors)
 
@@ -191,7 +191,7 @@ class ForgeBrowserTests(unittest.TestCase):
 
     def test_entity_scale_changes_live_canvas_draw(self):
         def run_with_scale(scale):
-            self.open_tab(0)
+            self.open_tab(0, '&flat')          # the flat picture's soldier; the 3D city draws a model and has no such size
             field = self.page.locator('input[data-p="entities.0.scale"]')
             field.fill(str(scale)); field.dispatch_event('input')
             self.page.locator('#forge .x').click()

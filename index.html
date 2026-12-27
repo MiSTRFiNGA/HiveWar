@@ -45,7 +45,7 @@
 </head>
 <body>
 <canvas id="game"></canvas>
-<script>window.CITY = /[?&]city(?:[=&]|$)/.test(location.search);</script>
+<script>window.CITY = !/[?&]flat(?:[=&]|$)/.test(location.search);   // the 3D city is the game; ?flat is the old picture, for tests only</script>
 <script>
 // City version: Eric's alien first, then the game's own logo from the moment it has arrived until the city can be drawn.
 if (window.CITY) {
@@ -124,6 +124,8 @@ const pickups  = makePool(200,  () => ({x:0,y:0,kind:0,live:false}));   // 0 bio
 const gates    = [];                                                     // few at a time; plain array
 
 // ---------- game state ----------
+// Ahead of G, whose `meta: load()` needs them: declared later, load() failed and every start showed an empty save.
+const SAVE_SLOTS = 3, LEGACY_KEY = 'hiveswarm_v1', SLOT_PICK_KEY = 'hiveswarm_slot';
 const G = {
   state: 'title',          // title | play | perk | boss | shop | win | dead
   level: 1, t: 0, levelT: 0,
@@ -581,7 +583,6 @@ function metaDefaults() { return {dmg:0,squad:0,credits:0,perkSlot:0,vehicleDrop
 // going in one slot while starting fresh in another.
 // LEGACY_KEY is the single pre-slot save. It is migrated into slot 1 once, then left alone so a
 // downgrade to an older build still finds its progress.
-const SAVE_SLOTS = 3, LEGACY_KEY = 'hiveswarm_v1', SLOT_PICK_KEY = 'hiveswarm_slot';
 function slotKey(n) { return 'hiveswarm_v1_s' + n; }
 function currentSlot() {
   const n = Number(localStorage.getItem(SLOT_PICK_KEY));
@@ -5390,6 +5391,6 @@ try {
 <script src="test_tools.js"></script>
 <script src="quest.js"></script>
 <script src="quest_scene.js"></script>
-<script>if (/[?&]city(?:[=&]|$)/.test(location.search)) document.write('<script src="city3d.js"><\/script>');</script>
+<script>if (window.CITY) document.write('<script src="city3d.js"><\/script>');</script>
 </body>
 </html>

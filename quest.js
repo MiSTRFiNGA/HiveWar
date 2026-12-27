@@ -8,7 +8,7 @@
 //   right controller = your finger: point at the screen, trigger (or A) taps;
 //                      hold the trigger and move to drag-steer; not pointing,
 //                      the trigger taps the middle (starts / continues) outside a run
-//   left stick       = steer the squad left / right; in the city, up / down glides in to the lead soldier's eyes and back out
+//   left stick       = steer the squad left / right; right stick up / down glides in to the lead soldier's eyes and back out
 //   B / X            = back (codex, save slots)     Y / Menu = pause
 //   hold both sticks = the WAR FORGE screen (test_tools.js; game paused): items, spawning, cheats, button menu
 // The game also pauses while the headset is not focused.

@@ -1,11 +1,9 @@
 #!/usr/bin/env bash
-# Build HiVE WAR VR (com.eric.hivewar.vr), a native Quest app: the game files ship inside the APK and run on
+# Build HiVE WAR for Quest (com.eric.hivewar.vr.city), a native Quest app: the game files ship inside the APK and run on
 # the headset. NDK clang -> libhivewar_vr.so (OpenXR host + QuestPad), javac + d8 -> classes.dex (WebView activity),
 # aapt2 -> manifest, then the game page as assets/game, zipalign, apksigner with ~/.android/debug.keystore.
-#   bash quest/build_quest.sh            build + copy to D:/Dev/QuestPorts/_APKs/_Drop and _APKs/HiVE WAR
-#   INSTALL=1 bash quest/build_quest.sh  also adb install -r
-#   CITY=1 VERSION=0.6.0 bash quest/build_quest.sh   the test app "HiVE WAR City": the page's 3D city on a wide screen.
-#     Its own app id, so it installs beside HiVE WAR VR and never touches its saves. Lands in dist/quest.
+#   VERSION=0.8.0 bash quest/build_quest.sh            build into dist/quest
+#   INSTALL=1 VERSION=0.8.0 bash quest/build_quest.sh  also adb install -r
 set -euo pipefail
 cd "$(dirname "$0")"
 QUEST=$(pwd)
@@ -17,19 +15,19 @@ NDK=$SDK/ndk/28.2.13676358
 NDKBIN=$NDK/toolchains/llvm/prebuilt/windows-x86_64/bin
 OPENXR=D:/Dev/QuestPorts/gcn/rebelstrike-recomp/build-android/_deps/openxr_aar-src
 LOADER=$OPENXR/jni/arm64-v8a/libopenxr_loader.so
-CITY=${CITY:-0}
+CITY=${CITY:-1}   # 0 builds the old flat game, for comparison only; it goes to dist too
 FLAGS=() LINK=() SKIP='*/city/*' MANIFEST=$QUEST/AndroidManifest.xml
 if [ "$CITY" = 1 ]; then
   VERSION=${VERSION:?version, e.g. 0.6.0}
   IFS=. read -r A B C <<<"$VERSION"
-  OUT=${OUT:-$GAME/dist/quest} OUT_GAME=${OUT_GAME:-$OUT} NAME=HiVE-WAR-City-Quest-$VERSION work=$QUEST/build/city
+  OUT=${OUT:-$GAME/dist/quest} OUT_GAME=${OUT_GAME:-$OUT} NAME=HiVE-WAR-Quest-$VERSION work=$QUEST/build/city
   FLAGS=(-DHIVE_CITY) SKIP='' MANIFEST=$work/AndroidManifest.xml
   LINK=(--rename-manifest-package com.eric.hivewar.vr.city --version-code $((A * 10000 + B * 100 + C)) --version-name "$VERSION" --replace-version)
 else
-  OUT=${OUT:-D:/Dev/QuestPorts/_APKs/_Drop} OUT_GAME=${OUT_GAME:-D:/Dev/QuestPorts/_APKs/HiVE WAR} NAME=HiveWarVR work=$QUEST/build/app
+  OUT=${OUT:-$GAME/dist/quest} OUT_GAME=${OUT_GAME:-$OUT} NAME=HiveWarVR-flat work=$QUEST/build/app
 fi
 rm -rf "$work" && mkdir -p "$work/classes" "$work/dex" "$work/stage/lib/arm64-v8a" "$work/stage/assets/game"
-[ "$CITY" = 1 ] && sed 's/HiVE WAR VR/HiVE WAR City/g' "$QUEST/AndroidManifest.xml" > "$MANIFEST"
+[ "$CITY" = 1 ] && sed 's/HiVE WAR VR/HiVE WAR/g; s#<application #<application android:icon="@drawable/icon" #' "$QUEST/AndroidManifest.xml" > "$MANIFEST"
 
 echo "== native"
 "$NDKBIN/clang++.exe" --target=aarch64-linux-android29 -std=c++17 -O2 -fPIC -shared -Wall "${FLAGS[@]}" \
@@ -55,6 +53,12 @@ cp "$QUEST/vr_splash.png" "$work/stage/assets/"
 (cd "$GAME" && find assets -type f ! -path '*/_bak*' ! -path "$SKIP" -print0 | while IFS= read -r -d '' f; do
   mkdir -p "$work/stage/assets/game/$(dirname "$f")"; cp "$f" "$work/stage/assets/game/$f"; done)
 cp "$work/dex/classes.dex" "$work/stage/"
+if [ "$CITY" = 1 ]; then
+  mkdir -p "$work/res/drawable-nodpi" "$work/resc"
+  (cd "$GAME" && python tools/make_app_icon.py "$(cygpath -m "$work/res/drawable-nodpi/icon.png")")
+  "$BT/aapt2.exe" compile --dir "$work/res" -o "$work/resc/res.zip"
+  LINK+=("$work/resc/res.zip")
+fi
 "$BT/aapt2.exe" link -o "$work/unsigned.apk" -I "$JAR" --manifest "$MANIFEST" "${LINK[@]}" \
   --min-sdk-version 29 --target-sdk-version 32
 (cd "$work/stage" && python -c "

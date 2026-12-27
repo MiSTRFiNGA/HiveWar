@@ -162,7 +162,7 @@ public class MainActivity extends Activity implements Choreographer.FrameCallbac
                 return GameAssets.serve(assets, request.getUrl());
             }
         });
-        web.loadUrl(GameAssets.START_URL + (city ? "?city" : ""));
+        web.loadUrl(GameAssets.START_URL + (city ? "" : "?flat"));
         new java.io.File(files, "logs").mkdirs();
         nativeStart(files.getAbsolutePath());
     }

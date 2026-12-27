@@ -107,7 +107,9 @@ runs on the headset in a WebView; controls go through QuestPad (hold both sticks
 Controls: the right controller is your finger (point at the screen, trigger or A taps); not pointing, the trigger
 taps the middle outside a run (start / continue); left stick steers; B back; Y pause; **right stick click cycles
 the view: chase -> tabletop -> first person -> flat screen** (chase is the default; the choice is remembered).
-**City version sticks (0.7.1):** rounds start in VR; left stick left/right steers, right stick up/down zooms between the high view and the lead soldier's eyes.
+**One game (Eric, 2026-12-26):** the 3D city is HiVE WAR. The plain address opens it; `?flat` shows the old flat picture and is kept for tests only. Builds: `VERSION=x.y.z bash quest/build_quest.sh` and `bash tools/build_city_apk.sh x.y.z`; both apps are called "HiVE WAR" and keep their `.city` ids. `assets/city` is not in git, so do not push or publish until Eric has decided about those files: the game needs them.
+
+**Sticks (0.7.1):** rounds start in VR; left stick left/right steers, right stick up/down zooms between the high view and the lead soldier's eyes.
 
 **Snapshot markup** (Zelda 1 standard, `D:/Dev/QuestPorts/docs/SNAPSHOT_MARKUP_STANDARD.md`; `quest/cpp/snapshot_markup.*` + `snapshot_host.*` copied from Cul-de-Sac): quick click of both sticks = photo, game pauses; right ray + trigger draws, trigger on a swatch picks the colour, left stick zooms/pans, right stick = brush size, B = undo, SAVE / DELETE resume. Files: `files/logs/markup/<title> NNNN marked.png` + `raw.png`; `python D:/Dev/QuestPorts/tools/pull_quest_logs.py <package>` pulls them. Test over adb: `echo open|save|delete > files/markup_cmd`.
 
