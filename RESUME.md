@@ -1,6 +1,6 @@
 # HiVE WAR — Resume Brief (compact context)
 
-> **LIVE FILE is [`HiveWar.md`](HiveWar.md).** This brief froze at `v0.2.5beta`. Current ship is **`0.3.5` / `sw.js` v26**.
+> **LIVE FILE is [`HiveWar.md`](HiveWar.md).** This brief froze at `v0.2.5beta`. Everything below is the old flat game; the current one is the 3D city.
 
 **Current build: see HiveWar.md** (`GAME_VERSION` + `CACHE_VERSION` bump together).
 Signed APK: `Desktop\My Games\_APKs\HiveWar-0.3.5.apk`.
