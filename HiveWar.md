@@ -244,3 +244,12 @@ Owner: add Swarm characters to War, SW/S/SE only, give War enemies their anims, 
 ### Older
 
 See git `bbbfcf0` (0.3.0 full Swarm strips that never spawned) through `8462322` (0.3.4 forge tooltips) and `HIVEWAR_STATUS_ROADMAP.md` for 2026-07 history.
+
+---
+
+## 5. Alien franchise reference library on `E:\` (study only — added 2026-12-26)
+
+Eric has **21 verified playable Alien / Aliens / AvP games** wired into LaunchBox under the top-level **Alien** section (`E:\emu\LaunchBox\Data\Playlists\Alien.xml`) for studying corridor shooter pacing, light-gun feedback, weapon feel, bio-mech lighting, and boss design (**study only — never rip or copy copyrighted art, audio, or code**). Full 45-title checklist + exact paths: `D:\Tests\LaunchBox_Audit\ZELDA_AND_ALIEN_SECTIONS.md` (also indexed in `.claude` project memory `alien-reference-games.md`).
+
+- **Arcade / Light-Gun / Corridor Shooters (top HiVE WAR refs):** `Aliens Extermination` (`E:\emu\LaunchBox\Games\Tekno Parrot\Extracted\Aliens Extermination\Aliens Extermination\aliens\DATA\aliens dehasped.exe`), `Aliens Armageddon` (`...\Aliens Armageddon\game`, TP `Patreon=true`), `Alien³: The Gun` (`Games\Arcade\alien3.zip`), `Aliens` (`Games\Arcade\aliens.zip`), `Alien vs. Predator` (`Games\Arcade\avsp.zip`).
+- **Action / FPS / Atmosphere / Console / Fangames:** `Alien Resurrection` PC Recomp (`E:\emu\QuiverLauncher\Apps\AlienResurrection-AlienResurrectionRecompiled\Alien_Resurrection_Recompiled.exe`), `Aliens: Infestation` NDS (`Games\Nintendo DS\Aliens - Infestation (USA) (En,Fr,De).nds`), `AvP` Jaguar (`Games\Atari Jaguar\Alien vs Predator (1994).jag`), `AvP: Requiem` PSP (`Games\Sony PSP\Aliens vs. Predator - Requiem (USA).cso`), `Alien: Isolation` + `Last Survivor` (Windows/Epic), `Alien³` (NES, SNES, Genesis ×2, Master System), `AvP` (SNES), `Aliens: Alien 2` (MSX `.rom`), `Alien` (Atari 2600), and OpenBOR `Aliens.vs.Predator.PAK` / `Aliens_Clash` (`E:\emu\-=OpenBOR=-\Paks\`). RetroArch: `E:\emu\LaunchBox\Emulators\RetroArch\retroarch.exe`.
