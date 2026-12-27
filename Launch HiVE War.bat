@@ -12,9 +12,9 @@ REM index.html taken at build time; editing the game afterwards silently desyncs
 REM compares timestamps and tells you to rebuild instead of letting you play two different games.
 powershell -NoProfile -Command ^
   "$src=Get-Item 'D:\Dev\HiveWar\index.html';" ^
-  "$apk=Get-ChildItem \"$env:USERPROFILE\Desktop\My Games\_APKs\HiveWar-*.apk\" -EA SilentlyContinue ^| Sort-Object LastWriteTime -Desc ^| Select-Object -First 1;" ^
+  "$apk=Get-ChildItem \"$env:USERPROFILE\Desktop\Apk\HiVE-WAR-*.apk\" -EA SilentlyContinue ^| Sort-Object LastWriteTime -Desc ^| Select-Object -First 1;" ^
   "if(-not $apk){ Write-Host '  [!] No HiveWar APK on the desktop - phone build does not exist yet.' -ForegroundColor Yellow }" ^
-  "elseif($src.LastWriteTime -gt $apk.LastWriteTime){ Write-Host ('  [!] OUT OF SYNC: index.html is newer than ' + $apk.Name) -ForegroundColor Yellow; Write-Host '      The phone is running an OLDER game. Rebuild:  cd D:\Dev\_mobile ; .\build_apk.ps1 -Game HiveWar -Version <n>' -ForegroundColor Yellow }" ^
+  "elseif($src.LastWriteTime -gt $apk.LastWriteTime){ Write-Host ('  [!] OUT OF SYNC: index.html is newer than ' + $apk.Name) -ForegroundColor Yellow; Write-Host '      The phone is running an OLDER game. Rebuild:  bash tools/build_city_apk.sh <n>' -ForegroundColor Yellow }" ^
   "else{ Write-Host ('  [ok] In sync with ' + $apk.Name) -ForegroundColor Green }"
 echo.
 
@@ -26,7 +26,8 @@ for /f "tokens=5" %%P in ('netstat -ano ^| findstr /R /C:":%PORT% .*LISTENING"')
 start "" /min cmd /c "python -m http.server %PORT% --bind 127.0.0.1"
 REM give the server a moment, then open the game in the default browser
 timeout /t 2 /nobreak >nul
-start "" "http://127.0.0.1:%PORT%/index.html"
+REM The random number makes the browser fetch the page again instead of showing an old copy.
+start "" "http://127.0.0.1:%PORT%/index.html?v=%RANDOM%"
 echo   Game opened in your browser at http://127.0.0.1:%PORT%/index.html
 echo   (Keep this window open while playing; close it to stop the server.)
 echo.
