@@ -31,7 +31,7 @@ import android.widget.FrameLayout;
 public class MainActivity extends Activity implements Choreographer.FrameCallback {
     private static final String TAG = "HiveWarVR";
     // Must match kScreenPixelsW / kScreenPixelsH in hive_xr.cpp.
-    private static final int LONG_SIDE = 1920, SHORT_SIDE = 1080;
+    private static final int LONG_SIDE = 1920, SHORT_SIDE = 1080, CITY_W = 2560, CITY_H = 1280;
     private static volatile int SCREEN_W = SHORT_SIDE, SCREEN_H = LONG_SIDE;
     // The test app with the 3D city (CITY=1 quest/build_quest.sh): its own app id, a wide screen, the page's ?city.
     private static final String CITY_SUFFIX = ".city";
@@ -46,6 +46,7 @@ public class MainActivity extends Activity implements Choreographer.FrameCallbac
     private static native void nativeScene(String text);
     private static native void nativeForge(String text);
     private static native void nativeFireworks(String line);
+    private static native void nativeSetVr(boolean on);
 
     private static volatile android.content.res.AssetManager assets;
 
@@ -54,6 +55,12 @@ public class MainActivity extends Activity implements Choreographer.FrameCallbac
     private WebView web;
     private volatile Surface screen;
     private boolean drawing;
+    // The city's rounds: the page draws both eyes and that goes to a texture the headset code turns with your head (vr_page.h).
+    private static final int VR_TAIL = 4;  // a flat picture reaches us a few frames after the page asks for it
+    private volatile android.graphics.SurfaceTexture vrTexture;
+    private volatile Surface vrSurface;
+    private boolean vrWanted, vrOn;
+    private int vrTail;
     private int drawn;
     private long drawnAt;
 
@@ -71,6 +78,12 @@ public class MainActivity extends Activity implements Choreographer.FrameCallbac
         /** One rocket of a cleared level's fireworks (quest/cpp/fireworks.h). */
         @JavascriptInterface
         public void fireworks(String line) { if (line != null) nativeFireworks(line); }
+        /** The page starts (or stops) drawing the round for both eyes. */
+        @JavascriptInterface
+        public void vr(boolean on) {
+            final MainActivity a = self;
+            if (a != null) a.ui.post(() -> { a.vrWanted = on; a.vrTail = VR_TAIL; });
+        }
     }
 
     /** Called by native code (XR thread): a game picture as {width, height, ARGB pixels...}, or null. */
@@ -121,7 +134,7 @@ public class MainActivity extends Activity implements Choreographer.FrameCallbac
         QuestLog.start(this);
         assets = getAssets();
         final boolean city = getPackageName().endsWith(CITY_SUFFIX);
-        if (city) { SCREEN_W = LONG_SIDE; SCREEN_H = SHORT_SIDE; }
+        if (city) { SCREEN_W = CITY_W; SCREEN_H = CITY_H; }
         java.io.File files = getExternalFilesDir(null);
         // Dev switch: an empty files/debug_webview (adb shell touch) opens the page to chrome://inspect.
         if (new java.io.File(files, "debug_webview").exists()) WebView.setWebContentsDebuggingEnabled(true);
@@ -162,9 +175,35 @@ public class MainActivity extends Activity implements Choreographer.FrameCallbac
         Log.i(TAG, "screen surface ready");
     }
 
+    /** Called by native code (XR thread, its GL context current): the page's VR picture goes into this texture. */
+    @SuppressWarnings("unused")
+    public void onVrTexture(int texture, int width, int height) {
+        android.graphics.SurfaceTexture t = new android.graphics.SurfaceTexture(texture);
+        t.setDefaultBufferSize(width, height);
+        vrTexture = t;
+        vrSurface = new Surface(t);
+    }
+
+    /** Called by native code (XR thread) each frame of a VR round: the newest picture, and how to read it. */
+    @SuppressWarnings("unused")
+    public void latchVr(float[] transform) {
+        vrTexture.updateTexImage();
+        vrTexture.getTransformMatrix(transform);
+    }
+
+    /** Which surface this frame goes to. Leaving VR waits a few frames, so no side-by-side picture lands on the flat screen. */
+    private Surface pickTarget() {
+        final Surface vr = vrSurface;
+        if (vr == null) return screen;
+        if (vrWanted) vrOn = true;
+        else if (vrOn && --vrTail <= 0) vrOn = false;
+        return vrOn ? vr : screen;
+    }
+
     /** Called by native code when the XR session has ended for good. */
     @SuppressWarnings("unused")
     public void onXrFinished() {
+        vrSurface = null;  // nobody takes pictures from it any more
         ui.post(this::finish);
     }
 
@@ -177,18 +216,19 @@ public class MainActivity extends Activity implements Choreographer.FrameCallbac
     @Override
     public void doFrame(long frameTimeNanos) {
         if (!drawing) return;
-        Surface target = screen;
+        Surface target = pickTarget();
         if (target != null && target.isValid()) {
             try {
                 Canvas c = target.lockHardwareCanvas();
                 try {
                     c.drawColor(Color.BLACK);
                     // The compositor reads Android-surface swapchains bottom-up: flip so the page is upright.
-                    c.scale(1f, -1f, SCREEN_W / 2f, SCREEN_H / 2f);
+                    if (target == screen) c.scale(1f, -1f, SCREEN_W / 2f, SCREEN_H / 2f);
                     web.draw(c);
                 } finally {
                     target.unlockCanvasAndPost(c);
                 }
+                nativeSetVr(target != screen);  // after the first picture is there
                 drawn++;
                 if (frameTimeNanos - drawnAt > 10_000_000_000L) {
                     Log.i(TAG, "[draw] " + drawn + " frames, web " + web.getWidth() + "x" + web.getHeight()

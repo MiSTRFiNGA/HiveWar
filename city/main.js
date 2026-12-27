@@ -12,18 +12,21 @@ import { hoseMaterial } from './biomech.js';
 import { makeSwarm } from './swarm.js';
 import { makeSound } from './sound.js';
 import { Fireworks } from './fireworks.js';
+import { makeInk } from './ink.js';
+import { makeView, EYE, LEAD_HIDDEN } from './view.js';
+import { makeBonus, verdict } from './bonus.js';
+import { makeTanks } from './tanks.js';
 
 /* global HORDE_CROWD:writable, SHOW, G, CFG, EDIT, ENT, IMGS, WEAPONS, enemies, bullets, gates, pickups, dmgnums, strikes, arcs, rollers, BOSS_KINDS, BOSS_ATTACKS */
 const M = 0.06;                          // metres of street per pixel of the game's screen height
 const LANE = 6.4;                        // where the game's lane edge falls, metres from the middle of the road
 const SCROLL = 62, RUSH = 1.5;           // the street rolls slower than the old corridor, the enemies run faster
-const EYE = { y: 15.5, z: 13, lookZ: -11, fov: 44 };
 const ENEMY = [['rotter', 'shambler'], ['slime'], ['cyber_mutant'], ['node_spawn'], ['crawler'], ['psychoid'], ['shambler'], ['runner'], ['crawler'],
   ['brute'], ['armored_dead'], ['necro_node'], ['mutant_enforcer'], ['zombie_colossus'], ['slime'], ['node_spawn'], ['rotter']];
 const CROWDS = { rotter: 420, shambler: 420, runner: 520, crawler: 260, slime: 60, cyber_mutant: 80, node_spawn: 60, psychoid: 30, brute: 60,
   armored_dead: 80, necro_node: 12, mutant_enforcer: 40, zombie_colossus: 12, praetorian: 2 };
 const FLOATS = { node_spawn: 0.9, psychoid: 0.8 };
-const PROPS = ['rubble', 'boxes', 'drum', 'barrier', 'barrel', 'icecream', 'street_lamp', 'hydrant', 'trashbag', 'trashcan', 'sofa', 'television', 'wreck_sedan', 'wreck_van', 'bio_climber', 'bio_mound', ...Object.keys(HEROES)];
+const PROPS = ['rubble', 'boxes', 'drum', 'barrier', 'barrel', 'icecream', 'street_lamp', 'hydrant', 'trashbag', 'trashcan', 'sofa', 'television', 'wreck_sedan', 'wreck_van', 'tank', 'bio_climber', 'bio_mound', ...Object.keys(HEROES)];
 const FRONTS = ['brick', 'office', 'stone', 'plaster', 'factory'];      // walls with windows that light up
 // Every painted surface, and the plain colour that stands in when its picture is missing.
 const PAINTINGS = { brick: '#9a5a44', office: '#8d949c', stone: '#b0a08a', plaster: '#a9ab9a', factory: '#7a5f50', shops: '#6f675d', asphalt: '#55585a', paving: '#8a857c', roof: '#6b6860',
@@ -36,10 +39,15 @@ const TALL = 0.088;                      // metres of height per pixel of an ene
 // Quality steps, best first. Phones start on the second; any device that cannot hold the pace steps down by itself.
 const QUALITY = [{ sharp: 1.5, shadow: 2048, bodies: 260, swarm: 10, runners: 700 }, { sharp: 1.15, shadow: 1024, bodies: 110, swarm: 7, runners: 380 }, { sharp: 0.9, shadow: 1024, bodies: 60, swarm: 5, runners: 240 }, { sharp: 0.75, shadow: 0, bodies: 30, swarm: 3, runners: 150 }];
 const TOO_SLOW = 1 / 42, WATCH_SECONDS = 2.5;
+const VR_SHARP = [1, 0.86, 0.72, 0.6];     // in a headset the page is already as large as the picture it is given
+const NECK = 1.74;                       // first person: the lead soldier is drawn up to here, the camera is his head
+const MARK = { across: 128, up: 64, sure: [1, 0, 1, 1], bits: 6 };       // must match quest/cpp/vr_page.cpp
 
 // While the street shows, the game's own display moves out of the crowd's way: numbers top left, buttons top right.
 const STYLE = `
 body.city #hud{left:0!important;top:0!important;width:100vw!important;transform:none!important}
+body.vr #hud,body.vr #game,body.vr #questPointer,body.vr #forgeBtn,body.vr #spawnBtn{visibility:hidden!important}
+body.city #hud,body.city #hud .ctrls{pointer-events:none!important}body.city #hud button{pointer-events:auto!important}
 body.city #hud .lvl{color:#fff!important;font-size:15px!important;text-shadow:0 2px 3px #000!important;opacity:.85}
 body.city #hud .wpnName{font-size:15px!important;color:#fff!important;text-shadow:0 2px 3px #000!important}
 @media (min-aspect-ratio:1/1){
@@ -56,9 +64,10 @@ const load = {
   texture: url => new THREE.TextureLoader().loadAsync(url).then(t => { t.colorSpace = THREE.SRGBColorSpace; return t; }),
 };
 
-const muzzles = [];
+const muzzles = [], ink = makeInk(), view = makeView(), { camera } = view, { write, bar } = ink;
 let quality = /Android|iPhone|iPad|Mobi/i.test(navigator.userAgent) ? 1 : 0, watched = 0, frames = 0;
-let ready = false, drawn = false, renderer, scene, camera, street, sun, sky, fx, ink, crowds = {}, squad, bolts, glow, puffs, puffsDark, panels, tank, hazard, rings;
+let ready = false, drawn = false, renderer, scene, street, sun, sky, crowds = {}, squad, leader, bolts, glow, puffsDark, panels, tanks, bonus, hazard, rings;
+let inVr = false, leadX = 0, leadZ = 0, half = 1, passing = null;
 let props, materials, look = null, place = 0, smoke = [], lastT = 0, camX = 0, squadX = 0, lastX = 0;
 const white = new THREE.Color(1, 1, 1), hot = new THREE.Color(3, 2.6, 2.2), tint = new THREE.Color(), v = new THREE.Vector3(), m4 = new THREE.Matrix4();
 
@@ -132,15 +141,6 @@ class Dots {
   }
 }
 
-function makeTank() {
-  const g = new THREE.Group(), mat = c => new THREE.MeshLambertMaterial({ color: c });
-  const box = (w, h, d, x, y, z, c) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(c)); b.position.set(x, y, z); b.castShadow = true; g.add(b); };
-  for (const s of [-1, 1]) box(0.75, 0.85, 4.2, s * 1.15, 0.45, 0, '#23282c');
-  box(2.1, 0.75, 3.9, 0, 0.85, 0, '#4f7f92'); box(1.6, 0.6, 1.9, 0, 1.5, 0.2, '#6da7bd'); box(0.26, 0.26, 2.9, 0, 1.55, -2.0, '#2b3338'); box(0.5, 0.1, 0.5, 0.3, 1.85, 0.5, '#7ff4ff');
-  g.visible = false;
-  return g;
-}
-
 // A gate is two posts and a glowing sheet between them. Six are plenty: the game keeps a few at a time.
 function makePanels() {
   return Array.from({ length: 10 }, () => {
@@ -167,17 +167,14 @@ async function start() {
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.12;
   renderer.domElement.id = 'city';
-  fx = document.createElement('canvas');
-  fx.id = 'cityInk';
-  ink = fx.getContext('2d');
+  renderer.localClippingEnabled = true;
   const css = document.createElement('style'); css.textContent = STYLE; document.head.appendChild(css);
-  for (const [el, z] of [[renderer.domElement, 0], [fx, 1]]) {
+  for (const [el, z] of [[renderer.domElement, 0], [ink.canvas, 1]]) {
     el.style.cssText = `position:fixed;left:0;top:0;width:100vw;height:100vh;z-index:${z};display:none;pointer-events:none`;
     document.body.appendChild(el);
   }
   scene = new THREE.Scene();
   scene.fog = new THREE.Fog('#fff', 30, 100);
-  camera = new THREE.PerspectiveCamera(EYE.fov, 1, 1, 220);
   sky = new THREE.HemisphereLight('#fff', '#888', 1.4);
   sun = new THREE.DirectionalLight('#fff', 3);
   sun.castShadow = true;
@@ -211,8 +208,10 @@ async function start() {
   }));
   const skin = await load.texture(`${base}soldier.jpg`);
   skin.flipY = false; skin.needsUpdate = true;
-  squad = new Crowd(await load.buffer(`${base}soldier.bin`), skin, 60, 0.1);
-  for (const c of [...Object.values(crowds), squad]) scene.add(c.mesh);
+  const body = await load.buffer(`${base}soldier.bin`);
+  squad = new Crowd(body, skin, 60, 0.1); leader = new Crowd(body, skin, 1, 0.1);
+  leader.mesh.material.clippingPlanes = [new THREE.Plane(new THREE.Vector3(0, -1, 0), NECK)]; leader.mesh.material.side = THREE.DoubleSide;
+  for (const c of [...Object.values(crowds), squad, leader]) scene.add(c.mesh);
 
   bolts = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ toneMapped: false }), 700);
   bolts.setColorAt(0, white); bolts.frustumCulled = false; scene.add(bolts);
@@ -224,7 +223,9 @@ async function start() {
   puffsDark.points.renderOrder = 1; glow.points.renderOrder = 2;
   scene.add(puffsDark.points, glow.points);
   panels = makePanels();
-  tank = [makeTank(), makeTank()]; scene.add(...tank);
+  props.tank?.material.color.set('#93aed8');                                     // the squad's dark blue
+  tanks = makeTanks({ scene, model: props.tank, glow, smoke: s => smoke.push(s) });
+  bonus = makeBonus({ scene, sound, ink, glow });
   const flatRing = () => { const r = new THREE.Mesh(new THREE.CircleGeometry(1, 40), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.4, depthWrite: false })); r.rotation.x = -Math.PI / 2; r.visible = false; scene.add(r); return r; };
   rings = [flatRing(), flatRing()];
   hazard = Array.from({ length: 6 }, () => { const b = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.6, 1.6, 14), new THREE.MeshLambertMaterial({ color: '#a34b2a' })); b.rotation.z = Math.PI / 2; b.visible = false; b.castShadow = true; scene.add(b); return b; });
@@ -235,17 +236,16 @@ async function start() {
 }
 
 function fitCity() {
-  const w = innerWidth, h = innerHeight, ratio = Math.min(devicePixelRatio || 1, QUALITY[quality].sharp);
+  const w = innerWidth, h = innerHeight, dpr = devicePixelRatio || 1, ratio = inVr ? dpr * VR_SHARP[quality] : Math.min(dpr, QUALITY[quality].sharp);
   renderer.setPixelRatio(ratio);
   renderer.setSize(w, h, false);
-  fx.width = w; fx.height = h;
-  camera.aspect = w / h;
+  renderer.setViewport(0, 0, w, h);
+  const inkRatio = inVr ? dpr : 1; ink.size(Math.round(w * inkRatio), Math.round(h * inkRatio));
+  camera.aspect = view.high.aspect = w / h;
   // A tall phone screen steps back until the whole road fits across it.
-  camera.userData.back = Math.max(1, 1.02 / camera.aspect);
-  camera.fov = EYE.fov;
+  camera.userData.back = inVr ? 1 : Math.max(1, 1.02 / camera.aspect);
+  view.high.updateProjectionMatrix();
   camera.updateProjectionMatrix();
-  const px = h * ratio / 2 / Math.tan(camera.fov * Math.PI / 360);
-  for (const d of [glow, puffsDark]) d.points.material.uniforms.px.value = px;
 }
 
 function setQuality(step) {
@@ -283,15 +283,6 @@ function setPlace(level) {                                            // each le
   materials.lamp.color.set(k.lamps ? '#ffd08a' : '#d8d4c4');
 }
 
-const at = (x, y, z) => { v.set(x, y, z).project(camera); return v.z > 1 ? null : { x: (v.x + 1) / 2 * fx.width, y: (1 - v.y) / 2 * fx.height, k: fx.height / 900 }; };
-function write(text, p, size, fill, edge = '#0b0f14', font = '900', italic = true) {
-  if (!p) return;
-  const s = Math.max(9, size * p.k);
-  ink.font = `${italic ? 'italic ' : ''}${font} ${s}px "Segoe UI",system-ui,sans-serif`;
-  ink.lineWidth = Math.max(2, s * 0.17); ink.strokeStyle = edge; ink.fillStyle = fill;
-  ink.strokeText(text, p.x, p.y); ink.fillText(text, p.x, p.y);
-}
-
 // Which model an enemy wears, how tall it stands and which way it faces: the same alive and fallen.
 function shapeOf(e) {
   const set = ENEMY[e.kind] || ENEMY[0], name = e.horde ? swarm.lookOf(e) : set[e._pi % set.length];
@@ -315,7 +306,7 @@ function drawEnemies(dt) {
       return;
     }
     crowds[name].add(x, (FLOATS[name] || 0) + 0.02, z, h, yaw, e.mode === 2 || z > -1.6 ? 'attack' : 'walk', e.t + e._pi * 0.37, c);
-    if (e.hp < e.maxhp) bar(at(x, h + 0.5, z), 34 + h * 6, e.hp / e.maxhp, '#ff4b38');
+    if (e.hp < e.maxhp) { const left = e.hp / e.maxhp; ink.street(at => bar(at(x, h + 0.5, z), 34 + h * 6, left, '#ff4b38')); }
   });
   const B = G.boss;
   if (B && !B.goneAt) {
@@ -333,19 +324,14 @@ function drawEnemies(dt) {
   for (const c of Object.values(crowds)) c.end();
 }
 
-function bar(p, w, frac, col) {
-  if (!p) return;
-  w *= p.k; const h = Math.max(3, 5 * p.k);
-  ink.fillStyle = 'rgba(8,10,14,.8)'; ink.fillRect(p.x - w / 2 - 1, p.y - 1, w + 2, h + 2);
-  ink.fillStyle = col; ink.fillRect(p.x - w / 2, p.y, w * Math.max(0, Math.min(1, frac)), h);
-}
-
 function drawBossThreat(B, x, z, h) {
   if (!B.dead && B.maxhp > 0) {
-    const w = Math.min(520, fx.width * 0.6), l = (fx.width - w) / 2, y = camera.aspect > 1 ? 40 : 112;
-    ink.fillStyle = 'rgba(8,10,14,.78)'; ink.fillRect(l - 3, y - 3, w + 6, 20);
-    ink.fillStyle = '#d5281f'; ink.fillRect(l, y, w * Math.max(0, B.hp / B.maxhp), 14);
-    write(bossName(B), { x: fx.width / 2, y: y - 9, k: 1 }, 19, '#ffe2dc');
+    ink.panel((W, H) => {
+      const w = Math.min(520, W * 0.6), l = (W - w) / 2, y = W > H ? 40 : 112, { g } = ink;
+      g.fillStyle = 'rgba(8,10,14,.78)'; g.fillRect(l - 3, y - 3, w + 6, 20);
+      g.fillStyle = '#d5281f'; g.fillRect(l, y, w * Math.max(0, B.hp / B.maxhp), 14);
+      write(bossName(B), { x: W / 2, y: y - 9, k: 1 }, 19, '#ffe2dc');
+    });
   }
   rings.forEach(r => { r.visible = false; });
   if (B.dead || !B.attack) return;
@@ -363,46 +349,51 @@ function drawSquad3(dt) {
   const lean = Math.max(-0.45, Math.min(0.45, (squadX - lastX) / Math.max(dt, 0.001) * 0.035)); lastX = squadX;
   const col = tint.set(SOLDIER_TIER_COLORS[Math.min(G.meta.soldierTier || 1, SOLDIER_TIER_COLORS.length) - 1]).clone().lerp(white, 0.75).multiply(NAVY);
   const stand = G.boss && G.boss.landed, w = WEAPONS[G.weapon], gun = new THREE.Color(w.col).lerp(FLAME, G.weapon ? 0.55 : 1);
-  squad.begin(); muzzles.length = 0;
+  const lead = Math.floor((Math.min(7, n) - 1) / 2), masked = view.zoom > LEAD_HIDDEN, fresh = squadShown(bonus.from()), dim = 1 - 0.6 * view.zoom;
+  squad.begin(); leader.begin(); muzzles.length = 0;
+  half = Math.min(7, n) * 0.55;
   for (let i = 0; i < n; i++) {
     const row = Math.floor(i / 7), inRow = i - row * 7, rowN = Math.min(7, n - row * 7), off = inRow - (rowN - 1) / 2;
     const jig = Math.sin(i * 12.9898) * 0.16, x = squadX + off * (n > 10 ? 1.02 : 1.2) + jig, z = row * 1.42 + Math.abs(off) * 0.3 + Math.cos(i * 78.2) * 0.16;
-    squad.add(x, 0.02, z, 2.2, Math.PI - lean, 'walk', stand ? 0.02 : G.t + i * 0.13, G.squadFlash > 0 ? hot : col);
+    const drop = bonus.arrive(i, fresh);
+    if (drop && drop.hidden) continue;
+    if (drop && drop.lit > 0) glow.add(x, 1.1 + drop.up, z, 2.6, 0.25, 0.7, 1, drop.lit * dim);
+    if (i === lead) { leadX += (x - squadX - leadX) * Math.min(1, dt * 5); leadZ = z; }
+    (masked && i === lead ? leader : squad).add(x, 0.02 + (drop ? drop.up : 0), z, 2.2, Math.PI - lean, 'walk', stand ? 0.02 : G.t + i * 0.13, G.squadFlash > 0 || (drop && drop.lit > 0.6) ? hot : col);
     if (i < 21) muzzles.push([x + 0.14, z]);
-    if (Math.sin(G.t * w.rof * 6.283 + i * 2.1) > 0.35) { const f = 0.7 + Math.random() * 0.6; glow.add(x + 0.16, 1.53, z - 1.45, 0.62 * f, gun.r, gun.g, gun.b, 0.85); glow.add(x + 0.16, 1.53, z - 1.95, 0.5 * f, gun.r, gun.g, gun.b, 0.8); glow.add(x + 0.14, 1.36, z - 1.2, 0.36 * f, 1, 0.92, 0.7, 1); glow.add(x + 0.14, 0.1, z - 1.6, 4, gun.r * 0.4, gun.g * 0.4, gun.b * 0.4, 0.22); }
+    if (Math.sin(G.t * w.rof * 6.283 + i * 2.1) > 0.35) { const f = (0.7 + Math.random() * 0.6) * (i === lead ? dim : 1); glow.add(x + 0.16, 1.53, z - 1.45, 0.62 * f, gun.r, gun.g, gun.b, 0.85); glow.add(x + 0.16, 1.53, z - 1.95, 0.5 * f, gun.r, gun.g, gun.b, 0.8); glow.add(x + 0.14, 1.36, z - 1.2, 0.36 * f, 1, 0.92, 0.7, 1); glow.add(x + 0.14, 0.1, z - 1.6, 4, gun.r * 0.4, gun.g * 0.4, gun.b * 0.4, 0.22 * dim); }
   }
-  squad.end();
-  write(String(G.squad), at(squadX, 2.9, 0), 34, '#ffffff', '#0c3a55');
-  tank.forEach((t, i) => {
-    t.visible = G.vehicleT > 0;
-    if (t.visible) t.position.set(Math.max(-ROAD + 1.4, Math.min(ROAD - 1.4, squadX + (i ? 1 : -1) * 5.6)), 0, 1.4);
-  });
+  squad.end(); leader.end();
+  const { n: number, swell } = bonus.count(G.squad), x = squadX;
+  if (!masked) ink.street(at => write(String(number), at(x, 2.9, 0), 34 * swell, '#ffffff', '#0c3a55'));
+  tanks.draw(dt, squadX);
   const drones = 2 * (G.perks['Drone Escort'] || 0);
   for (let i = 0; i < drones; i++) { const a = G.t * 2.6 + i * 6.283 / drones; glow.add(squadX + Math.cos(a) * 3, 3, 0.8 + Math.sin(a) * 2, 1.1, 0.3, 0.95, 1, 1); }
 }
 
 function drawShots() {
   let n = 0;
-  const c = new THREE.Color(WEAPONS[G.weapon].col).lerp(TRACER, G.weapon ? 0.5 : 1).multiplyScalar(2.2), big = WEAPONS[G.weapon].wid || 4;
+  const c = new THREE.Color(WEAPONS[G.weapon].col).lerp(TRACER, G.weapon ? 0.5 : 1).multiplyScalar(2.2), big = WEAPONS[G.weapon].wid || 4, thin = 1 - 0.62 * view.zoom;   // seen from beside them they need less
   bullets.each(b => {
     if (n >= 700 || (!b.vis && !b.grenade)) return;
     const z = laneZ(b.y), x = laneX(b.x, b.y);
     if (z < -54) return;
-    const w = 0.028 + big * 0.007, len = b.grenade ? 0.7 : Math.min(2.2, 0.9 + (WEAPONS[G.weapon].len || 20) * 0.02);
-    m4.makeScale(b.grenade ? 0.3 : w, b.grenade ? 0.3 : w, len).setPosition(x, 1.25, z - 1.2);
-    bolts.setMatrixAt(n, m4); bolts.setColorAt(n++, b.grenade ? tint.set('#ffc060') : c);
-    if (b.grenade || big > 6) glow.add(x, 1.25, z - 0.8, 1.6, c.r * 0.5, c.g * 0.5, c.b * 0.5, 0.7);
+    const w = (0.028 + big * 0.007) * thin, len = b.grenade ? 1.1 : Math.min(2.2, 0.9 + (WEAPONS[G.weapon].len || 20) * 0.02);
+    m4.makeScale(b.grenade ? 0.12 : w, b.grenade ? 0.12 : w, len).setPosition(x, b.grenade ? 1.7 : 1.25, z - 1.2);
+    bolts.setMatrixAt(n, m4); bolts.setColorAt(n++, b.grenade ? tint.set('#fff1cf') : c);
+    if (b.grenade) for (let k = 0; k < 4; k++) glow.add(x, 1.7, z - 1 + k * 0.55, 1.5 - k * 0.28, 1, 0.55 - k * 0.1, 0.18, 0.9 - k * 0.2);      // a tank shell drags fire behind it
+    else if (big > 6) glow.add(x, 1.25, z - 0.8, 1.6, c.r * 0.5, c.g * 0.5, c.b * 0.5, 0.7);
   });
   swarm.shots((s, x, z) => {                                         // the shot meant for this one body
     if (n >= 700) return;
     const f = s.f || 0, dx = x - s.x0, dz = z - s.z0;
-    m4.makeRotationY(Math.atan2(dx, dz)).scale(v.set(0.035, 0.035, 1.5)).setPosition(s.x0 + dx * f, 1.25, s.z0 + dz * f);
+    m4.makeRotationY(Math.atan2(dx, dz)).scale(v.set(0.035 * thin, 0.035 * thin, 1.5)).setPosition(s.x0 + dx * f, 1.25, s.z0 + dz * f);
     bolts.setMatrixAt(n, m4); bolts.setColorAt(n++, c);
   });
   const w = WEAPONS[G.weapon], reach = 26, firing = !G.paused && (G.boss || enemies.count() > 0);
   for (let i = 0; firing && i < muzzles.length && n < 700; i++) {
     const [mx, mz] = muzzles[i], f = (G.t * Math.min(4, 1.2 + w.rof * 0.25) + i * 0.381) % 1;
-    m4.makeScale(0.03, 0.03, 1.4).setPosition(mx, 1.3, mz - 1 - f * reach);
+    m4.makeScale(0.03 * thin, 0.03 * thin, 1.4).setPosition(mx, 1.3, mz - 1 - f * reach);
     bolts.setMatrixAt(n, m4); bolts.setColorAt(n++, c);
   }
   bolts.count = n;
@@ -422,16 +413,20 @@ function drawGates() {
     sheet.scale.set(w, 1.7, 1); sheet.position.y = 0.95; sheet.material.color.set(col); sheet.material.opacity = g.spent ? 0.2 : 0.55;
     bar.scale.set(w, 1, 1); bar.position.y = 1.85; bar.material.color.set(g.spent ? '#8b9298' : good ? '#a8e6ff' : '#ffc0a8');
     posts.forEach((q, k) => q.position.set((k ? 1 : -1) * w / 2, 1, 0));
-    const centre = at((x0 + x1) / 2, 0.95, z); if (!centre) continue;
-    const near = at((x0 + x1) / 2, 2.0, z), size = Math.max(17, Math.abs(centre.y - near.y) / centre.k * 1.25);
-    ink.textBaseline = 'middle';
-    if (g.kind.startsWith('wpn') && !g.spent && IMGS.weaponIcons && IMGS.weaponIcons.ok) {
-      const cs = IMGS.weaponIcons.height, wi = g.wpnId != null ? g.wpnId : Math.min(WEAPON_LAST, G.weapon + 1 + g.val), s = size * 3 * centre.k, top = at((x0 + x1) / 2, 3.1 + Math.sin(G.t * 3) * 0.12, z);
-      glow.add((x0 + x1) / 2, 3.1, z, 4.5, 0.12, 0.5, 0.8, 0.6);
-      if (top) ink.drawImage(IMGS.weaponIcons.img || IMGS.weaponIcons, wi * cs, 0, cs, cs, top.x - s / 2, top.y - s / 2, s, s);
-      write((WEAPONS[wi] || WEAPONS[0]).name, centre, size * 0.55, '#fff', '#07304d');
-    } else write(g.spent ? '0' : g.kind === 'add' ? (g.val >= 0 ? '+' + g.val : String(g.val)) : 'x' + g.val, centre, size, '#fff', good ? '#07304d' : '#4d0f06');
-    ink.textBaseline = 'alphabetic';
+    const mid = (x0 + x1) / 2, { kind, val, spent, wpnId } = g, gun = kind.startsWith('wpn') && !spent && IMGS.weaponIcons && IMGS.weaponIcons.ok;
+    const wi = wpnId != null ? wpnId : Math.min(WEAPON_LAST, G.weapon + 1 + val), bob = 3.1 + Math.sin(G.t * 3) * 0.12;
+    if (gun) glow.add(mid, 3.1, z, 4.5, 0.12, 0.5, 0.8, 0.6);
+    ink.street(at => {
+      const centre = at(mid, 0.95, z), near = at(mid, 2.0, z); if (!centre || !near) return;
+      const size = Math.max(17, Math.abs(centre.y - near.y) / centre.k * 1.25);
+      ink.g.textBaseline = 'middle';
+      if (gun) {
+        const cs = IMGS.weaponIcons.height, s = size * 3 * centre.k, top = at(mid, bob, z);
+        if (top) ink.g.drawImage(IMGS.weaponIcons.img || IMGS.weaponIcons, wi * cs, 0, cs, cs, top.x - s / 2, top.y - s / 2, s, s);
+        write((WEAPONS[wi] || WEAPONS[0]).name, centre, size * 0.55, '#fff', '#07304d');
+      } else write(spent ? '0' : kind === 'add' ? (val >= 0 ? '+' + val : String(val)) : 'x' + val, centre, size, '#fff', good ? '#07304d' : '#4d0f06');
+      ink.g.textBaseline = 'alphabetic';
+    });
   }
 }
 
@@ -454,7 +449,7 @@ function drawEffects(dt) {
   smoke = smoke.filter(s => (s.t += dt) < s.life).slice(-160);
   for (const s of smoke) { const f = s.t / s.life; puffsDark.add(s.x, s.y + f * 2.4, s.z, s.size * (1 + f * 1.6), s.dark, s.dark * 0.95, s.dark * 0.9, 0.2 * (1 - f)); }
   hazard.forEach((h, i) => { const r = rollers[i]; h.visible = !!r; if (r) { h.position.set(laneX(r.x, r.y), 0.6, laneZ(r.y)); h.rotation.x = G.t * 6; h.material.color.set(r.armored ? '#565d66' : '#a34b2a'); } });
-  dmgnums.each(d => write(String(d.val), at(laneX(d.x, d.y), 2.4, laneZ(d.y)), 24, d.val >= 10 ? '#ff9a2b' : '#ffffff', '#3a1604'));
+  ink.street(at => dmgnums.each(d => write(String(d.val), at(laneX(d.x, d.y), 2.4, laneZ(d.y)), 24, d.val >= 10 ? '#ff9a2b' : '#ffffff', '#3a1604')));
 }
 
 // The living lights of the scenery: burning wrecks, lamps, chimneys and the glow of signs and slime.
@@ -472,39 +467,87 @@ function drawLight(kind, x, y, z, color, size) {
 
 function progress() {
   if (G.state !== 'play' || G.boss) return;
-  const w = Math.min(320, fx.width * 0.34), l = (fx.width - w) / 2, y = camera.aspect > 1 ? 18 : 104, p = Math.max(0, Math.min(1, G.levelT / levelDuration(G.level - 1)));
-  ink.fillStyle = 'rgba(8,10,14,.7)'; ink.fillRect(l - 3, y - 3, w + 6, 15);
-  ink.fillStyle = '#e8b21c'; ink.fillRect(l, y, w * p, 9);
-  write('☠', { x: l + w + 18, y: y + 11, k: 1 }, 20, '#ff6a52', '#0b0f14', '900', false);
+  ink.panel((W, H) => {
+    const { g } = ink, w = Math.min(320, W * 0.34), l = (W - w) / 2, y = W > H ? 18 : 104, p = Math.max(0, Math.min(1, G.levelT / levelDuration(G.level - 1)));
+    g.fillStyle = 'rgba(8,10,14,.7)'; g.fillRect(l - 3, y - 3, w + 6, 15);
+    g.fillStyle = '#e8b21c'; g.fillRect(l, y, w * p, 9);
+    write('☠', { x: l + w + 18, y: y + 11, k: 1 }, 20, '#ff6a52', '#0b0f14', '900', false);
+  });
+}
+
+// In a headset the game's own numbers are hidden with the flat page, so they are written on the glass in front of the player.
+function headsetNumbers(w) {
+  const { g } = ink, k = 1, name = (EDIT.env[G.level - 1] || {}).name || 'LEVEL ' + G.level;
+  g.textAlign = 'left'; write(`⬡ ${bonus.count(G.squad).n}`, { x: 330, y: 92, k }, 40, '#8fe0ff'); write(WEAPONS[G.weapon].name, { x: 330, y: 130, k }, 24, '#ffffff');
+  g.textAlign = 'right'; write(`${G.credits} CR`, { x: w - 330, y: 92, k }, 32, '#ffd75e'); write(name, { x: w - 330, y: 130, k }, 22, '#ffffff');
+  g.textAlign = 'center';
+  if (G.streak > 1 && G.streakT > 0) { write(String(G.streak), { x: w / 2, y: 148, k }, 58, '#ffffff'); write('KILL STREAK', { x: w / 2, y: 176, k }, 18, '#99ffff'); }
+  if (G.cueT > 0 && G.cueText && !bonus.busy) { g.globalAlpha = Math.min(1, G.cueT * 1.25); write(G.cueText, { x: w / 2, y: 300, k }, Math.min(64, w * 1.1 / G.cueText.length), G.cueCol); g.globalAlpha = 1; }
+}
+
+function drawStreet(eyes) {
+  const w = innerWidth, h = innerHeight, dots = v => { for (const d of [glow, puffsDark]) d.points.material.uniforms.px.value = v; }, tall = h * renderer.getPixelRatio() / 2;
+  if (!eyes) {
+    dots(tall * camera.projectionMatrix.elements[5]);
+    renderer.render(scene, camera);
+    ink.flush([{ camera, x: 0, w: ink.canvas.width, h: ink.canvas.height }]);
+    return;
+  }
+  const W = ink.canvas.width / 2;
+  renderer.setScissorTest(true);
+  renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true;
+  view.eyes.forEach((eye, i) => {
+    renderer.setViewport(i * w / 2, 0, w / 2, h); renderer.setScissor(i * w / 2, 0, w / 2, h);
+    dots(tall * eye.projectionMatrix.elements[5]);
+    renderer.render(scene, eye);
+  });
+  renderer.shadowMap.autoUpdate = true;
+  // Which head position this picture was made for, as black and white squares in its corner: the headset turns the picture by the difference.
+  const { across, up, sure, bits } = MARK;
+  [...sure, ...Array.from({ length: bits }, (_, i) => (eyes.id >> i) & 1)].forEach((on, i) => {
+    renderer.setScissor(i * w / across, 0, w / across, h / up); renderer.setClearColor(on ? 0xffffff : 0, 1); renderer.clear(true, false, false);
+  });
+  renderer.setScissorTest(false); renderer.setViewport(0, 0, w, h);
+  ink.flush(view.eyes.map((eye, i) => ({ camera: eye, x: i * W, w: W, h: ink.canvas.height, rig: view.rig, scale: view.scale })));
+}
+
+// The headset sends its eyes with the controls (quest.js); a round is then drawn for both of them, everything else stays on the flat screen.
+function setVr(on) {
+  if (on === inVr) return;
+  inVr = on;
+  document.body.classList.toggle('vr', on);
+  fitCity();
+  watched = frames = 0;
+  if (window.CITY3D.onVr) window.CITY3D.onVr(on);
 }
 
 function render() {
   if (!ready || !['play', 'boss', 'perk'].includes(G.state)) return false;
   drawn = true;
+  const eyes = window.CITY3D.eyes;
+  setVr(!!eyes && !G.paused && G.state !== 'perk');
   const now = performance.now() / 1000, still3 = G.paused || G.state === 'perk', dt = still3 ? 0 : Math.min(0.05, now - lastT);
   if (!still3) keepPace(now - lastT);
   lastT = now;
-  renderer.domElement.style.display = fx.style.display = 'block';
+  renderer.domElement.style.display = ink.canvas.style.display = 'block';
   document.body.classList.add('city');
   setPlace(G.level);
-  ink.clearRect(0, 0, fx.width, fx.height);
-  ink.textAlign = 'center'; ink.lineJoin = 'round';
   street.roll((G.scrollT || 0) * CFG.scrollSpd * M);
-  const shake = Math.min(1, (G.shake || 0) * 0.02), back = camera.userData.back;
+  const shake = inVr ? 0 : Math.min(1, (G.shake || 0) * 0.02), back = camera.userData.back;
   camX += (squadX * 0.32 - camX) * Math.min(1, dt * 5);
-  camera.position.set(camX + (Math.random() - 0.5) * shake, EYE.y * back + (Math.random() - 0.5) * shake, EYE.z * back);
-  camera.lookAt(camX * 0.8, 0, EYE.lookZ * (1 + (back - 1) * 0.72));
-  const away = Math.hypot(EYE.y, EYE.z) * (back - 1);              // stepping back must not thicken the haze
+  const near = view.place(dt, camX, squadX + leadX, leadZ, back, shake, inVr ? eyes.pair : null);
+  const away = Math.hypot(EYE.y, EYE.z) * (back - 1) * (1 - near);  // stepping back must not thicken the haze
   scene.fog.near = look.light.near + away; scene.fog.far = look.light.far + away;
-  camera.updateMatrixWorld();
   drawGates();
   drawSquad3(dt);
   drawEnemies(dt);
   drawShots();
   drawEffects(dt);
   progress();
+  if (inVr) ink.panel(headsetNumbers);
+  bonus.draw(dt, squadX, half, view.zoom, inVr);
   glow.end(); puffsDark.end();
-  renderer.render(scene, camera);
+  drawStreet(inVr ? eyes : null);
   return true;
 }
 
@@ -514,9 +557,10 @@ hook('draw', old => function draw() {
   drawn = false; old();
   if (!ready) return;
   const canvas = renderer.domElement;
+  if (!drawn) { setVr(false); bonus.stop(); }
   if (drawn) { canvas.style.zIndex = 0; return; }
   document.body.classList.remove('city');
-  fx.style.display = 'none';
+  ink.canvas.style.display = 'none';
   if (!SHOW.busy) canvas.style.display = 'none';
 });
 // A cleared level: the game's fireworks, drawn here with the street's own renderer and heard through the city's sound.
@@ -534,16 +578,27 @@ SHOW.paint = lights => {
   fireworks.draw(renderer, innerWidth / innerHeight, lights);
 };
 hook('worldCfg', old => () => ({ ...old(), approachMul: RUSH }));
-// The pointer steers in the street itself: the squad runs to the spot under the finger.
+// A barrier: what it really gave is read off the squad before and after the game's own rule.
+hook('gatePass', old => gate => {
+  if (!ready || gate.spent) { old(gate); return; }
+  const y = gate.y + gate.h, r = gateRect({ lane: gate.lane, y }), before = { squad: G.squad, weapon: G.weapon };
+  passing = gate;
+  try { old(gate); } finally { passing = null; }
+  if (G.squad > 0) bonus.start(verdict(gate, before, { squad: G.squad, weapon: G.weapon }, CFG.squadMax), { x0: laneX(r.x, y), x1: laneX(r.x + r.w, y), z: Math.min(0, laneZ(y)) });
+});
+hook('sfx', old => name => { if (passing && name === 'gate') return; old(name); });     // the barrier has its own sound here
+// The pointer steers in the street itself: the squad runs to the spot under the finger. Read in the high view at any zoom, so a finger
+// always means the same place on the road, and across at the squad's own row, so moving up or down does not push the squad sideways.
+const row = new THREE.Vector3();
+for (const fresh of ['startRun', 'levelStart']) hook(fresh, old => (...a) => { bonus?.stop(); return old(...a); });   // no old barrier show over a new round
 hook('px2game', old => e => {
   if (!ready || !['play', 'boss'].includes(G.state)) return old(e);
-
-  // Read across at the squad's own row, so moving the finger up or down does not push the squad sideways.
-  v.set(e.clientX / innerWidth * 2 - 1, new THREE.Vector3(0, 0, 0).project(camera).y, 0.5).unproject(camera).sub(camera.position);
-  const x = camera.position.x + v.x * (-camera.position.y / v.y);
+  const { high } = view;
+  v.set(e.clientX / innerWidth * 2 - 1, row.set(0, 0, 0).project(high).y, 0.5).unproject(high).sub(high.position);
+  const x = high.position.x + v.x * (-high.position.y / v.y);
   return CFG.W / 2 + x / LANE * roadHalfWidthAtY(playerY());
 });
 CFG.scrollSpd = SCROLL;
 const logo = new Image(); logo.src = 'assets/city/logo.webp';             // the title screen draws it in place of the plain words
-window.CITY3D = { render, sound, logo, info: () => ready && { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, place, quality, ...swarm.info() } };
+window.CITY3D = { render, sound, logo, view, eyes: null, onVr: null, info: () => ready && { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, place, quality, ...swarm.info() } };
 start().catch(e => { console.error('city: ' + (e && e.stack || e)); }).finally(() => $('#boot') && $('#boot').remove());   // the loading logos go when there is a game to see

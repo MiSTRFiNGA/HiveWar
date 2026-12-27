@@ -8,7 +8,7 @@
 //   right controller = your finger: point at the screen, trigger (or A) taps;
 //                      hold the trigger and move to drag-steer; not pointing,
 //                      the trigger taps the middle (starts / continues) outside a run
-//   left stick       = steer the squad left / right
+//   left stick       = steer the squad left / right; in the city, up / down glides in to the lead soldier's eyes and back out
 //   B / X            = back (codex, save slots)     Y / Menu = pause
 //   hold both sticks = the WAR FORGE screen (test_tools.js; game paused): items, spawning, cheats, button menu
 // The game also pauses while the headset is not focused.
@@ -21,11 +21,16 @@
   if (!NATIVE && !/[?&]quest\b/.test(location.search)) return;
 
   const STEER_PX_PER_S = 620;      // full left stick crosses the 540 px lane in under a second
-  const STICK_DEADZONE = 0.15;
+  const STICK_DEADZONE = 0.15, ZOOM_DEADZONE = 0.35;
   const NEUTRAL = Object.freeze({ lx: 0, ly: 0, rx: 0, ry: 0, fire: false, swap: false, item: false, pause: false,
     menu: false, focused: true, view: 0, point: null,
-    tap: false, panel: null, room: false, picking: '', buttons: Object.freeze([]) });
+    tap: false, panel: null, room: false, eyes: null, picking: '', buttons: Object.freeze([]) });
   let simState = null;
+  // The headset's eyes for the city in VR: [id, left eye's 11 numbers, right eye's 11] (quest/cpp/vr_page.h), or nothing.
+  function eyePair(e) {
+    if (!Array.isArray(e) || e.length !== 23 || !e.every(Number.isFinite)) return null;
+    return { id: e[0], pair: [e.slice(1, 12), e.slice(12)] };
+  }
 
   // Native sends: {"lx":..,"ly":..,"rx":..,"ry":..,"fire":1,"swap":0,"item":0,"pause":0,"menu":0,"focused":1,
   //   "view":0,"fx":0,"fy":0,"px":0.5,"py":0.3,"tap":0,"room":1,"panel":0,"picking":"","buttons":[["Fire","Tap","R Trigger"]]}
@@ -42,7 +47,7 @@
         fire: !!j.fire, swap: !!j.swap, item: !!j.item, pause: !!j.pause, menu: !!j.menu, focused: j.focused !== 0,
         view: j.view >= 1 && j.view <= 3 ? j.view : 0,
         point: on(j.px) && on(j.py) ? { u: j.px, v: j.py } : null,
-        tap: !!j.tap, panel: Number.isInteger(j.panel) ? j.panel : null, room: !!j.room,
+        tap: !!j.tap, panel: Number.isInteger(j.panel) ? j.panel : null, room: !!j.room, eyes: eyePair(j.eyes),
         picking: j.picking || '', buttons: Array.isArray(j.buttons) ? j.buttons : [],
       };
     } catch (e) { return NEUTRAL; }
@@ -76,7 +81,10 @@
   }
 
   function steer(dt) {
-    if (!inRun() || G.paused || Math.abs(ctl.lx) < STICK_DEADZONE) return;
+    if (!inRun() || G.paused) return;
+    // The city: up on the stick (sent y down) glides in to the lead soldier's eyes, down glides back out. Mostly sideways is steering.
+    if (window.CITY3D && Math.abs(ctl.ly) > ZOOM_DEADZONE && Math.abs(ctl.ly) > Math.abs(ctl.lx) * 0.6) CITY3D.view.hold(-ctl.ly, dt);
+    if (Math.abs(ctl.lx) < STICK_DEADZONE) return;
     G.px = Math.max(CFG.laneMargin, Math.min(CFG.W - CFG.laneMargin, G.px + ctl.lx * STEER_PX_PER_S * dt));
   }
 
@@ -154,7 +162,7 @@
     const s = cv.width / CFG.W;
     cx.save(); cx.setTransform(1, 0, 0, 1, 0, 0);
     cx.font = `bold ${Math.round(13 * s)}px system-ui`; cx.textAlign = 'center'; cx.fillStyle = '#9cff57';
-    cx.fillText('QUEST: point + trigger = tap · left stick steers · Y pause', cv.width / 2, cv.height - 26 * s);
+    cx.fillText(window.CITY ? 'QUEST: point + trigger = tap · left stick: steer, up / down zoom · Y pause' : 'QUEST: point + trigger = tap · left stick steers · Y pause', cv.width / 2, cv.height - 26 * s);
     cx.restore();
   }
 
@@ -171,6 +179,10 @@
     prev = ctl;
     ctl = NATIVE ? readNative() : (simState || NEUTRAL);
     syncHoldPause();
+    if (window.CITY3D) {
+      CITY3D.eyes = blocked() || panelOpen() ? null : ctl.eyes;
+      if (!CITY3D.onVr && NATIVE && typeof window.QuestNative.vr === 'function') CITY3D.onVr = on => window.QuestNative.vr(on);
+    }
     if (!blocked()) {
       if (edge('pause') && !panelOpen() && (inRun() || G.paused)) G.paused = !G.paused;
       if (edge('item')) dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));

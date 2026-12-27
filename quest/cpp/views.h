@@ -41,7 +41,7 @@ class Views
 public:
   // The WebView's height / width (kScreenPixelsH / W in hive_xr.cpp).
 #ifdef HIVE_CITY
-  static constexpr float kScreenAspect = 1080.f / 1920.f;
+  static constexpr float kScreenAspect = 1280.f / 2560.f;
 #else
   static constexpr float kScreenAspect = 1920.f / 1080.f;
 #endif

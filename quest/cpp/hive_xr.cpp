@@ -43,6 +43,7 @@
 #include "scene_setup.h"
 #include "snapshot_host.h"
 #include "views.h"
+#include "vr_page.h"
 #include "xr_math.h"
 
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, "HiveWarVR", __VA_ARGS__)
@@ -52,7 +53,7 @@ namespace
 {
 // The WebView's size in Java (MainActivity). HIVE_CITY is the test app with the 3D city: a wide screen, no other views.
 #ifdef HIVE_CITY
-constexpr int kScreenPixelsW = 1920, kScreenPixelsH = 1080;
+constexpr int kScreenPixelsW = 2560, kScreenPixelsH = 1280;  // two eyes side by side in VR
 #else
 constexpr int kScreenPixelsW = 1080, kScreenPixelsH = 1920;
 #endif
@@ -139,6 +140,7 @@ constexpr float kFollowRate = 28.f;   // 1/s: the camera eases toward the page's
 constexpr float kSnapPx = 120.f;      // further than this is a respawn or a new block: jump, do not glide
 constexpr float kLampRadiusPx = 175.f, kViewerGlowPx = 120.f;
 constexpr int kMsaaSamples = 4;
+constexpr int kPageFramesAhead = 2;   // headset frames between sending the eyes and seeing the page's picture for them
 
 // Eases a position (game px) toward the page's latest value, extrapolating its velocity between page frames
 // so first person glides instead of stepping at the page's rate.
@@ -207,8 +209,11 @@ struct Shared
   std::string files;           // external files dir
   std::atomic<bool> resumed{false};
   std::atomic<bool> quit{false};
+  std::atomic<bool> page_vr{false};  // the page draws for both eyes and Java sends that to vr_page's texture
   std::mutex lock;             // guards the strings below
   std::string pad_json = "{}";
+  int pad_eyes = 0;                  // the eyes' number inside pad_json (vr_page.h) ...
+  int eyes_taken = 0;                // ... and the last one the page picked up
   std::string world_text, frame_text;
   std::vector<std::string> forge_text;  // what the Forge screen asked for, oldest first
   std::vector<std::string> rockets;     // fireworks for a cleared level (fireworks.h), oldest first
@@ -276,6 +281,9 @@ private:
   void UpdatePassthrough();
   void InitScreen(JNIEnv* env);
   void InitEyes();
+  void InitVrPage(JNIEnv* env);
+  void LatchVrPage();
+  void SendEyes(XrTime time, XrDuration period);
   questpad::Touch ReadTouch();
   views::Hands ReadHands(XrTime time, const questpad::Touch& t);
   void ShapeMove(const questpad::Touch& t, float& x, float& y) const;
@@ -298,6 +306,8 @@ private:
   bool FlatScreenShown() const
   {
     const bool round = frame_.valid && frame_.state == kStatePlay;
+    if (vr_now_)
+      return false;
     return views_.mode() == views::Mode::Flat || (views_.mode() == views::Mode::Chase && !round);
   }
   XrPath Path(const char* p)
@@ -337,6 +347,13 @@ private:
   int snap_w_ = 0, snap_h_ = 0;
   xm::Mat snap_vp_{};
   views::Views views_;
+  vr_page::Page vr_page_;
+  bool vr_now_ = false;
+  XrTime reseat_at_ = 0;             // the player pressed recenter: sit again from this moment
+  std::string eyes_json_;            // the eyes for the page's next picture
+  float vr_transform_[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+  jmethodID latch_vr_ = nullptr;
+  jfloatArray latch_out_ = nullptr;
   scene::Scene3D scene_;
   fx::Effects effects_;
   fireworks::Show show_;
@@ -459,6 +476,7 @@ void Host::InitXr(JNIEnv* env)
   InitPassthrough();
   InitScreen(env);
   InitEyes();
+  InitVrPage(env);
   if (!scene_.Init([this](const std::string& path, scene::Image& img) { return LoadImage(env_, path, img); }))
     throw std::runtime_error("scene shaders failed");
   if (!effects_.Init())
@@ -617,6 +635,77 @@ void Host::InitScreen(JNIEnv* env)
     env->ExceptionClear();
     throw std::runtime_error("onScreenSurface threw");
   }
+}
+
+// The city's rounds in VR (vr_page.h). Without it the page stays on the flat screen.
+void Host::InitVrPage(JNIEnv* env)
+{
+#ifdef HIVE_CITY
+  if (!vr_page_.Init())
+  {
+    LOGE("vr page: no shader; the round stays on the flat screen");
+    return;
+  }
+  jclass cls = env->GetObjectClass(g.activity);
+  env->CallVoidMethod(g.activity, env->GetMethodID(cls, "onVrTexture", "(III)V"), jint(vr_page_.Texture()), jint(kScreenPixelsW),
+                      jint(kScreenPixelsH));
+  latch_vr_ = env->GetMethodID(cls, "latchVr", "([F)V");
+  env->DeleteLocalRef(cls);
+  if (env->ExceptionCheck())
+  {
+    env->ExceptionDescribe();
+    env->ExceptionClear();
+    latch_vr_ = nullptr;
+    return;
+  }
+  jfloatArray out = env->NewFloatArray(16);
+  latch_out_ = static_cast<jfloatArray>(env->NewGlobalRef(out));
+  env->DeleteLocalRef(out);
+  LOGI("vr page ready");
+#else
+  (void)env;
+#endif
+}
+
+// Takes the page's newest picture (this thread owns the texture).
+void Host::LatchVrPage()
+{
+  env_->CallVoidMethod(g.activity, latch_vr_, latch_out_);
+  if (env_->ExceptionCheck())
+  {
+    env_->ExceptionDescribe();
+    env_->ExceptionClear();
+    return;
+  }
+  env_->GetFloatArrayRegion(latch_out_, 0, 16, vr_transform_);
+}
+
+// The eyes for the page: where they will be when the picture it draws now is seen.
+void Host::SendEyes(XrTime time, XrDuration period)
+{
+  eyes_json_.clear();
+  if (!latch_vr_)
+    return;
+  const bool reseat = reseat_at_ && time >= reseat_at_;
+  if (!vr_now_ || reseat)
+    vr_page_.Sit(head_.position, views_.Screen(head_.position, frame_.view_w, frame_.view_h).pose.position);
+  if (reseat)
+    reseat_at_ = 0;
+  int taken;
+  {
+    std::lock_guard<std::mutex> lock(g.lock);
+    taken = g.eyes_taken;
+  }
+  XrViewLocateInfo li{XR_TYPE_VIEW_LOCATE_INFO};
+  li.viewConfigurationType = XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO;
+  li.displayTime = time + period * kPageFramesAhead;
+  li.space = local_;
+  XrViewState vs{XR_TYPE_VIEW_STATE};
+  XrView views[2] = {{XR_TYPE_VIEW}, {XR_TYPE_VIEW}};
+  uint32_t count = 0;
+  const XrViewStateFlags need = XR_VIEW_STATE_POSITION_VALID_BIT | XR_VIEW_STATE_ORIENTATION_VALID_BIT;
+  if (XR_SUCCEEDED(xrLocateViews(session_, &li, &vs, 2, &count, views)) && count == 2 && (vs.viewStateFlags & need) == need)
+    eyes_json_ = "\"eyes\":" + vr_page_.Send(views, taken) + ",";
 }
 
 void Host::InitEyes()
@@ -805,7 +894,7 @@ void Host::UpdateView(const questpad::Touch& t, XrTime time, double now, float d
   const bool have_aim = LocatePose(aim_[1], time, right_aim_);
   right_aim_valid_ = views_.mode() == views::Mode::FirstPerson && have_aim;
   // The pointer works wherever the whole game screen is shown (always in flat; between rounds in 3D).
-  const bool screen_shown = views_.mode() == views::Mode::Flat || !frame_.valid || frame_.state != kStatePlay;
+  const bool screen_shown = !vr_now_ && (views_.mode() == views::Mode::Flat || !frame_.valid || frame_.state != kStatePlay);
   point_valid_ = have_aim && screen_shown && !pad_.MenuOpen() &&
                  PointAtScreen(right_aim_, views_.Screen(head_.position, frame_.view_w, frame_.view_h), point_u_, point_v_);
 
@@ -883,9 +972,10 @@ void Host::Publish(bool focused)
                 move_x_, move_y_, aim_x_, aim_y_, pad_.Pressed(kFire), pad_.Pressed(kSwap), pad_.Pressed(kItem),
                 pad_.Pressed(kPause), pad_.MenuOpen() || snap_.IsOpen(), focused, int(views_.mode()), face_x, face_y, point_valid_ ? point_u_ : -1.f,
                 point_valid_ ? point_v_ : -1.f, trigger_, pad_.Setting(kPassthrough));
-  const std::string json = buf + forge_.Json() + "}";
+  const std::string json = buf + eyes_json_ + forge_.Json() + "}";
   std::lock_guard<std::mutex> lock(g.lock);
   g.pad_json = json;
+  g.pad_eyes = vr_page_.LastSent();
 }
 
 // The page's rockets for a cleared level: they burst around your head, toward the game screen.
@@ -961,6 +1051,8 @@ void Host::RenderEyes(const XrView* views, XrCompositionLayerProjectionView* out
     glClearColor(0, 0, 0, passthrough_on_ ? 0.f : 1.f);  // alpha 0 = your room shows
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     const xm::Mat vp = xm::Mul(xm::Projection(views[i].fov), xm::InversePose(views[i].pose));
+    if (vr_now_)
+      vr_page_.Draw(i, views[i], vr_transform_);
     if (mode != views::Mode::Flat && !passthrough_on_)
       effects_.DrawSky(vp, views[i].pose.position, moon);
     if (draw_scene)
@@ -1092,7 +1184,7 @@ void Host::OpenSnapshot(const std::vector<snapshot::ShownQuad>& shown)
   int w = snap_w_, h = snap_h_;
   std::vector<uint8_t> photo = std::move(snap_eye_);
   snap_eye_.clear();
-  if (views_.mode() == views::Mode::Flat && screen.w > 0)
+  if (views_.mode() == views::Mode::Flat && !vr_now_ && screen.w > 0)
   {
     w = screen.w, h = screen.h;
     photo = std::move(screen.rgba);
@@ -1117,6 +1209,8 @@ bool Host::Tick()
     Check(rc, "xrPollEvent");
     if (ev.type == XR_TYPE_EVENT_DATA_INSTANCE_LOSS_PENDING)
       return false;
+    if (ev.type == XR_TYPE_EVENT_DATA_REFERENCE_SPACE_CHANGE_PENDING)
+      reseat_at_ = reinterpret_cast<XrEventDataReferenceSpaceChangePending*>(&ev)->changeTime;
     if (ev.type == XR_TYPE_EVENT_DATA_SESSION_STATE_CHANGED)
     {
       state_ = reinterpret_cast<XrEventDataSessionStateChanged*>(&ev)->state;
@@ -1138,6 +1232,8 @@ bool Host::Tick()
     }
     ev = {XR_TYPE_EVENT_DATA_BUFFER};
   }
+  if (latch_vr_)
+    LatchVrPage();  // always, also outside VR: a picture nobody takes would block the page, and an old one would show later
   if (!running_)
   {
     Publish(false);
@@ -1157,6 +1253,12 @@ bool Host::Tick()
 
   if (LocatePose(head_space_, time, head_))
     head_yaw_ = xm::Yaw(head_.orientation);
+  if (vr_now_ != g.page_vr)
+  {
+    vr_now_ = g.page_vr;
+    LOGI("round in vr: %d", int(vr_now_));
+  }
+  SendEyes(time, frame.predictedDisplayPeriod);
   TakeScene();
   const questpad::Touch raw = UpdateSnapshot(focused ? ReadTouch() : questpad::Touch{}, time, now, dt);
   std::vector<std::string> asked;
@@ -1198,7 +1300,7 @@ bool Host::Tick()
   if (frame.shouldRender)
   {
     // During a round the 3D views stand alone; the whole game screen comes back between rounds.
-    const bool in_round = views_.mode() != views::Mode::Flat && frame_.valid && frame_.state == kStatePlay;
+    const bool in_round = vr_now_ || (views_.mode() != views::Mode::Flat && frame_.valid && frame_.state == kStatePlay);
     const Crop all{0, 0, kScreenPixelsW, kScreenPixelsH};
     const views::QuadPlacement at = views_.Screen(head_.position, frame_.view_w, frame_.view_h);
     const bool screen_under = !in_round && show_.Busy();  // fireworks fly in front of the screen
@@ -1312,12 +1414,18 @@ JNIEXPORT void JNICALL Java_com_eric_hivewar_vr_MainActivity_nativeStart(JNIEnv*
   g_thread = std::thread([] {
     Host host;
     host.Run();
+    g.page_vr = false;
   });
 }
 
 JNIEXPORT void JNICALL Java_com_eric_hivewar_vr_MainActivity_nativeSetResumed(JNIEnv*, jobject, jboolean resumed)
 {
   g.resumed = resumed;
+}
+
+JNIEXPORT void JNICALL Java_com_eric_hivewar_vr_MainActivity_nativeSetVr(JNIEnv*, jclass, jboolean on)
+{
+  g.page_vr = on;
 }
 
 JNIEXPORT void JNICALL Java_com_eric_hivewar_vr_MainActivity_nativeStop(JNIEnv*, jobject)
@@ -1330,6 +1438,7 @@ JNIEXPORT void JNICALL Java_com_eric_hivewar_vr_MainActivity_nativeStop(JNIEnv*,
 JNIEXPORT jstring JNICALL Java_com_eric_hivewar_vr_MainActivity_nativePad(JNIEnv* env, jclass)
 {
   std::lock_guard<std::mutex> lock(g.lock);
+  g.eyes_taken = g.pad_eyes;
   return env->NewStringUTF(g.pad_json.c_str());
 }
 
