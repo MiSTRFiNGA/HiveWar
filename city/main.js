@@ -18,7 +18,6 @@ import { makeBonus, verdict } from './bonus.js';
 import { makeArms } from './arms.js';
 import { Streaks } from './streaks.js';
 import { makeScreens } from './screens.js';
-import { mod, readMod, setMod, modHooks, bodyOf, lightOf, floats } from './mod.js';
 import { makeCars } from './cars.js';
 import { makeTanks } from './tanks.js';
 
@@ -38,7 +37,6 @@ const PAINTINGS = { brick: '#9a5a44', office: '#8d949c', stone: '#b0a08a', plast
   concrete: '#8f918c', steel: '#565e63', resin: '#3f463c', shell: '#335250', brood: '#6e4e5c', queen: '#2e5054', bio_skin: '#2a2f36', bone: '#c9c4b8' };
 const BUMPY = ['brick', 'office', 'stone', 'plaster', 'shops', 'roof', 'asphalt', 'paving', 'bio_skin', 'bone', 'resin', 'shell', 'brood', 'queen', 'concrete', 'steel', 'factory'];   // these also have a bump and a shine picture
 const RAIN = { asphalt: 0.5, paving: 0.35, steel: 0.25, resin: 0.3, queen: 0.4 };                         // how much water lies on them
-const tint2 = new THREE.Color();
 const ICHOR = new THREE.Color('#26280f');  // the bits a creature bursts into carry its old cartoon colours; here they are mostly dark blood
 const FLAME = new THREE.Color('#ffa04a'), TRACER = new THREE.Color('#ffc27a');
 const ORB = [[0.15, 0.6, 1], [1, 0.72, 0.15]];                        // life matter is blue, credits are gold
@@ -168,7 +166,6 @@ const sound = makeSound();
 const swarm = makeSwarm({ laneX, laneZ, M, LANE, shapeOf, muzzles, limits: () => QUALITY[quality], sound, burst: (x, z) => { sparks.push({ x, z, t: 0 }); }, openings: () => (look && look.cross && street ? street.crossings() : []) });
 
 async function start() {
-  await readMod();
   const base = 'assets/city/';
   renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
   renderer.shadowMap.enabled = true;
@@ -191,10 +188,11 @@ async function start() {
   sun.shadow.bias = -0.0008; sun.shadow.normalBias = 0.05;
   scene.add(sky, sun, sun.target);
 
+  const own = n => Promise.all([load.buffer(`${base}${n}.bin`), load.texture(`${base}${n}.jpg`)]);
   const orNone = (name, wait) => wait.catch(e => { console.warn(`city: ${name} is missing, a plain shape stands in`, e); return null; });
   const [paints, models] = await Promise.all([
     Promise.all(Object.keys(PAINTINGS).map(async n => { const more = tail => BUMPY.includes(n) ? orNone(n + tail, load.data(`${base}${n}${tail}.jpg`)) : null; return [n, ...await Promise.all([orNone(n, load.texture(`${base}${n}.jpg`)), more('_n'), more('_r')])]; })),
-    Promise.all(PROPS.map(async n => [n, await orNone(n, bodyOf(n, load, base))])),
+    Promise.all(PROPS.map(async n => [n, await orNone(n, own(n))])),
   ]);
   materials = {
     flat: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78 }), glow: new THREE.MeshBasicMaterial({ vertexColors: true }), lamp: new THREE.MeshBasicMaterial({ color: '#ffd9a0' }),
@@ -211,11 +209,11 @@ async function start() {
   props = Object.fromEntries(models.filter(([, got]) => got).map(([n, got]) => [n, still(...got)]));
   for (const [n, { tint, wet }] of Object.entries(HEROES)) if (props[n]) { if (tint) props[n].material.color.set(tint); if (wet) props[n].material.roughness = wet; }
   await Promise.all(Object.entries(CROWDS).map(async ([n, max]) => {
-    const [b, t] = await bodyOf(n, load, base);
+    const [b, t] = await own(n);
     t.flipY = false; t.needsUpdate = true;
     crowds[n] = new Crowd(b, t, max, 0.12);
   }));
-  const [body, skin] = await bodyOf('soldier', load, base);
+  const [body, skin] = await own('soldier');
   skin.flipY = false; skin.needsUpdate = true;
   squad = new Crowd(body, skin, 60, 0.1); leader = new Crowd(body, skin, 1, 0.1);
   leader.mesh.material.clippingPlanes = [new THREE.Plane(new THREE.Vector3(0, -1, 0), NECK)]; leader.mesh.material.side = THREE.DoubleSide;
@@ -280,7 +278,7 @@ function keepPace(seconds) {
 
 function setPlace(level) {                                            // each level has its own place, light and haze
   if (level === place) return;
-  place = level; look = lightOf(levelOf(level), level);
+  place = level; look = levelOf(level);
   if (street) street.clear();
   street = new Street(scene, look, n => materials[n], props);
   const k = look.light;
@@ -318,7 +316,7 @@ function drawEnemies(dt) {
       return;
     }
     const side = swarm.entry(e, x, z);
-    crowds[name].add(side ? side.x : x, (side ? side.y : 0) + (floats(name) ?? FLOATS[name] ?? 0) + 0.02, z, h, yaw + (side ? side.yaw : 0), e.mode === 2 || z > -1.6 ? 'attack' : 'walk', e.t + e._pi * 0.37, c);
+    crowds[name].add(side ? side.x : x, (side ? side.y : 0) + (FLOATS[name] || 0) + 0.02, z, h, yaw + (side ? side.yaw : 0), e.mode === 2 || z > -1.6 ? 'attack' : 'walk', e.t + e._pi * 0.37, c);
     if (e.hp < e.maxhp) { const left = e.hp / e.maxhp; ink.street(at => bar(at(x, h + 0.5, z), 34 + h * 6, left, '#ff4b38')); }
   });
   const B = G.boss;
@@ -441,7 +439,7 @@ function drawEffects(dt) {
   let n = 0;
   splats.each(p => { if (n++ > 420) return;
     if (p.spark) glow.add(laneX(p.x, p.y), 0.8, laneZ(p.y), 0.35, 1, 0.65, 0.25, Math.max(0, p.a));
-    else { tint.set(p._col || (p.red ? '#a02018' : '#4c9a2a')).lerp(mod.on ? tint2.set(mod.ichor) : ICHOR, 0.8); puffsDark.add(laneX(p.x, p.y), 0.35, laneZ(p.y), 0.16 + p.r * 0.07, tint.r, tint.g, tint.b, Math.max(0, p.a)); } });
+    else { tint.set(p._col || (p.red ? '#a02018' : '#4c9a2a')).lerp(ICHOR, 0.8); puffsDark.add(laneX(p.x, p.y), 0.35, laneZ(p.y), 0.16 + p.r * 0.07, tint.r, tint.g, tint.b, Math.max(0, p.a)); } });
   for (const l of street.lights()) if (l[3] > -75 && l[3] < 14) drawLight(...l);
   smoke = smoke.filter(s => (s.t += dt) < s.life).slice(-160);
   for (const s of smoke) { const f = s.t / s.life; puffsDark.add(s.x, s.y + f * 2.4, s.z, s.size * (1 + f * 1.6), s.dark, s.dark * 0.95, s.dark * 0.9, 0.2 * (1 - f)); }
@@ -578,7 +576,7 @@ SHOW.paint = lights => {
 hook('update', old => dt => { old(dt); if (ready && !G.paused && (G.state === 'play' || G.state === 'boss')) { const roll = G.boss && G.boss.landed ? 0 : CFG.scrollSpd * M * dt; cars.update(dt, roll); arms.update(dt, roll); } });
 hook('grenadeBlast', old => b => { if (ready && b.tier === 12 && b.rocketArt) arms.pull(b); else old(b); });
 hook('fire', old => dt => { sound.weapon = G.weapon; try { old(dt); } finally { sound.weapon = -1; } });
-modHooks(hook);
+hook('drawCodexToast', old => () => { if (!['perk', 'debrief', 'shop'].includes(G.state)) old(); });      // not over the cards
 makeScreens({ hook, sound, ready: () => ready });
 hook('worldCfg', old => () => ({ ...old(), approachMul: RUSH }));
 // A barrier: what it really gave is read off the squad before and after the game's own rule.
@@ -605,5 +603,5 @@ CFG.scrollSpd = SCROLL;
 hook('orbTaken', () => p => { taken.push({ kind: p.kind, t: 0 }); sound.play('orb', 0, 0); });
 hook('bossStep', () => B => { G.shake = Math.max(G.shake, 5); sound.play('boss_step', laneX(B.x, B.y), laneZ(B.y)); });
 const logo = new Image(); logo.src = 'assets/city/logo.webp';             // the title screen draws it in place of the plain words
-window.CITY3D = { render, mod, setMod, sound, logo, view, get cars() { return cars; }, eyes: null, onVr: null, info: () => ready && { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, place, quality, ...swarm.info() } };
+window.CITY3D = { render, sound, logo, view, get cars() { return cars; }, eyes: null, onVr: null, info: () => ready && { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, place, quality, ...swarm.info() } };
 start().catch(e => { console.error('city: ' + (e && e.stack || e)); }).finally(() => $('#boot') && $('#boot').remove());   // the loading logos go when there is a game to see

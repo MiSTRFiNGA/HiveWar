@@ -1,7 +1,6 @@
 // The swarm's sounds, from the licensed library (cut by tools/cut_swarm_sounds.py). Each one comes from where it happens: left or right
 // of the squad, quieter up the street. A roar under it all follows how many are coming.
 /* global AUDIO, G */
-import { voice } from './mod.js';
 const SETS = { gun: 5, hit: 6, fall: 3, die: 8, hurt: 3, snarl: 5, scream: 3, shell: 2, blast: 2, orb: 3, boss_step: 3, car_hit: 4, car_blast: 3, car_land: 2 };
 const LOUD = { gun: 0.4, hit: 0.34, fall: 0.3, die: 0.42, hurt: 0.3, snarl: 0.5, scream: 0.5, shell: 0.12, blast: 0.85, roar: 0.55, orb: 0.4, boss_step: 1.6, car_hit: 0.35, car_blast: 1, car_land: 0.9 };
 const GAP = { gun: 0.02, hit: 0.045, fall: 0.07, die: 0.085, hurt: 0.16, snarl: 0.3, scream: 2.6, shell: 0.09, blast: 0.09, orb: 0.05, boss_step: 0.3, car_hit: 0.06, car_blast: 0.1, car_land: 0.1 };   // seconds between two of a kind
@@ -34,7 +33,7 @@ export function makeSound() {
     const names = ['roar', ...SHOW_CLIPS, ...GATE_CLIPS, ...MORE, ...Object.keys(SINGLE), ...Object.values(LOOPS).map(l => l[0]), ...Object.entries(SETS).flatMap(([k, n]) => Array.from({ length: n }, (_, i) => k + (i + 1)))];
     await Promise.all(names.map(async n => {
       try {
-        const r = await fetch(voice(n) || `assets/${SHOW_CLIPS.includes(n) ? 'SFX' : 'city/snd'}/${n}.mp3`); if (!r.ok) throw new Error(String(r.status));
+        const r = await fetch(`assets/${SHOW_CLIPS.includes(n) ? 'SFX' : 'city/snd'}/${n}.mp3`); if (!r.ok) throw new Error(String(r.status));
         clips[n] = await ctx.decodeAudioData(await r.arrayBuffer());
       } catch (e) { console.warn('sound', n, e.message); }
     }));
