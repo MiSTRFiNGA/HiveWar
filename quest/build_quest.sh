@@ -26,6 +26,7 @@ if [ "$CITY" = 1 ]; then
 else
   OUT=${OUT:-$GAME/dist/quest} OUT_GAME=${OUT_GAME:-$OUT} NAME=HiveWarVR-flat work=$QUEST/build/app
 fi
+PERSONAL='assets/personal/*'; if [ "${HOME_MODS:-0}" = 1 ]; then PERSONAL='-'; NAME=$NAME-HOME-ONLY; fi   # Eric's own mods: never in an ordinary build
 rm -rf "$work" && mkdir -p "$work/classes" "$work/dex" "$work/stage/lib/arm64-v8a" "$work/stage/assets/game"
 [ "$CITY" = 1 ] && sed 's/HiVE WAR VR/HiVE WAR/g; s#<application #<application android:icon="@drawable/icon" #' "$QUEST/AndroidManifest.xml" > "$MANIFEST"
 
@@ -50,8 +51,9 @@ cp "$GAME/index.html" "$GAME/quest.js" "$GAME/test_tools.js" "$work/stage/assets
 cp "$QUEST/vr_splash.png" "$work/stage/assets/"
 [ "$CITY" = 1 ] && cp "$GAME/city3d.js" "$work/stage/assets/game/"
 # the game's art and sounds, without the backup folders (assets/_bak_*); the city's own only in the city app
-(cd "$GAME" && find assets -type f ! -path '*/_bak*' ! -path "$SKIP" -print0 | while IFS= read -r -d '' f; do
+(cd "$GAME" && find assets -type f ! -path '*/_bak*' ! -path "$PERSONAL" ! -path "$SKIP" -print0 | while IFS= read -r -d '' f; do
   mkdir -p "$work/stage/assets/game/$(dirname "$f")"; cp "$f" "$work/stage/assets/game/$f"; done)
+if [ "${HOME_MODS:-0}" != 1 ] && [ -e "$work/stage/assets/game/assets/personal" ]; then echo 'home-only files in a sellable build' >&2; exit 1; fi
 cp "$work/dex/classes.dex" "$work/stage/"
 if [ "$CITY" = 1 ]; then
   mkdir -p "$work/res/drawable-nodpi" "$work/resc"

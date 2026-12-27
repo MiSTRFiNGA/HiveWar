@@ -15,6 +15,11 @@ import { Fireworks } from './fireworks.js';
 import { makeInk } from './ink.js';
 import { makeView, EYE, LEAD_HIDDEN } from './view.js';
 import { makeBonus, verdict } from './bonus.js';
+import { makeArms } from './arms.js';
+import { Streaks } from './streaks.js';
+import { makeScreens } from './screens.js';
+import { mod, readMod, setMod, modHooks, bodyOf, lightOf, floats } from './mod.js';
+import { makeCars } from './cars.js';
 import { makeTanks } from './tanks.js';
 
 /* global HORDE_CROWD:writable, SHOW, G, CFG, EDIT, ENT, IMGS, WEAPONS, enemies, bullets, gates, pickups, dmgnums, strikes, arcs, rollers, BOSS_KINDS, BOSS_ATTACKS */
@@ -26,15 +31,17 @@ const ENEMY = [['rotter', 'shambler'], ['slime'], ['cyber_mutant'], ['node_spawn
 const CROWDS = { rotter: 420, shambler: 420, runner: 520, crawler: 260, slime: 60, cyber_mutant: 80, node_spawn: 60, psychoid: 30, brute: 60,
   armored_dead: 80, necro_node: 12, mutant_enforcer: 40, zombie_colossus: 12, praetorian: 2 };
 const FLOATS = { node_spawn: 0.9, psychoid: 0.8 };
-const PROPS = ['rubble', 'boxes', 'drum', 'barrier', 'barrel', 'icecream', 'street_lamp', 'hydrant', 'trashbag', 'trashcan', 'sofa', 'television', 'wreck_sedan', 'wreck_van', 'tank', 'bio_climber', 'bio_mound', ...Object.keys(HEROES)];
+const PROPS = ['rubble', 'boxes', 'drum', 'barrier', 'barrel', 'icecream', 'street_lamp', 'hydrant', 'trashbag', 'trashcan', 'sofa', 'television', 'wreck_sedan', 'wreck_van', 'car_sedan', 'car_pickup', 'car_truck', 'car_bus', 'tank', 'bio_climber', 'bio_mound', ...Object.keys(HEROES)];
 const FRONTS = ['brick', 'office', 'stone', 'plaster', 'factory'];      // walls with windows that light up
 // Every painted surface, and the plain colour that stands in when its picture is missing.
 const PAINTINGS = { brick: '#9a5a44', office: '#8d949c', stone: '#b0a08a', plaster: '#a9ab9a', factory: '#7a5f50', shops: '#6f675d', asphalt: '#55585a', paving: '#8a857c', roof: '#6b6860',
   concrete: '#8f918c', steel: '#565e63', resin: '#3f463c', shell: '#335250', brood: '#6e4e5c', queen: '#2e5054', bio_skin: '#2a2f36', bone: '#c9c4b8' };
 const BUMPY = ['brick', 'office', 'stone', 'plaster', 'shops', 'roof', 'asphalt', 'paving', 'bio_skin', 'bone', 'resin', 'shell', 'brood', 'queen', 'concrete', 'steel', 'factory'];   // these also have a bump and a shine picture
 const RAIN = { asphalt: 0.5, paving: 0.35, steel: 0.25, resin: 0.3, queen: 0.4 };                         // how much water lies on them
+const tint2 = new THREE.Color();
 const ICHOR = new THREE.Color('#26280f');  // the bits a creature bursts into carry its old cartoon colours; here they are mostly dark blood
 const FLAME = new THREE.Color('#ffa04a'), TRACER = new THREE.Color('#ffc27a');
+const ORB = [[0.15, 0.6, 1], [1, 0.72, 0.15]];                        // life matter is blue, credits are gold
 const TALL = 0.088;                      // metres of height per pixel of an enemy's radius
 // Quality steps, best first. Phones start on the second; any device that cannot hold the pace steps down by itself.
 const QUALITY = [{ sharp: 1.5, shadow: 2048, bodies: 260, swarm: 10, runners: 700 }, { sharp: 1.15, shadow: 1024, bodies: 110, swarm: 7, runners: 380 }, { sharp: 0.9, shadow: 1024, bodies: 60, swarm: 5, runners: 240 }, { sharp: 0.75, shadow: 0, bodies: 30, swarm: 3, runners: 150 }];
@@ -45,6 +52,7 @@ const MARK = { across: 128, up: 64, sure: [1, 0, 1, 1], bits: 6 };       // must
 
 // While the street shows, the game's own display moves out of the crowd's way: numbers top left, buttons top right.
 const STYLE = `
+body.between #hud,body.between #forgeBtn,body.between #spawnBtn{display:none!important}body.city,body.between{min-height:100vh}
 body.city #hud{left:0!important;top:0!important;width:100vw!important;transform:none!important}
 body.vr #hud,body.vr #game,body.vr #questPointer,body.vr #forgeBtn,body.vr #spawnBtn{visibility:hidden!important}
 body.city #hud,body.city #hud .ctrls{pointer-events:none!important}body.city #hud button{pointer-events:auto!important}
@@ -66,9 +74,9 @@ const load = {
 
 const muzzles = [], ink = makeInk(), view = makeView(), { camera } = view, { write, bar } = ink;
 let quality = /Android|iPhone|iPad|Mobi/i.test(navigator.userAgent) ? 1 : 0, watched = 0, frames = 0;
-let ready = false, drawn = false, renderer, scene, street, sun, sky, crowds = {}, squad, leader, bolts, glow, puffsDark, panels, tanks, bonus, hazard, rings;
+let ready = false, drawn = false, renderer, scene, street, sun, sky, crowds = {}, squad, leader, glow, puffsDark, panels, tanks, cars, arms, lines, bonus, hazard, rings;
 let inVr = false, leadX = 0, leadZ = 0, half = 1, passing = null;
-let props, materials, look = null, place = 0, smoke = [], lastT = 0, camX = 0, squadX = 0, lastX = 0;
+let props, materials, look = null, place = 0, smoke = [], taken = [], sparks = [], lastT = 0, camX = 0, squadX = 0, lastX = 0;
 const white = new THREE.Color(1, 1, 1), hot = new THREE.Color(3, 2.6, 2.2), tint = new THREE.Color(), v = new THREE.Vector3(), m4 = new THREE.Matrix4();
 
 // ---- the game's screen -> the street ----
@@ -157,9 +165,10 @@ function makePanels() {
 }
 
 const sound = makeSound();
-const swarm = makeSwarm({ laneX, laneZ, M, LANE, shapeOf, muzzles, limits: () => QUALITY[quality], sound });
+const swarm = makeSwarm({ laneX, laneZ, M, LANE, shapeOf, muzzles, limits: () => QUALITY[quality], sound, burst: (x, z) => { sparks.push({ x, z, t: 0 }); }, openings: () => (look && look.cross && street ? street.crossings() : []) });
 
 async function start() {
+  await readMod();
   const base = 'assets/city/';
   renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
   renderer.shadowMap.enabled = true;
@@ -185,7 +194,7 @@ async function start() {
   const orNone = (name, wait) => wait.catch(e => { console.warn(`city: ${name} is missing, a plain shape stands in`, e); return null; });
   const [paints, models] = await Promise.all([
     Promise.all(Object.keys(PAINTINGS).map(async n => { const more = tail => BUMPY.includes(n) ? orNone(n + tail, load.data(`${base}${n}${tail}.jpg`)) : null; return [n, ...await Promise.all([orNone(n, load.texture(`${base}${n}.jpg`)), more('_n'), more('_r')])]; })),
-    Promise.all(PROPS.map(async n => [n, await orNone(n, Promise.all([load.buffer(`${base}${n}.bin`), load.texture(`${base}${n}.jpg`)]))])),
+    Promise.all(PROPS.map(async n => [n, await orNone(n, bodyOf(n, load, base))])),
   ]);
   materials = {
     flat: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78 }), glow: new THREE.MeshBasicMaterial({ vertexColors: true }), lamp: new THREE.MeshBasicMaterial({ color: '#ffd9a0' }),
@@ -202,19 +211,16 @@ async function start() {
   props = Object.fromEntries(models.filter(([, got]) => got).map(([n, got]) => [n, still(...got)]));
   for (const [n, { tint, wet }] of Object.entries(HEROES)) if (props[n]) { if (tint) props[n].material.color.set(tint); if (wet) props[n].material.roughness = wet; }
   await Promise.all(Object.entries(CROWDS).map(async ([n, max]) => {
-    const [b, t] = await Promise.all([load.buffer(`${base}${n}.bin`), load.texture(`${base}${n}.jpg`)]);
+    const [b, t] = await bodyOf(n, load, base);
     t.flipY = false; t.needsUpdate = true;
     crowds[n] = new Crowd(b, t, max, 0.12);
   }));
-  const skin = await load.texture(`${base}soldier.jpg`);
+  const [body, skin] = await bodyOf('soldier', load, base);
   skin.flipY = false; skin.needsUpdate = true;
-  const body = await load.buffer(`${base}soldier.bin`);
   squad = new Crowd(body, skin, 60, 0.1); leader = new Crowd(body, skin, 1, 0.1);
   leader.mesh.material.clippingPlanes = [new THREE.Plane(new THREE.Vector3(0, -1, 0), NECK)]; leader.mesh.material.side = THREE.DoubleSide;
   for (const c of [...Object.values(crowds), squad, leader]) scene.add(c.mesh);
 
-  bolts = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ toneMapped: false }), 700);
-  bolts.setColorAt(0, white); bolts.frustumCulled = false; scene.add(bolts);
   const dot = softDot();
   glow = new Dots(900, dot, THREE.CustomBlending);
   glow.points.material.blendSrc = THREE.OneFactor; glow.points.material.blendDst = THREE.OneFactor;
@@ -222,9 +228,13 @@ async function start() {
   puffsDark.points.material.blendSrc = THREE.OneFactor; puffsDark.points.material.blendDst = THREE.OneMinusSrcAlphaFactor;
   puffsDark.points.renderOrder = 1; glow.points.renderOrder = 2;
   scene.add(puffsDark.points, glow.points);
+  lines = new Streaks(1600); scene.add(lines.mesh);
+  const puff = s => { if (!G.paused && G.state !== 'perk') smoke.push(s); };       // a frozen picture must not fill with smoke
+  arms = makeArms({ lines, glow, smoke: puff, sound, laneX, laneZ, M, muzzles, LANE });
   panels = makePanels();
   props.tank?.material.color.set('#93aed8');                                     // the squad's dark blue
-  tanks = makeTanks({ scene, model: props.tank, glow, smoke: s => smoke.push(s) });
+  tanks = makeTanks({ scene, model: props.tank, glow, smoke: puff });
+  cars = makeCars({ scene, props, glow, smoke: puff, sound, laneX, laneZ, M, LANE, bar, ink });
   bonus = makeBonus({ scene, sound, ink, glow });
   const flatRing = () => { const r = new THREE.Mesh(new THREE.CircleGeometry(1, 40), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.4, depthWrite: false })); r.rotation.x = -Math.PI / 2; r.visible = false; scene.add(r); return r; };
   rings = [flatRing(), flatRing()];
@@ -253,6 +263,7 @@ function setQuality(step) {
   const { shadow } = QUALITY[step];
   sun.castShadow = shadow > 0;
   HORDE_CROWD = QUALITY[step].swarm;
+  WEAPONS[11].jumps = 4 + 2 * HORDE_CROWD;                            // lightning runs through a crowd, not through four
   if (shadow) { sun.shadow.mapSize.set(shadow, shadow); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
   watched = frames = 0;
   fitCity();
@@ -269,7 +280,7 @@ function keepPace(seconds) {
 
 function setPlace(level) {                                            // each level has its own place, light and haze
   if (level === place) return;
-  place = level; look = levelOf(level);
+  place = level; look = lightOf(levelOf(level), level);
   if (street) street.clear();
   street = new Street(scene, look, n => materials[n], props);
   const k = look.light;
@@ -300,21 +311,22 @@ function drawEnemies(dt) {
     if (hurt) e._lit = 0.07; else if (e._lit > 0) e._lit -= dt;
     const shade = 1.15 + (e._look % 11) * 0.05;
     const c = e._lit > 0 ? hot : e.buffed ? tint.set('#e3b6ff') : e.acidT > 0 ? tint.set('#b7ff9a') : tint.setRGB(shade, shade, shade * 0.96);
+    if (e.burnT > 0 && z > -40) { const f = (G.t * 1.7 + e._look * 0.13) % 1; glow.add(x + Math.sin(e._look + G.t * 5) * 0.2, 0.5 + f * h * 0.8, z, 1.1 * (1 - f * 0.5), 1, 0.45, 0.08, 0.7 * (1 - f)); }
     if (e.horde) {
       const way = swarm.entry(e, x, z), run = crowds[name].clips.walk[2] / swarm.stride(name), hit = e._stag > 0 ? e._stag * 2.6 : 0;
       crowds[name].add(way ? way.x : x, (way ? way.y : 0) + e._up + 0.02, z, h, yaw + (way ? way.yaw : 0) + hit * (e._look % 2 ? 1 : -1), z > -10 ? 'attack' : 'walk', (e.t + e._look) * run, c, true, way && way.pitch ? way.pitch : 0.2 - hit);
       return;
     }
-    crowds[name].add(x, (FLOATS[name] || 0) + 0.02, z, h, yaw, e.mode === 2 || z > -1.6 ? 'attack' : 'walk', e.t + e._pi * 0.37, c);
+    const side = swarm.entry(e, x, z);
+    crowds[name].add(side ? side.x : x, (side ? side.y : 0) + (floats(name) ?? FLOATS[name] ?? 0) + 0.02, z, h, yaw + (side ? side.yaw : 0), e.mode === 2 || z > -1.6 ? 'attack' : 'walk', e.t + e._pi * 0.37, c);
     if (e.hp < e.maxhp) { const left = e.hp / e.maxhp; ink.street(at => bar(at(x, h + 0.5, z), 34 + h * 6, left, '#ff4b38')); }
   });
   const B = G.boss;
   if (B && !B.goneAt) {
     const s = 300 * ENT(BOSS_KINDS[B.kind].id).scale, z = Math.min(-7, laneZ(B.y + s * 0.45)), x = laneX(B.x, B.y + s * 0.45);
     const body = B.queen ? 'necro_node' : B.kind === 'praetorian' ? 'praetorian' : 'zombie_colossus', h = 7.4 * s / 300;
-    const drop = B.landed ? 0 : Math.max(0, -laneZ(B.y + s * 0.45) - 7) * 0.25;
     const clip = B.dead ? 'die' : B.attack ? 'attack' : 'walk';
-    crowds[body].add(x, drop, z, h, 0, clip, B.dead ? 1.6 - Math.max(0, G.bossKillT || 0) : B.attack ? B.attackClock : B.t, white, !B.dead && !B.attack);
+    crowds[body].add(x, 0, z, h, 0, clip, B.dead ? 1.6 - Math.max(0, G.bossKillT || 0) : B.attack ? B.attackClock : B.t, white, !B.dead && !B.attack);
     drawBossThreat(B, x, z, h);
   } else rings.forEach(r => { r.visible = false; });
   swarm.fallen((b, sink) => {
@@ -348,7 +360,7 @@ function drawSquad3(dt) {
   squadX = laneX(G.px, y0);
   const lean = Math.max(-0.45, Math.min(0.45, (squadX - lastX) / Math.max(dt, 0.001) * 0.035)); lastX = squadX;
   const col = tint.set(SOLDIER_TIER_COLORS[Math.min(G.meta.soldierTier || 1, SOLDIER_TIER_COLORS.length) - 1]).clone().lerp(white, 0.75).multiply(NAVY);
-  const stand = G.boss && G.boss.landed, w = WEAPONS[G.weapon], gun = new THREE.Color(w.col).lerp(FLAME, G.weapon ? 0.55 : 1);
+  const stand = G.boss && G.boss.landed, w = WEAPONS[G.weapon], gun = new THREE.Color().setRGB(...arms.color());
   const lead = Math.floor((Math.min(7, n) - 1) / 2), masked = view.zoom > LEAD_HIDDEN, fresh = squadShown(bonus.from()), dim = 1 - 0.6 * view.zoom;
   squad.begin(); leader.begin(); muzzles.length = 0;
   half = Math.min(7, n) * 0.55;
@@ -364,6 +376,7 @@ function drawSquad3(dt) {
     if (Math.sin(G.t * w.rof * 6.283 + i * 2.1) > 0.35) { const f = (0.7 + Math.random() * 0.6) * (i === lead ? dim : 1); glow.add(x + 0.16, 1.53, z - 1.45, 0.62 * f, gun.r, gun.g, gun.b, 0.85); glow.add(x + 0.16, 1.53, z - 1.95, 0.5 * f, gun.r, gun.g, gun.b, 0.8); glow.add(x + 0.14, 1.36, z - 1.2, 0.36 * f, 1, 0.92, 0.7, 1); glow.add(x + 0.14, 0.1, z - 1.6, 4, gun.r * 0.4, gun.g * 0.4, gun.b * 0.4, 0.22 * dim); }
   }
   squad.end(); leader.end();
+  if (G.state === 'perk') return;                                    // the cards are up
   const { n: number, swell } = bonus.count(G.squad), x = squadX;
   if (!masked) ink.street(at => write(String(number), at(x, 2.9, 0), 34 * swell, '#ffffff', '#0c3a55'));
   tanks.draw(dt, squadX);
@@ -372,32 +385,9 @@ function drawSquad3(dt) {
 }
 
 function drawShots() {
-  let n = 0;
-  const c = new THREE.Color(WEAPONS[G.weapon].col).lerp(TRACER, G.weapon ? 0.5 : 1).multiplyScalar(2.2), big = WEAPONS[G.weapon].wid || 4, thin = 1 - 0.62 * view.zoom;   // seen from beside them they need less
-  bullets.each(b => {
-    if (n >= 700 || (!b.vis && !b.grenade)) return;
-    const z = laneZ(b.y), x = laneX(b.x, b.y);
-    if (z < -54) return;
-    const w = (0.028 + big * 0.007) * thin, len = b.grenade ? 1.1 : Math.min(2.2, 0.9 + (WEAPONS[G.weapon].len || 20) * 0.02);
-    m4.makeScale(b.grenade ? 0.12 : w, b.grenade ? 0.12 : w, len).setPosition(x, b.grenade ? 1.7 : 1.25, z - 1.2);
-    bolts.setMatrixAt(n, m4); bolts.setColorAt(n++, b.grenade ? tint.set('#fff1cf') : c);
-    if (b.grenade) for (let k = 0; k < 4; k++) glow.add(x, 1.7, z - 1 + k * 0.55, 1.5 - k * 0.28, 1, 0.55 - k * 0.1, 0.18, 0.9 - k * 0.2);      // a tank shell drags fire behind it
-    else if (big > 6) glow.add(x, 1.25, z - 0.8, 1.6, c.r * 0.5, c.g * 0.5, c.b * 0.5, 0.7);
-  });
-  swarm.shots((s, x, z) => {                                         // the shot meant for this one body
-    if (n >= 700) return;
-    const f = s.f || 0, dx = x - s.x0, dz = z - s.z0;
-    m4.makeRotationY(Math.atan2(dx, dz)).scale(v.set(0.035 * thin, 0.035 * thin, 1.5)).setPosition(s.x0 + dx * f, 1.25, s.z0 + dz * f);
-    bolts.setMatrixAt(n, m4); bolts.setColorAt(n++, c);
-  });
-  const w = WEAPONS[G.weapon], reach = 26, firing = !G.paused && (G.boss || enemies.count() > 0);
-  for (let i = 0; firing && i < muzzles.length && n < 700; i++) {
-    const [mx, mz] = muzzles[i], f = (G.t * Math.min(4, 1.2 + w.rof * 0.25) + i * 0.381) % 1;
-    m4.makeScale(0.03 * thin, 0.03 * thin, 1.4).setPosition(mx, 1.3, mz - 1 - f * reach);
-    bolts.setMatrixAt(n, m4); bolts.setColorAt(n++, c);
-  }
-  bolts.count = n;
-  bolts.instanceMatrix.needsUpdate = bolts.instanceColor.needsUpdate = true;
+  const k = 1 - 0.55 * view.zoom, firing = !G.paused && (!!G.boss || enemies.count() > 0);
+  arms.draw(view.zoom, firing);
+  swarm.shots((s, x, z) => arms.tracer(s.weapon, s.x0, s.z0, x, z, s.f || 0, k));      // the shot meant for this one body
 }
 
 function drawGates() {
@@ -431,20 +421,27 @@ function drawGates() {
 }
 
 function drawEffects(dt) {
-  pickups.each(p => { const k = p.kind === 0 ? [0.2, 0.6, 1] : [0.2, 1, 0.5]; glow.add(laneX(p.x, p.y), 0.5, laneZ(p.y), 0.8, ...k, 0.9); });
+  pickups.each(p => {                                                // an orb: a white heart in a coloured shell, on a thread of light you see from far off
+    const k = ORB[p.kind], x = laneX(p.x, p.y), z = laneZ(p.y), beat = 1 + 0.18 * Math.sin(G.t * 6 + p.x), y = 0.9 + 0.18 * Math.sin(G.t * 3 + p.x);
+    glow.add(x, y, z, 2.6 * beat, ...k, 0.5); glow.add(x, y, z, 1.15, ...k, 1); glow.add(x, y, z, 0.5, 1, 1, 1, 1); glow.add(x, 0.08, z, 2.2, ...k, 0.35);
+    for (let i = 1; i < 5; i++) glow.add(x, y + i * 0.55, z, 0.42 - i * 0.05, ...k, 0.5 - i * 0.09);
+  });
+  sparks = sparks.filter(o => (o.t += dt) < 0.22).slice(-40);           // a plasma ball breaks
+  for (const o of sparks) { const f = o.t / 0.22; glow.add(o.x, 1, o.z, 1.6 + f * 2.6, 1, 0.42, 0.08, 0.7 * (1 - f)); glow.add(o.x, 1, o.z, 1.1 * (1 - f), 1, 0.9, 0.6, 1 - f); }
+  taken = taken.filter(o => (o.t += dt) < 0.45);
+  for (const o of taken) { const f = o.t / 0.45; for (let i = 0; i < 6; i++) { const a = i * 1.05 + f * 5, r = 0.4 + f * 1.3; glow.add(squadX + Math.cos(a) * r, 0.5 + f * 2.4, Math.sin(a) * r, 0.7 * (1 - f), ...ORB[o.kind], 1 - f); } }
   for (const s of strikes) {
-    const k = 1 - Math.max(0, Math.min(1, s.t / (s.boom ? 0.42 : 0.6))), x = laneX(s.x, s.y), z = laneZ(s.y), r = s.r * 0.045;
+    const k = 1 - Math.max(0, Math.min(1, s.t / (s.boom ? 0.42 : 0.6))), x = laneX(s.x, s.y), z = laneZ(s.y), r = s.r * 0.034;
     glow.add(x, 1 + k * 1.2, z, r * (2.2 + 3.2 * k), 1, 0.62 - 0.3 * k, 0.22, 1 - k);
     glow.add(x, 1, z, r * 1.6, 1, 0.95, 0.8, Math.max(0, 1 - k * 2.2));
     if (!s.smoked) { s.smoked = true; for (let i = 0; i < 5; i++) smoke.push({ x: x + (Math.random() - 0.5) * r, y: 0.8, z: z + (Math.random() - 0.5) * r, t: 0, life: 1.1 + Math.random() * 0.6, size: r * 1.6, dark: 0.16 }); }
     if (!s.boom) for (let i = 0; i < 9; i++) glow.add(x, i * 2.2, z, 2.4 * (1 - k), 0.6, 0.9, 1, 1 - k);
   }
-  for (const a of arcs) for (let i = 0; i <= 8; i++) { const f = i / 8, y = a.y1 + (a.y2 - a.y1) * f;
-    glow.add(laneX(a.x1 + (a.x2 - a.x1) * f, y) + (Math.random() - 0.5) * 0.4, 1.2 + Math.random() * 0.4, laneZ(y), 0.6, 0.55, 0.8, 1, Math.min(1, a.t / 0.14)); }
+  for (const a of arcs) arms.lightning(laneX(a.x1, a.y1), laneZ(a.y1), laneX(a.x2, a.y2), laneZ(a.y2), Math.min(1, a.t / 0.14));
   let n = 0;
   splats.each(p => { if (n++ > 420) return;
     if (p.spark) glow.add(laneX(p.x, p.y), 0.8, laneZ(p.y), 0.35, 1, 0.65, 0.25, Math.max(0, p.a));
-    else { tint.set(p._col || (p.red ? '#a02018' : '#4c9a2a')).lerp(ICHOR, 0.8); puffsDark.add(laneX(p.x, p.y), 0.35, laneZ(p.y), 0.16 + p.r * 0.07, tint.r, tint.g, tint.b, Math.max(0, p.a)); } });
+    else { tint.set(p._col || (p.red ? '#a02018' : '#4c9a2a')).lerp(mod.on ? tint2.set(mod.ichor) : ICHOR, 0.8); puffsDark.add(laneX(p.x, p.y), 0.35, laneZ(p.y), 0.16 + p.r * 0.07, tint.r, tint.g, tint.b, Math.max(0, p.a)); } });
   for (const l of street.lights()) if (l[3] > -75 && l[3] < 14) drawLight(...l);
   smoke = smoke.filter(s => (s.t += dt) < s.life).slice(-160);
   for (const s of smoke) { const f = s.t / s.life; puffsDark.add(s.x, s.y + f * 2.4, s.z, s.size * (1 + f * 1.6), s.dark, s.dark * 0.95, s.dark * 0.9, 0.2 * (1 - f)); }
@@ -542,11 +539,12 @@ function render() {
   drawSquad3(dt);
   drawEnemies(dt);
   drawShots();
+  cars.draw();
   drawEffects(dt);
   progress();
   if (inVr) ink.panel(headsetNumbers);
   bonus.draw(dt, squadX, half, view.zoom, inVr);
-  glow.end(); puffsDark.end();
+  glow.end(); puffsDark.end(); lines.end();
   drawStreet(inVr ? eyes : null);
   return true;
 }
@@ -577,6 +575,11 @@ SHOW.paint = lights => {
   renderer.setClearColor(0, 0);
   fireworks.draw(renderer, innerWidth / innerHeight, lights);
 };
+hook('update', old => dt => { old(dt); if (ready && !G.paused && (G.state === 'play' || G.state === 'boss')) { const roll = G.boss && G.boss.landed ? 0 : CFG.scrollSpd * M * dt; cars.update(dt, roll); arms.update(dt, roll); } });
+hook('grenadeBlast', old => b => { if (ready && b.tier === 12 && b.rocketArt) arms.pull(b); else old(b); });
+hook('fire', old => dt => { sound.weapon = G.weapon; try { old(dt); } finally { sound.weapon = -1; } });
+modHooks(hook);
+makeScreens({ hook, sound, ready: () => ready });
 hook('worldCfg', old => () => ({ ...old(), approachMul: RUSH }));
 // A barrier: what it really gave is read off the squad before and after the game's own rule.
 hook('gatePass', old => gate => {
@@ -590,7 +593,7 @@ hook('sfx', old => name => { if (passing && name === 'gate') return; old(name); 
 // The pointer steers in the street itself: the squad runs to the spot under the finger. Read in the high view at any zoom, so a finger
 // always means the same place on the road, and across at the squad's own row, so moving up or down does not push the squad sideways.
 const row = new THREE.Vector3();
-for (const fresh of ['startRun', 'levelStart']) hook(fresh, old => (...a) => { bonus?.stop(); return old(...a); });   // no old barrier show over a new round
+for (const fresh of ['startRun', 'levelStart']) hook(fresh, old => (...a) => { bonus?.stop(); cars?.clear(); arms?.clear(); return old(...a); });   // no old barrier show over a new round
 hook('px2game', old => e => {
   if (!ready || !['play', 'boss'].includes(G.state)) return old(e);
   const { high } = view;
@@ -599,6 +602,8 @@ hook('px2game', old => e => {
   return CFG.W / 2 + x / LANE * roadHalfWidthAtY(playerY());
 });
 CFG.scrollSpd = SCROLL;
+hook('orbTaken', () => p => { taken.push({ kind: p.kind, t: 0 }); sound.play('orb', 0, 0); });
+hook('bossStep', () => B => { G.shake = Math.max(G.shake, 5); sound.play('boss_step', laneX(B.x, B.y), laneZ(B.y)); });
 const logo = new Image(); logo.src = 'assets/city/logo.webp';             // the title screen draws it in place of the plain words
-window.CITY3D = { render, sound, logo, view, eyes: null, onVr: null, info: () => ready && { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, place, quality, ...swarm.info() } };
+window.CITY3D = { render, mod, setMod, sound, logo, view, get cars() { return cars; }, eyes: null, onVr: null, info: () => ready && { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, place, quality, ...swarm.info() } };
 start().catch(e => { console.error('city: ' + (e && e.stack || e)); }).finally(() => $('#boot') && $('#boot').remove());   // the loading logos go when there is a game to see
