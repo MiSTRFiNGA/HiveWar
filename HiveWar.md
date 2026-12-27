@@ -213,8 +213,21 @@ levels 1 and 3 with more than 300 enemies, with 0-11 late frames a second; left 
 Not checked: a real phone, real controllers, sound by ear, bosses and levels 4 to 10 on the headset, a full campaign.
 `_chain_test.js`, `_perk_test.js`, `_progress_test.js` and `_queen_test.js` cannot run: `_headless_harness_stub.js` is missing.
 
-**Open:** 3D models for the 14 guns and 4 vehicles are being made (each goes to Eric before it is used; the guns are not wired to the
-soldiers yet). Whether `assets/city` may go in this public repo. Whether to keep the new tank.
+**3D guns and vehicles: stopped at Eric's word on 2026-12-27. Do not restart without a new go from Eric.**
+
+| Piece | State |
+|---|---|
+| `gun_5` flamethrower, `gun_7` rocket launcher, `gun_11` storm arc | Model done in colour, about 2,200 triangles, in `assets/city` |
+| `gun_0` blaster | Model done but its paint came out grey: make it again from its picture |
+| Guns 1, 2, 3, 4, 6, 8, 9, 10, 12, 13 | Picture only, no model |
+| `car_sedan`, `car_pickup`, `car_truck`, `car_bus` | Picture only, no model. The game shows wrecks until they exist |
+
+None are in the game: no code puts a gun model in a soldier's hands, and Eric has not approved any of them. The vehicles would load by name.
+Pictures, scripts and raw models: `art_src/city3d/guns_in_progress` in the worktree `.claude/worktrees/adoring-nash-938dfc` (not in git);
+full models are beside it in `art_src/city3d/models`. The scripts still point at an old temporary folder: change that path before running them.
+Steps: `to3d.py` (picture to 3D, waits its turn on the graphics card), `export.sh` (turn and shrink), `sat.py` (finds grey paint).
+
+**Open for Eric:** approve the guns above. Whether `assets/city` may go in this public repo. Whether to keep the new tank.
 
 ### 2026-12-16 — Claude · Quest rework after Eric's playtest
 
