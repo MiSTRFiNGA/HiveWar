@@ -22,6 +22,8 @@ sed -i -E 's#(name="(app_name|title_activity_main)">)[^<]*#\1HiVE WAR#; s#(name=
 WWW=$G/src/main/assets/public
 rm -rf "$WWW" && mkdir -p "$WWW"
 cp -r "$SRC/assets" "$SRC/sounds" "$SRC/index.html" "$SRC/city3d.js" "$WWW/"
+TAG=-HOME-ONLY                                   # HOME_MODS=1: with Eric's own mods, never for sale
+if [ "${HOME_MODS:-0}" != 1 ]; then TAG=; rm -rf "$WWW/assets/personal"; [ ! -e "$WWW/assets/personal" ] || exit 1; fi
 sed -i 's#<script>if (window.CITY) document.write.*</script>#<script src="city3d.js"></script>#' "$WWW/index.html"
 sed -i 's#<script>window.CITY = .*</script>#<script>window.CITY = true;</script>#' "$WWW/index.html"
 grep -q '^<script>window.CITY = true;' "$WWW/index.html" || { echo "loading logo switch not found in index.html" >&2; exit 1; }
@@ -55,6 +57,6 @@ for d in "$G"/src/main/res/mipmap-*dpi; do
 done
 (cd "$PROJ/android" && ./gradlew.bat assembleDebug -q --console=plain)
 mkdir -p "$OUT"
-cp "$G/build/outputs/apk/debug/app-debug.apk" "$OUT/HiVE-WAR-$VERSION.apk"
-/c/Android/Sdk/build-tools/35.0.1/aapt2.exe dump badging "$OUT/HiVE-WAR-$VERSION.apk" | grep -E "^package|application-label:|sdkVersion"
-ls -la "$OUT/HiVE-WAR-$VERSION.apk"
+cp "$G/build/outputs/apk/debug/app-debug.apk" "$OUT/HiVE-WAR-$VERSION$TAG.apk"
+/c/Android/Sdk/build-tools/35.0.1/aapt2.exe dump badging "$OUT/HiVE-WAR-$VERSION$TAG.apk" | grep -E "^package|application-label:|sdkVersion"
+ls -la "$OUT/HiVE-WAR-$VERSION$TAG.apk"

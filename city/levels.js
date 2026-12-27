@@ -15,9 +15,9 @@ const deep = (haze, sun, amb, more) => ({ ...dusk, sky: haze, fog: haze, near: 2
 
 export const LEVELS = [
   { build: outpostBlock, light: { ...day, sky: '#8f9a9f', fog: '#939c9f', near: 26, far: 100, sun: '#fff1dc', sunK: 2.6, ambK: 1.1, air: 0.7 }, bio: 0.1 },
-  { build: cityBlock, light: dusk, van: true, bio: 0.8 },
-  { build: cityBlock, light: rainy, neon: true, tall: 1, bio: 0.95, hero: 'neon_tower' },
-  { build: cityBlock, light: choked, tall: 1, bio: 1.35, hero: 'spire' },
+  { build: cityBlock, cross: true, light: dusk, van: true, bio: 0.8 },
+  { build: cityBlock, cross: true, light: rainy, neon: true, tall: 1, bio: 0.95, hero: 'neon_tower' },
+  { build: cityBlock, cross: true, light: choked, tall: 1, bio: 1.35, hero: 'spire' },
   { build: factoryBlock, light: deep('#5b5346', '#ffd9a8', '#9a9080', { windows: 0.4, lamps: 0.6 }), bio: 0.7 },
   { build: reactorBlock, light: deep('#2f3a3f', '#d8ecff', '#7f95a3'), bio: 1 },
   { build: gateBlock, light: deep('#39434a', '#e4eefc', '#8496a6'), bio: 1 },

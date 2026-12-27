@@ -70,7 +70,7 @@ if (window.CITY) {
 
 // Player-facing build version. Bump this AND sw.js CACHE_VERSION together — the service worker
 // serves the shell from cache, so a version bump without a cache bump ships nothing to players.
-const GAME_VERSION = '0.3.10';
+const GAME_VERSION = '0.9.0';
 const CFG = {
   W: 540, H: 960,                 // logical portrait playfield
   // road is full-screen-width at the bottom now (see roadHalfWidth) — the player only needs
@@ -178,7 +178,7 @@ const WEAPONS = [
   // ("rail gun needs an electric bolt wrapping around it as it shoots").
   {name:'Rail Gun',    rof: 1.6,  dmg: 6.5, n:1, spread:0,    col:'#9df',
    sfx:'lightning02', sfxRate:0.75, sfxVol:.30, sfxMinGap:0.05,  shape:'rail',   len:40, wid:5,  minLvl:3, recoil:34,
-   pierce:true, arc:1, spd:1.35},
+   pierce:true, arc:1, spd:1.35, wide:30},
   // ROCKET LAUNCHER: slow arcing warheads that detonate on contact for splash. Reuses the tank
   // shell's detonation path (b.grenade), so it inherits the blast, shake and lane clamp.
   {name:'Rocket Launcher', rof: 1.1, dmg: 9.0, n:1, spread:0.06, col:'#fc6',
@@ -187,12 +187,12 @@ const WEAPONS = [
   // Swarm ports (2026-08-22). Same names/SFX as HiVE SWARM; fire along the corridor.
   {name:'Pulse Carbine', rof: 6.2, dmg: 1.6, n:1, spread:0,    col:'#5dfff0',
    sfx:'pulse',       sfxRate:1.0,  sfxVol:.28, sfxMinGap:0,     shape:'bolt',   len:22, wid:4,  minLvl:1, recoil:16},
-  {name:'Heat Seeker',   rof: 2.6, dmg: 3.4, n:1, spread:0,    col:'#ff6b3d',
+  {name:'Heat Seeker',   rof: 2.6, dmg: 3.4, n:3, spread:1.1,   col:'#ff6b3d',
    sfx:'seeker',      sfxRate:1.0,  sfxVol:.30, sfxMinGap:0.08,  shape:'orb',    len:18, wid:8,  minLvl:2, recoil:12,
-   homing:true, turn:7.5, spd:0.85},
+   homing:true, turn:7.5, spd:0.85, aoe:42},
   {name:'Breach Laser',  rof:12,   dmg: 0.55, n:1, spread:0,    col:'#6ea8ff',
    sfx:'beam',        sfxRate:1.0,  sfxVol:.22, sfxMinGap:0.04,  shape:'rail',   len:40, wid:6,  minLvl:4, recoil:8,
-   pierce:true, spd:1.2},
+   pierce:true, spd:1.2, wide:22},
   {name:'Storm Arc',     rof: 3.1, dmg: 4.2, n:1, spread:0,    col:'#d7a6ff',
    sfx:'chain',       sfxRate:1.0,  sfxVol:.32, sfxMinGap:0.10,  shape:'bolt',   len:20, wid:3,  minLvl:5, recoil:10,
    chain:true, jumps:4},
@@ -1191,20 +1191,24 @@ function fire(dt) {
   fireT = 1 / rof;
   AUDIO.sample(w.sfx || 'gun', {rate: w.sfxRate, vol: w.sfxVol, minGap: w.sfxMinGap});  // per-weapon report, one per volley
   if (w.chain) {
-    const origin = {x: G.px, y: muzzleY()};
     const dmg = w.dmg * 1.1 * (1 + 0.08 * G.meta.dmg) * squadPower(G.squad) * EDIT.player.dmgMul * soldierTierMult(G.meta.soldierTier) * weaponTierMult(G.meta.weaponTier);
-    let from = origin; const seen = new Set(); const jumps = w.jumps || 4;
-    for (let j = 0; j < jumps; j++) {
-      const r2 = (j === 0 ? 170 : 230) * (j === 0 ? 170 : 230);
-      let best = null, bestD = r2;
-      enemies.each(e => { if (seen.has(e._pi) || e.mode === 1) return;
-        const d = (e.x - from.x) * (e.x - from.x) + (e.y - from.y) * (e.y - from.y);
-        if (d < bestD) { bestD = d; best = e; } });
-      if (!best) break;
-      seen.add(best._pi);
-      arcs.push({x1: from.x, y1: from.y, x2: best.x, y2: best.y, t: 0.2});
-      damageEnemy(best, dmg * (1 - j * 0.12), best.x, best.y);
-      from = best;
+    const seen = new Set(), jumps = w.jumps || 4, forks = G.squad >= 20 ? 3 : G.squad >= 10 ? 2 : 1;      // a bigger squad throws more forks
+    for (let f = 0; f < forks; f++) {
+      let from = {x: G.px + (f - (forks - 1) / 2) * 90, y: muzzleY()};
+      for (let j = 0; j < jumps; j++) {
+        const r2 = (j === 0 ? 260 : 230) * (j === 0 ? 260 : 230);
+        let best = null, bestD = r2;
+        enemies.each(e => { if (seen.has(e._pi) || e.mode === 1) return;
+          const d = (e.x - from.x) * (e.x - from.x) + (e.y - from.y) * (e.y - from.y);
+          if (d < bestD) { bestD = d; best = e; } });
+        if (!best) break;
+        seen.add(best._pi);
+        const to = {x: best.x, y: best.y};                 // read before the hit: a dead body goes back to the pool
+        arcs.push({x1: from.x, y1: from.y, x2: to.x, y2: to.y, t: 0.2});
+        damageEnemy(best, dmg * Math.max(0.3, 1 - j * 0.12), to.x, to.y);
+        from = to;
+      }
+      if (G.boss && !G.boss.dead) { arcs.push({x1: from.x, y1: from.y, x2: G.boss.x, y2: G.boss.y, t: 0.2}); bossHit(dmg / forks, G.boss.x, G.boss.y); }
     }
     return;
   }
@@ -1222,7 +1226,7 @@ function fire(dt) {
     // The Ion Cannon remains one focused beam, but carries the full squad volley's damage.
     // The 1/2/3 ladder limits visible projectiles, never the soldiers contributing to DPS.
     b.dmg = w.dmg * 1.1 * (1 + 0.08 * G.meta.dmg) * squadPower(G.squad) * EDIT.player.dmgMul * tierDmgMult;
-    b.r = 26; b.aoe = 0; b.grenade = false; b.purple = false; b.laneKeep = false; b.arc = 0; b.rocketArt = false;
+    b.r = 40; b.aoe = 0; b.grenade = false; b.purple = false; b.laneKeep = false; b.arc = 0; b.rocketArt = false;
     b.homing = false; b.poison = 0;
     return;
   }
@@ -1252,7 +1256,7 @@ function fire(dt) {
       // Each visual bolt represents an equal share of the squad, so adding lanes/pellets spreads
       // coverage without inflating total DPS.
       b.dmg = w.dmg * squadPower(G.squad) / total * 1.1 * (1 + 0.08 * G.meta.dmg) * EDIT.player.dmgMul * tierDmgMult;
-      b.r = 3 + w.dmg; b.purple = false;
+      b.r = w.wide || 3 + w.dmg; b._aim = null; b.purple = false;
       // Pooled bullets MUST have every flag rewritten, never just the ones this weapon uses.
       b.aoe = w.aoe || 0; b.grenade = !!w.rocket; b.laneKeep = !!w.rocket; b.rocketArt = !!w.rocket;
       b.pierce = !!w.pierce; if (b.pierce) b._hit = new Set(); else b._hit = null;
@@ -1382,10 +1386,11 @@ let hordeAcc = 0;
 // A renderer that can draw a real swarm raises HORDE_CROWD: that many times the bodies, each with that share of the
 // health, the bite and the rewards, so the fight stays as hard.
 let HORDE_CROWD = 1;
+const ORB_SHARE = 0.3;                                 // orbs a drawn swarm drops, shared over its bodies: about one every two seconds
 function hordeCfg() {
   const H = Object.assign({}, BAL.horde, (EDIT && EDIT.horde) || {}), n = HORDE_CROWD;
   if (n <= 1) return H;
-  return Object.assign(H, { rate: (H.rate || []).map(r => r * n), perSoldier: H.perSoldier * n, maxRate: H.maxRate * n, hp: H.hp / n, hpLvl: H.hpLvl / n, pickup: 0.025 / n, bite: 1 / n,
+  return Object.assign(H, { rate: (H.rate || []).map(r => r * n), perSoldier: H.perSoldier * n, maxRate: H.maxRate * n, hp: H.hp / n, hpLvl: H.hpLvl / n, pickup: ORB_SHARE / n, bite: 1 / n,
     creditEvery: H.creditEvery * n, recruitEvery: H.recruitEvery * n });
 }
 function hordeRate(H, lvl, squad) {
@@ -1475,7 +1480,7 @@ function spawnBoss(kind = bossKindFor(G.level)) {
   if (EDIT.bossMusic[G.level - 1]) AUDIO.music(EDIT.bossMusic[G.level - 1]);   // boss track takes over if one is set
   G.boss = { x: CFG.W/2, y: -140,
              hp: G.mode==='endless'?32000*Math.pow(1.13,G.loop):(queen ? EDIT.queen.p1 + EDIT.queen.p2 + EDIT.queen.p3 : EDIT.bossHp[G.level - 1]),
-             maxhp: 0, phase: 0, t: 0, kind, queen, eggT: 0, landed: false, fall: 0, burnT: 0, burnDps: 0, dmgBucket: NaN };
+             maxhp: 0, phase: 0, t: 0, kind, queen, eggT: 0, landed: false, burnT: 0, burnDps: 0, dmgBucket: NaN };
   G.boss.maxhp = G.boss.hp;
 }
 // ---- KNOCKBACK (owner request 2026-08-02) ----
@@ -1677,6 +1682,7 @@ function boom(x, y, power) {
   strikes.push({ x, y, t: 0.42 * (0.7 + power * 0.3), r: 34 + 42 * power, boom: true });
   G.flashT = Math.max(G.flashT, 0.1 * power);
 }
+function orbTaken() {}                                                   // the city plays its own sound and light here
 function dmgnum(x, y, v) { const d = dmgnums.alloc(); if (!d) return; d.x = x; d.y = y; d.v = 40; d.val = v; d.a = 1; }
 
 // ---------- perks / shop ----------
@@ -1954,8 +1960,14 @@ function update(dt) {
       if (b.life <= 0) { fx(b.x, b.y, '#f83'); bullets.release(b); return; }
     }
     if (b.homing) {
-      let best = null, bestD = 1e12;
-      enemies.each(e => { const d = (e.x - b.x) * (e.x - b.x) + (e.y - b.y) * (e.y - b.y); if (d < bestD) { bestD = d; best = e; } });
+      // A seeker picks its own target: the big ones first, else any body up the road, so a volley spreads over the crowd.
+      if (!b._aim || !b._aim.live || b._aim._life !== b._aimLife) {
+        let seenN = 0, big = 0; b._aim = null;
+        enemies.each(e => { if (e.mode === 1 || e.y < HORIZON_Y - 120 || e.y > b.y - 40) return;
+          if (!e.horde) { if (rng() * ++big < 1) b._aim = e; } else if (!big && rng() * ++seenN < 1) b._aim = e; });
+      }
+      if (b._aim) b._aimLife = b._aim._life;
+      const best = b._aim || (G.boss && !G.boss.dead ? G.boss : null);
       if (best) {
         const desired = Math.atan2(best.y - b.y, best.x - b.x), cur = Math.atan2(b.vy, b.vx);
         let diff = ((desired - cur + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
@@ -2123,7 +2135,7 @@ function update(dt) {
   });
   // gates scroll
   for (const g of gates) { g.y += CFG.scrollSpd * dt; const gr = gateRect(g);
-    if (g.live && g.y + g.h > CFG.H - 150 && Math.abs((gr.x + gr.w/2) - G.px) < gr.w/2 + 30) { g.live = false; gatePass(g); }
+    if (g.live && g.y + g.h >= playerY() && Math.abs((gr.x + gr.w/2) - G.px) < gr.w/2 + 30) { g.live = false; gatePass(g); }
     }
   for (let i = gates.length - 1; i >= 0; i--) if (gates[i].y > CFG.H) gates.splice(i, 1);
   // pickups
@@ -2131,10 +2143,11 @@ function update(dt) {
   const pullR = 150 + 95 * (G.perks['Magnet'] || 0);   // tractor-beam reach (Magnet perk extends it)
   const collectR = 46;                                  // any soldier over it grabs it
   pickups.each(p => { p.y += CFG.scrollSpd * dt;
-    const tx = G.px, ty = CFG.H - 110, dx = tx - p.x, dy = ty - p.y, d = Math.hypot(dx, dy) || 1;
+    const tx = G.px, ty = playerY() + 20, dx = tx - p.x, dy = ty - p.y, d = Math.hypot(dx, dy) || 1;
     if (d < pullR) { const pull = (0.35 + 0.65 * (1 - d / pullR)) * 620 * dt;   // sucked toward the character
       p.x += dx / d * pull; p.y += dy / d * pull; }
     if (d < collectR) {
+      orbTaken(p);
       if (p.kind === 0) { G.bio+=1+.05*(G.perks['Magnet']||0); G.lvlBio = (G.lvlBio||0)+1; if (G.bio >= G.bioNeed) { G.bio = 0; G.bioNeed = Math.round(G.bioNeed * 1.5); offerPerks(); } }
       else {const cv = 5 + 2 * (G.meta.scavenger || 0); G.credits += cv; G.lvlOrbs = (G.lvlOrbs||0)+1; G.lvlCredits = (G.lvlCredits||0)+cv; AUDIO.sample('money');const m=G.perks['Magnet']||0;if(m&&++G.chipHeal>=[12,12,9,6][m]){G.squad=Math.min(CFG.squadMax,G.squad+1);G.chipHeal=0;}}
       pickups.release(p);
@@ -2169,24 +2182,22 @@ function bossUpdate(dt) {
     if (rng() < 0.6) fx(B.x + rr(-70, 70), B.y + rr(-40, 50), rng() < 0.5 ? '#f83' : '#fd5');
     if (B.dead) return;
   }
-  // ENTRANCE (owner request 2026-07-31): he DROPS onto the path rather than gliding down, then
-  // slams to a stop — heavy screen shake + hit-stop + impact cue. Landing also freezes the corridor
-  // scroll (see G.scrollT) so the arena stops moving for the fight.
+  // ENTRANCE (Eric 2026-12-26): it walks down the street from the far end like everything else, each footfall shaking
+  // the ground. Where it stops the street stops scrolling (see G.scrollT) and the fight starts.
   const closeY = EDIT.bossY - (BOSS_KINDS[B.kind].size - 300) / 2;   // a taller boss stops a bit higher
-  if (B.y < closeY) {
-    B.fall = Math.min(BOSS_FALL_MAX, (B.fall || BOSS_FALL_V0) + BOSS_FALL_G * dt);   // accelerate: a fall, not a glide
-    B.y = Math.min(closeY, B.y + B.fall * dt);
-    if (B.y >= closeY && !B.landed) {                      // TOUCHDOWN
-      B.landed = true;
-      G.shake = 26; G.hitStop = 0.10; G.flashT = 0.12;
-      AUDIO.sample(B.kind === 'praetorian' ? 'boss' : 'queenroar');
-      AUDIO.sample('explosion2');
-      boom(B.x, B.y + 40, 1.2);
+  if (!B.landed) {
+    B.y = Math.min(closeY, B.y + BOSS_WALK * dt);
+    B.stepT = (B.stepT || 0) + dt;
+    if (B.stepT >= BOSS_STRIDE) { B.stepT -= BOSS_STRIDE; bossStep(B); }
+    if (B.y >= closeY) {
+      B.landed = true; B.arrivedT = B.t;
+      G.shake = 14; AUDIO.sample(B.kind === 'praetorian' ? 'boss' : 'queenroar');
     }
   }
-  B.x = CFG.W/2 + Math.sin(B.t * 0.7) * (CFG.W/2 - 150);
+  const sway = B.landed ? Math.min(1, (B.t - B.arrivedT) / 2) : 0;     // it comes straight on, then starts to pace
+  B.x = CFG.W/2 + Math.sin((B.t - (B.arrivedT || 0)) * 0.7) * (CFG.W/2 - 150) * sway;
   const hpFrac = B.hp / B.maxhp;
-  bossAttackUpdate(B, dt);
+  if (B.landed) bossAttackUpdate(B, dt);
   // minion pressure — spawn them from ABOVE the boss so they still march the road's full length
   if (rng() < (B.queen ? 2.2 : 1.1) * dt) {
     const e = enemies.alloc();
@@ -2532,7 +2543,8 @@ const WALL_RISE = 0.160;
 const WALL_UNITS = 14;
 // Boss entrance drop: starting speed, gravity, terminal speed (px/s). Tuned so the fall reads as a
 // heavy body dropping onto the path rather than the old constant 60px/s glide.
-const BOSS_FALL_V0 = 90, BOSS_FALL_G = 900, BOSS_FALL_MAX = 900;
+const BOSS_WALK = 115, BOSS_STRIDE = 0.62;            // px/s down the street, seconds between two footfalls
+function bossStep() { G.shake = Math.max(G.shake, 6); AUDIO.sample('explosion2', { vol: 0.12 }); }   // the city puts its own footfall in
 // Barriers stay POINTS-ONLY (+/- values, no xN multipliers) until this many rounds have been
 // played. Campaign is 10 levels, so 10 = the whole campaign is points and multipliers start in
 // endless. Lower it to let multipliers in earlier.
@@ -3895,6 +3907,7 @@ function drawTitle(){
   if(logo&&logo.naturalWidth){const w=CFG.W-30,h=w*logo.naturalHeight/logo.naturalWidth;
     cx.fillStyle='rgba(6,8,12,.82)';cx.fillRect(0,0,CFG.W,CFG.H);cx.drawImage(logo,15,300-h*.94,w,h);}
   else{cx.fillStyle='#4ff';cx.shadowColor='#f4f';cx.shadowBlur=20;cx.font='bold 58px Segoe UI';cx.fillText('HiVE WAR',CFG.W/2,300);cx.shadowBlur=0;}
+  if(window.CITY3D&&CITY3D.mod&&CITY3D.mod.on){cx.fillStyle='#7fffe6';cx.shadowColor='#19c9ae';cx.shadowBlur=16;cx.font='italic 900 30px Segoe UI';cx.fillText('THE VHORR BROOD',CFG.W/2,392);cx.shadowBlur=0;}
   cx.fillStyle='rgba(150,200,230,.45)';cx.font='13px Segoe UI';cx.fillText('v'+GAME_VERSION,CFG.W/2,332);   // build version
   cx.fillStyle='rgba(40,255,220,.16)';cx.fillRect(85,430,CFG.W-170,80);cx.strokeStyle='#4ff';cx.strokeRect(85,430,CFG.W-170,80);
   cx.fillStyle='#dff';cx.font='bold 24px Segoe UI';cx.fillText('CAMPAIGN',CFG.W/2,472);

@@ -1,7 +1,7 @@
 // Three blocks of a level's place, laid end to end, that roll toward the camera and wrap round.
 import * as THREE from 'three';
 import { Pile, dice } from './shapes.js';
-import { BLOCK } from './size.js';
+import { BLOCK, CROSS } from './size.js';
 
 const BLOCKS = 3;
 
@@ -31,6 +31,7 @@ export class Street {
     const whole = BLOCK * BLOCKS;
     this.blocks.forEach((b, i) => { b.position.z = (((metres - i * BLOCK) % whole) + whole) % whole - whole + BLOCK + 40; });
   }
+  crossings() { return this.blocks.map(b => b.position.z - CROSS / 2); }     // the middle of each side street, up the road
   // [kind, x, y, z, colour, size] of every fire, lamp, smoke and glow, where it is now
   lights() { return this.blocks.flatMap(b => b.userData.lights.map(l => [l[0], l[1], l[2], l[3] + b.position.z, l[4], l[5]])); }
   clear() { for (const b of this.blocks) { this.scene.remove(b); b.userData.own.forEach(m => m.geometry.dispose()); } }

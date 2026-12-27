@@ -1,73 +1,95 @@
 // The swarm: hundreds of runners, every one its own enemy in the game's rules. This file gives each body its own
 // incoming shot, its own stagger and its own fall, keeps them from standing inside each other, and lets them climb
 // over the ones in front. Nothing here is a copy that lives or dies with another body.
-/* global G, CFG, enemies, bullets, playerY, hordeCfg, fx, HORDE_CROWD, damageEnemy */
+import { ROAD } from './size.js';
+/* global roadHalfWidthAtY, G, CFG, enemies, bullets, playerY, hordeCfg, fx, HORDE_CROWD, damageEnemy */
 const LOOKS = ['shambler', 'rotter', 'runner', 'shambler', 'rotter', 'crawler', 'rotter', 'shambler', 'rotter'];
 const STRIDE = { runner: 0.6, rotter: 0.72, shambler: 0.66, crawler: 0.42 };       // seconds for one full run cycle
 const BODY = 0.62;                       // metres between two runners before they shove
 const LYING = 7, SINK = 0.8;             // seconds a fallen body lies there, and how long it takes to sink away
 const REACH = 5, FAR = -27;              // the squad shoots at runners this many metres to either side of it, and up to 27 metres up the street
 const GRAVITY = 20;
+const DOOR = { near: -17, far: -37, share: 0.4, open: 2.4, every: [5, 9], run: 1.5, from: 13 };   // side attacks: where up the street, how many of the new ones, seconds, metres beyond the kerb
+// How a weapon's bolts are shared out over the crowd. reach: metres to each side, far: up the street, harm: how much of a bolt lands,
+// splash: metres round the one that is hit, hop: chance to jump on to the next body, push: how hard a body is thrown back.
+const STYLE = { 0: {}, 1: { reach: 4.5, harm: 0.8, hop: 0.55 }, 2: { reach: 9, far: -13, harm: 2.3, push: 9 }, 3: { reach: 4, harm: 0.42, splash: 1.5, push: 5 }, 8: { reach: 2.6, far: -40, harm: 1.25 } };
+const COVER = { 4: 4, 5: 3, 6: 1.3, 10: 1.4, 13: 3 }, COVER_EVERY = 0.12, COVER_FAR = -18;       // runners a second for each soldier; metres up the street
 const HARM = 0.45, PANIC = 0.16, BITE = 0.5;          // how much of a bolt goes to the runners, and how much more for each one inside the front; what a runner's bite costs beside the live game's
 const FRONT = -10, MOST = 5, LEAST = 2.5;      // the push grows until the front of the crowd stands about 10 metres off, and eases when it gets nearer
 const roll = (a, b) => a + Math.random() * (b - a);
 const clamp01 = v => Math.max(0, Math.min(1, v));
 
-export function makeSwarm({ laneX, laneZ, M, LANE, shapeOf, muzzles, limits, sound }) {
-  let shots = [], fallen = [], dying = null, blast = null, clearing = false, push = 1.5, count = 0, near = 0, room = limits().runners;
+export function makeSwarm({ laneX, laneZ, M, LANE, shapeOf, muzzles, limits, sound, openings, burst }) {
+  let shots = [], fallen = [], dying = null, blast = null, clearing = false, push = 1.5, count = 0, near = 0, room = limits().runners, fresh = null, thrown = 0, wall = null, wallWait = 4, coverWait = 0;
 
   // ---- who is who ----
   function reborn(e) {                                                // a pooled enemy starts a new life
-    if (e) Object.assign(e, { _life: (e._life || 0) + 1, _look: Math.floor(Math.random() * 9973), _was: undefined, _lit: 0, _stag: 0, _up: 0, _due: 0, _hurt: false, _wall: Math.random() < 0.4 });
+    if (e) Object.assign(e, { _life: (e._life || 0) + 1, _look: Math.floor(Math.random() * 9973), _was: undefined, _lit: 0, _stag: 0, _up: 0, _due: 0, _hurt: false, _in: 0, _wall: Math.random() < 0.4 });
     return e;
   }
   const lookOf = e => LOOKS[e._look % LOOKS.length];
+  // Where a body is really seen: one that comes out of a side street is still on its way to its place on the road.
+  const smooth = k => k * k * (3 - 2 * k);
+  const spotX = e => { const x = laneX(e.x, e.y); return e._in > 0 ? x + (e._side * (ROAD + DOOR.from) - x) * smooth(e._in) : x; };
   const alive = s => s.e.live && s.e._life === s.life;
 
   // ---- hits ----
   function flinch(e) {
     e._hurt = true; e._stag = roll(0.16, 0.3); e._lit = 0.06;
     fx(e.x, e.y, '#7a1d14');
-    const x = laneX(e.x, e.y), z = laneZ(e.y);
+    const x = spotX(e), z = laneZ(e.y);
     sound.play('hit', x, z); if (Math.random() < 0.4) sound.play('hurt', x, z);
   }
-  function aim(e, dmg, wait) {
+  function aim(e, dmg, wait, weapon = G.weapon, start = null) {
     e._due += dmg;
-    const x = laneX(e.x, e.y), pick = () => muzzles[Math.floor(Math.random() * muzzles.length)] || [0, 0], one = pick(), two = pick();
-    const from = Math.abs(one[0] - x) < Math.abs(two[0] - x) ? one : two;                    // the nearer of two soldiers takes the shot
-    shots.push({ e, life: e._life, dmg, wait, t: 0, x0: from[0], z0: from[1] - 1 });
+    const x = spotX(e), pick = () => muzzles[Math.floor(Math.random() * muzzles.length)] || [0, 0], one = pick(), two = pick();
+    const from = start || (Math.abs(one[0] - x) < Math.abs(two[0] - x) ? one : two);                    // the nearer of two soldiers takes the shot
+    shots.push({ e, life: e._life, dmg, wait, t: 0, weapon, x0: from[0], z0: start ? from[1] : from[1] - 1 });
   }
   // Every bolt the squad fires also buys shots at the runners in front of it: as much harm as one bolt does to the live game's horde,
   // dealt out one runner at a time, each shot landing in its own moment. Where the squad stands decides who gets shot.
   function salvo() {
-    let harm = 0, side = 0, n = 0;
+    let harm = 0, side = 0, n = 0, weapon = 0;
     const H = hordeCfg(), most = (1 + (Number(H.carry) || 0)) * ((Number(H.hp) || 0.1) + (Number(H.hpLvl) || 0) * (G.level - 1)) * HORDE_CROWD;
     bullets.each(b => {
       if (b._dealt) return; b._dealt = true;
-      if (b.grenade || b.aoe || b.pierce || b.burn > 0) return;       // these strike runners themselves
-      harm += Math.min(b.dmg, most); side += laneX(b.x, b.y); n++;
+      if (b.grenade || b.aoe || b.pierce || b.burn > 0 || b.poison > 0) return;       // these strike runners themselves
+      harm += Math.min(b.dmg, most); side += laneX(b.x, b.y); n++; if (!b.purple) weapon = b.tier;
     });
     if (!n) return;
-    const x = side / n, hit = [];
+    const { reach = REACH, far = FAR, harm: share = 1 } = STYLE[weapon] || {}, x = side / n, hit = [];
     enemies.each(e => {
       if (!e.horde || e.mode === 1 || e.hp <= e._due) return;
-      const ez = laneZ(e.y), off = Math.abs(laneX(e.x, e.y) - x);
-      if (ez > FAR && (off < REACH || ez > FRONT)) hit.push([off * 1.5 - ez * 0.7 + Math.random() * 6, e]);
+      const ez = laneZ(e.y), off = Math.abs(spotX(e) - x);
+      if (ez > far && (off < reach || ez > FRONT)) hit.push([off * 1.5 - ez * 0.7 + Math.random() * 6, e]);
     });
     hit.sort((a, b) => a[0] - b[0]);
-    harm *= HARM + near * PANIC;
-    for (let i = 0; harm > 0 && i < hit.length; i++) { const e = hit[i][1], need = e.hp - e._due; aim(e, need, 0.02 + Math.random() * 0.22); harm -= need; }
+    harm *= (HARM + near * PANIC) * share;
+    for (let i = 0; harm > 0 && i < hit.length; i++) { const e = hit[i][1], need = e.hp - e._due; aim(e, need, 0.02 + Math.random() * 0.22, weapon); harm -= need; }
+  }
+
+  // A weapon that cuts one narrow line leaves the sides open: the soldiers cover those with their rifles, the nearest runner first.
+  function cover(dt) {
+    const rate = COVER[G.weapon]; coverWait -= dt;
+    if (!rate || coverWait > 0) return;
+    coverWait = COVER_EVERY;
+    let harm = rate * G.squad * COVER_EVERY * (Number(hordeCfg().hp) || 0.1) * (1 + 0.08 * G.meta.dmg) * soldierTierMult(G.meta.soldierTier) * weaponTierMult(G.meta.weaponTier);
+    const near = [];
+    enemies.each(e => { if (e.horde && e.mode !== 1 && e.hp > e._due && laneZ(e.y) > COVER_FAR) near.push(e); });
+    near.sort((a, b) => b.y - a.y);
+    for (let i = 0; harm > 0 && i < near.length; i++) { const need = near[i].hp - near[i]._due; aim(near[i], need, Math.random() * COVER_EVERY, 0); harm -= need; }
   }
 
   // ---- falls ----
   function fall(e) {
-    const x = laneX(e.x, e.y), z = laneZ(e.y), { name, h, yaw } = shapeOf(e), run = Math.min(9, (e.vy || 60) * 0.75 * M);
+    const x = spotX(e), z = laneZ(e.y), { name, h, yaw } = shapeOf(e), run = Math.min(9, (e.vy || 60) * 0.75 * M);
     const b = { name, h, yaw, x, z, y: e._up || 0, t: 0, wait: 0, run, vx: roll(-0.8, 0.8), vz: 0, vy: 0, turn: 0, pitch: 0, flip: 0, rate: roll(1.5, 2.6), phase: e.t + e._look, leap: false };
     if (clearing) b.wait = roll(0, 1.5);                              // the boss lands: they drop one by one, not all at once
     else if (blast) {                                                 // thrown outward by an explosion
       const dx = x - blast[0], dz = z - blast[1], d = Math.hypot(dx, dz) || 1, k = roll(4, 9);
       b.vx = dx / d * k; b.vz = dz / d * k - 1; b.vy = roll(4, 9); b.flip = roll(-7, 7); b.wait = 0; b.turn = roll(-5, 5);
-    } else if (e.horde && e.hp > 0) { b.wait = roll(0.5, 0.8); b.leap = true; }      // it got through: it runs on and throws itself at the squad
+    } else if (thrown && e.hp <= 0) { b.vz = -roll(0.5, 1) * thrown; b.vx = roll(-3, 3); b.vy = roll(2, 5); b.flip = roll(-6, 2); b.turn = roll(-5, 5); }
+    else if (e.horde && e.hp > 0) { b.wait = roll(0.5, 0.8); b.leap = true; }      // it got through: it runs on and throws itself at the squad
     else switch (e._look % 4) {
       case 0: b.vz = roll(-5, -2); break;                             // knocked back off its feet
       case 1: b.vz = run * roll(0.5, 0.9); b.rate *= 1.2; break;      // goes down running and slides
@@ -92,11 +114,20 @@ export function makeSwarm({ laneX, laneZ, M, LANE, shapeOf, muzzles, limits, sou
       landed.push(s);
       return false;
     });
-    for (const s of landed) if (alive(s)) { s.e._due = Math.max(0, s.e._due - s.dmg); damageEnemy(s.e, s.dmg, s.e.x, s.e.y); }
+    for (const s of landed) if (alive(s)) strike(s);
+  }
+  function strike(s) {
+    const { splash = 0, hop = 0, push: shoved = 0 } = STYLE[s.weapon] || {}, x = spotX(s.e), z = laneZ(s.e.y), next = [];
+    if (splash || hop) enemies.each(e => { if (e === s.e || !e.horde || e.mode === 1 || e.hp <= 0) return; const d = Math.hypot(spotX(e) - x, laneZ(e.y) - z); if (d < (splash || 2.6)) next.push([d, e]); });
+    const hurt = (e, dmg) => { thrown = shoved; try { damageEnemy(e, dmg, e.x, e.y); } finally { thrown = 0; } };
+    { s.e._due = Math.max(0, s.e._due - s.dmg); hurt(s.e, s.dmg); }
+    if (splash) { burst(x, z); for (const [, e] of next) if (e.live) hurt(e, s.dmg); }
+    else if (hop && next.length && Math.random() < hop) { const e = next.sort((a, b) => a[0] - b[0])[0][1]; aim(e, Math.max(0.01, e.hp - e._due), 0, s.weapon, [x, z]); }
   }
   function shove(dt) {                                                // runners keep apart, and climb where it gets too tight
     const cells = new Map(), all = [];
     enemies.each(e => {
+      if (e._in > 0) { e._in = Math.max(0, e._in - dt / DOOR.run); return; }
       if (!e.horde || e.mode === 1) return;
       const z = laneZ(e.y);
       if (e._stag > 0) { e._stag -= dt; e.y -= e.vy * 0.6 * dt; }
@@ -140,6 +171,23 @@ export function makeSwarm({ laneX, laneZ, M, LANE, shapeOf, muzzles, limits, sou
     });
   }
 
+  // Some of the new ones do not come from the top: they pour out of a side street, or over the wall where there is none.
+  function sideways(dt, made) {
+    let doors = openings().filter(z => z > DOOR.far && z < DOOR.near).flatMap(z => [{ side: -1, z }, { side: 1, z }]);
+    if (!openings().length) {
+      if (wall) { wall.t -= dt; wall.z += CFG.scrollSpd * M * dt; if (wall.t <= 0 || wall.z > DOOR.near) wall = null; }
+      else if ((wallWait -= dt) <= 0) { wallWait = roll(...DOOR.every); wall = { side: Math.random() < 0.5 ? -1 : 1, z: roll(DOOR.far, DOOR.near - 9), t: DOOR.open }; }
+      doors = wall ? [wall] : [];
+    }
+    if (!doors.length) return;
+    for (const e of made) {
+      if (!e.live || e.mode === 1 || Math.random() > DOOR.share) continue;
+      const d = doors[Math.floor(Math.random() * doors.length)];
+      Object.assign(e, { _side: d.side, _in: roll(0.85, 1), _climbs: d === wall, y: playerY() + (d.z + roll(-3.5, 3.5)) / M });
+      e.lane = e.lane0 = d.side * roll(0.1, 0.92); e.x = CFG.W / 2 + e.lane * roadHalfWidthAtY(e.y);
+    }
+  }
+
   // The ones about to reach the squad snarl; now and then one far off screams. The roar follows the crowd.
   function voices(dt) {
     let nearest = -60, one = null; count = near = 0;
@@ -153,8 +201,8 @@ export function makeSwarm({ laneX, laneZ, M, LANE, shapeOf, muzzles, limits, sou
 
   // ---- hooks into the game's rules ----
   const { alloc, release } = enemies, newBolt = bullets.alloc;
-  bullets.alloc = () => { const b = newBolt(); if (b) b._dealt = false; return b; };
-  enemies.alloc = () => reborn(alloc());
+  bullets.alloc = () => { const b = newBolt(); if (b) { b._dealt = false; b._cars = null; } return b; };
+  enemies.alloc = () => { const e = reborn(alloc()); if (e && fresh) fresh.push(e); return e; };
   enemies.release = e => { if (e.live && dying && dying.x === e.x && dying.y === e.y) fall(e); dying = null; release(e); };
   const hook = (name, make) => { window[name] = make(window[name]); };
   hook('gore', old => (x, y, kind) => { dying = { x, y }; return old(x, y, kind); });
@@ -168,7 +216,7 @@ export function makeSwarm({ laneX, laneZ, M, LANE, shapeOf, muzzles, limits, sou
   hook('update', old => dt => {
     old(dt);
     if (G.paused || (G.state !== 'play' && G.state !== 'boss')) { sound.tick(0, 0, -60); return; }
-    salvo(); moveShots(dt); shove(dt);
+    salvo(); cover(dt); moveShots(dt); shove(dt);
     moveFallen(dt, G.boss && G.boss.landed ? 0 : CFG.scrollSpd * M * dt);
     voices(dt);
   });
@@ -178,18 +226,20 @@ export function makeSwarm({ laneX, laneZ, M, LANE, shapeOf, muzzles, limits, sou
     return { ...H, rate: H.rate.map(r => r * k), perSoldier: H.perSoldier * k, maxRate: H.maxRate * k,
       creditEvery: Math.round(H.creditEvery * push), recruitEvery: H.recruitEvery * push * 0.4, pickup: H.pickup / push, bite: H.bite * BITE / push };
   });
-  hook('levelStart', old => (...a) => { push = 1.5; shots = []; fallen = []; return old(...a); });
+  hook('spawnWave', old => dt => { const made = fresh = []; try { old(dt); } finally { fresh = null; } sideways(dt, made); });
+  hook('levelStart', old => (...a) => { push = 1.5; wall = null; shots = []; fallen = []; return old(...a); });
 
   return {
     lookOf,
     stride: name => STRIDE[name] || 0.7,
     // Out of range they still pour in: some along the walls, some down them. By the time a shot can reach them they run where the game has them.
     entry(e, x, z) {
+      if (e._in > 0) { const s = smooth(e._in); return { x: spotX(e), y: e._climbs ? 3.4 * s + Math.sin(e._in * Math.PI) * 1.4 : 0, yaw: -e._side * Math.min(1, e._in * 2.5) * 1.35, pitch: 0.2 }; }
       const k = clamp01((-z - 33) / 13); if (!k || !e.horde) return null;
       const side = e._look % 2 ? 1 : -1, s = k * k * (3 - 2 * k);
       return { x: x + (side * 10.8 - x) * s, y: e._wall ? 6.5 * k * k : 0, yaw: -side * s * 1.1, pitch: e._wall ? 0.7 * s : 0 };
     },
-    shots: fn => { for (const s of shots) if (!(s.wait > 0) && s.f < 1) fn(s, laneX(s.e.x, s.e.y), laneZ(s.e.y)); },
+    shots: fn => { for (const s of shots) if (!(s.wait > 0) && s.f < 1) fn(s, spotX(s.e), laneZ(s.e.y)); },
     fallen: fn => fallen.forEach(b => fn(b, Math.max(0, b.t - LYING + SINK) * 0.8)),
     info: () => ({ runners: count, push: +push.toFixed(2), fallen: fallen.length, shots: shots.length }),
   };
