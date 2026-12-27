@@ -107,6 +107,8 @@ runs on the headset in a WebView; controls go through QuestPad (hold both sticks
 Controls: the right controller is your finger (point at the screen, trigger or A taps); not pointing, the trigger
 taps the middle outside a run (start / continue); left stick steers; B back; Y pause; **right stick click cycles
 the view: chase -> tabletop -> first person -> flat screen** (chase is the default; the choice is remembered).
+**City version sticks (0.7.1):** rounds start in VR; left stick left/right steers, right stick up/down zooms between the high view and the lead soldier's eyes.
+
 **Snapshot markup** (Zelda 1 standard, `D:/Dev/QuestPorts/docs/SNAPSHOT_MARKUP_STANDARD.md`; `quest/cpp/snapshot_markup.*` + `snapshot_host.*` copied from Cul-de-Sac): quick click of both sticks = photo, game pauses; right ray + trigger draws, trigger on a swatch picks the colour, left stick zooms/pans, right stick = brush size, B = undo, SAVE / DELETE resume. Files: `files/logs/markup/<title> NNNN marked.png` + `raw.png`; `python D:/Dev/QuestPorts/tools/pull_quest_logs.py <package>` pulls them. Test over adb: `echo open|save|delete > files/markup_cmd`.
 
 Views: menus, shop and debrief always show the flat screen. In a run:

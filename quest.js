@@ -82,8 +82,8 @@
 
   function steer(dt) {
     if (!inRun() || G.paused) return;
-    // The city: up on the stick (sent y down) glides in to the lead soldier's eyes, down glides back out. Mostly sideways is steering.
-    if (window.CITY3D && Math.abs(ctl.ly) > ZOOM_DEADZONE && Math.abs(ctl.ly) > Math.abs(ctl.lx) * 0.6) CITY3D.view.hold(-ctl.ly, dt);
+    // The city: up on the right stick (sent y down) glides in to the lead soldier's eyes, down glides back out. The left stick only steers.
+    if (window.CITY3D && Math.abs(ctl.ry) > ZOOM_DEADZONE && Math.abs(ctl.ry) > Math.abs(ctl.rx) * 0.6) CITY3D.view.hold(-ctl.ry, dt);
     if (Math.abs(ctl.lx) < STICK_DEADZONE) return;
     G.px = Math.max(CFG.laneMargin, Math.min(CFG.W - CFG.laneMargin, G.px + ctl.lx * STEER_PX_PER_S * dt));
   }
@@ -162,7 +162,7 @@
     const s = cv.width / CFG.W;
     cx.save(); cx.setTransform(1, 0, 0, 1, 0, 0);
     cx.font = `bold ${Math.round(13 * s)}px system-ui`; cx.textAlign = 'center'; cx.fillStyle = '#9cff57';
-    cx.fillText(window.CITY ? 'QUEST: point + trigger = tap · left stick: steer, up / down zoom · Y pause' : 'QUEST: point + trigger = tap · left stick steers · Y pause', cv.width / 2, cv.height - 26 * s);
+    cx.fillText(window.CITY ? 'QUEST: point + trigger = tap · left stick: steer · right stick: zoom · Y pause' : 'QUEST: point + trigger = tap · left stick steers · Y pause', cv.width / 2, cv.height - 26 * s);
     cx.restore();
   }
 

@@ -1,5 +1,5 @@
 // Where the street is seen from: the slow glide from high above the squad down to the lead soldier's own eyes, and the two eyes of a
-// headset. Zoom 0 is the high view, 1 is first person. Up on the headset's left stick, a finger sliding up, the wheel, W or arrow up zoom in.
+// headset. Zoom 0 is the high view, 1 is first person. Up on the headset's right stick, a finger sliding up, the wheel, W or arrow up zoom in.
 import * as THREE from 'three';
 
 /* global G */
