@@ -3,8 +3,8 @@ type: game-documentation
 title: HiVE WAR
 description: Canonical source of truth for HiVE WAR — status, spawn mix, developer rules, and APK/Pages.
 status: playable-in-development
-version: 0.3.10
-updated: 2026-08-22
+version: 0.9.1
+updated: 2026-12-27
 tags: [game, hivemind, webgame, documentation]
 ---
 
@@ -16,13 +16,15 @@ If they disagree with this file, this file wins. Update this file in place when 
 
 | | |
 |---|---|
-| **Version** | `0.3.10` · `sw.js` `CACHE_VERSION = v31` |
+| **Version** | `0.9.1` (the 3D city). The public website still has the old flat `0.3.10`. |
 | **Master path** | `D:\Dev\HiveWar` — edit here only |
-| **Game file** | `index.html` — one file: engine, FORGE, HUD, run loop |
+| **Game files** | `index.html` (rules, FORGE, run loop) and `city/` (the 3D picture and sound, built into `city3d.js` with `node city/build.mjs`) |
 | **Launcher** | `Launch HiVE War.bat` (never `file://`) |
 | **GitHub** | https://github.com/MiSTRFiNGA/HiveWar (public, Pages on `master`) |
 | **Pages** | https://mistrfinga.github.io/HiveWar/ |
-| **APK (one only)** | `C:\Users\MiSTRFiNGA\Desktop\My Games\_APKs\HiveWar-0.3.10.apk`. Older War APKs are in `_APKs\Archive`. |
+| **Phone app** | `HiVE-WAR-0.9.1.apk`, id `com.empiregames.hivewar.city`, in `Desktop\Apk` and `D:\Drive\Dev\My Games\Phone\HiVE War` |
+| **Quest app** | `HiVE-WAR-Quest-0.9.1.apk`, id `com.eric.hivewar.vr.city`, on Eric's headset since 2026-12-27 and in Quest Ports' `_APKs` |
+| **Not in git** | `assets/city` (city models and sounds), `art_src/city3d`, `assets/SFX/firework-*.mp3`. **A fresh clone does not run without them** |
 | **Genre** | Lane / corridor shooter (refs: Real War, Z Route). |
 | **Not** | HiVE SWARM (`D:\Dev\HiveSwarm`) is the 360° survivors-like. Borrow a *behaviour* from it; do not edit that repo from this lane. |
 
@@ -107,7 +109,7 @@ runs on the headset in a WebView; controls go through QuestPad (hold both sticks
 Controls: the right controller is your finger (point at the screen, trigger or A taps); not pointing, the trigger
 taps the middle outside a run (start / continue); left stick steers; B back; Y pause; **right stick click cycles
 the view: chase -> tabletop -> first person -> flat screen** (chase is the default; the choice is remembered).
-**One game (Eric, 2026-12-26):** the 3D city is HiVE WAR. The plain address opens it; `?flat` shows the old flat picture and is kept for tests only. Builds: `VERSION=x.y.z bash quest/build_quest.sh` and `bash tools/build_city_apk.sh x.y.z`; both apps are called "HiVE WAR" and keep their `.city` ids. `assets/city` is not in git, so do not push or publish until Eric has decided about those files: the game needs them.
+**One game (Eric, 2026-12-26):** the 3D city is HiVE WAR. The plain address opens it; `?flat` shows the old flat picture and is kept for tests only. Builds: `VERSION=x.y.z bash quest/build_quest.sh` and `bash tools/build_city_apk.sh x.y.z`; both apps are called "HiVE WAR" and keep their `.city` ids. `assets/city` is not in git, so a clone or the website cannot run the city without them. Pushing `master` also republishes the public website; Eric said no to that on 2026-12-26.
 
 **Sticks (0.7.1):** rounds start in VR; left stick left/right steers, right stick up/down zooms between the high view and the lead soldier's eyes.
 
@@ -193,6 +195,26 @@ Queen stays out of the fodder roster. Praetorian stays the guardian of every lev
 ---
 
 ## 4. Change record
+
+### 2026-12-27 — Claude · v0.9.1 · weapons, vehicles, side attacks, new screens
+
+From Eric's playtest of 0.8.0. Code is in `city/`:
+- **Barriers** (`index.html`, `bonus.js`): the reward and the show come as the squad crosses the line, not after it has passed.
+- **14 weapons** (`arms.js`, `streaks.js`, `sound.js`): each has its own look, sound and effect. Examples: the nova pulls enemies in and
+  bursts, the toxin leaves a cloud, the storm forks, the laser is one steady beam. In narrow-beam guns the squad also fires rifles.
+- **Vehicles** (`cars.js`): stand in the road, take damage, blow up and flip off the side. They use `car_*.bin/.jpg` when present, else wrecks.
+- **Enemies** also come from the sides and side streets (`swarm.js`, `street.js`). Bosses walk in from the top.
+- **Orbs**: about 33 to 42 on level 3 in a 36 second bot round (3 to 6 before).
+- **Screens** (`screens.js`): power pick, level clear, armory, end and pause.
+- No Alien mod: it was built for 0.9.0 and taken out again in 0.9.1.
+
+Checked: horde, knobs, packaging and Quest bridge tests pass. On the headset, unworn: alien, logo, menu with no black gap; 70-74 fps on
+levels 1 and 3 with more than 300 enemies, with 0-11 late frames a second; left stick steers and right stick zooms (simulated sticks).
+Not checked: a real phone, real controllers, sound by ear, bosses and levels 4 to 10 on the headset, a full campaign.
+`_chain_test.js`, `_perk_test.js`, `_progress_test.js` and `_queen_test.js` cannot run: `_headless_harness_stub.js` is missing.
+
+**Open:** 3D models for the 14 guns and 4 vehicles are being made (each goes to Eric before it is used; the guns are not wired to the
+soldiers yet). Whether `assets/city` may go in this public repo. Whether to keep the new tank.
 
 ### 2026-12-16 — Claude · Quest rework after Eric's playtest
 
